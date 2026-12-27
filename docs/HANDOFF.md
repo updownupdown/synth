@@ -1,29 +1,30 @@
 # synth — Handoff & Next Iterations
 
-This repo contains **v7** of **synth — Evolving Ambient & Chamber Soundworlds**, a phone-first, offline-capable Web Audio PWA built around a connected **Full Session Map → Active Scrolling Theory Stage → Sound & Space** hierarchy, with **8 Album Worlds (24 presets)** AND **8 Faithful Track-Inspired Song Studies** verified by ear against the user's 20 reference tracks (analyzed locally only; zero copyrighted audio ever stored or bundled).
+This repo contains **v8** of **synth — Evolving Ambient & Chamber Soundworlds**, a phone-first, offline-capable Web Audio PWA featuring **all 20 measured reference Song Studies**, **8 Album Worlds (24 movements)**, a **100% Public Domain / CC0-1.0 87-file 320kbps studio sample library** (newly upgraded with real mid-side studio rubber-mallet steelpan + Renaissance 8' bellows harmonium & church pedal), a **human micro-rubato phrasing engine**, and a redesigned **glitch-free 2.5D/3D Harmonic Graph** & **bottom-transport spatial layout**.
 
 Live URL: https://updownupdown.github.io/synth/
 
-## What's Built (v7)
+## What's Built (v8)
 
-- `src/audio/` (framework-free, unit-tested in `src/audio/audio.test.ts` — 25+ passing tests):
-  - `studies.ts` — **8 Faithful Reference-Track Song Studies** (deterministic arrangements, zero random phrase generation):
-    - *First Sleep* (Cliff Martinez — Solaris), *Bless This Morning Year* (Helios), *Impermanence* (Joep Beving), *Pei* (Hammock — Columbus), *Don't Bother They're Here* (Stars of the Lid), *Catherine's Theme* (Robyn Miller — Riven), *Atomos I* (A Winged Victory for the Sullen), and *Taco DE Macque* (The Dead Texan).
-  - `theory.ts` — **Plain-English Music Theory Chord Decoder**: breaks real chord symbols (`Fadd9`, `Cm9`, `E♭maj7`, `Aø7`, `Dsus4`, `B♭5`, etc.) into their root, quality, component notes, symbol token meanings (`m`, `add9`, `maj7`, `sus4`, `ø7`), and a 1-sentence explanation of why the chord evokes its mood.
-  - `worlds.ts` — **Expanded to 8 Album Worlds (24 Movements)**: added *Minimalist Organ* (*Greg Haines / Max Richter / Philip Glass / Noumenon*) and *Dusty Salon* (*The Dead Texan / Dustin O'Halloran / Hammock / Balmorhea*).
-  - `engine.ts` —
-    - **100% Working Live Controls (`manualOverrides` + live voice `updateMix`):** fixed the Auto Drift overwrite bug where `tickDrift()` snapped user sliders (`Strings`, `Room`, `Chord Speed`) back every 500ms, and added live `updateMix()` + `subBus` routing so dragging any instrument slider updates already-sounding voices in 50ms.
-    - **Dark, Non-Cheesy Solaris Steelpan:** cascaded 2-stage `-24dB/oct` lowpass (`620 + brightness * 760 Hz`), `18ms` soft rubber-mallet attack skipping the metallic strike, warm `360Hz` body boost, blended with warm low-passed Outrigger Marimba (`MARIMBA_ZONES`).
-    - **Expressive Singing Electric Guitar + Soft Dusty Helios Pulse:** added `bendFromMidi` smooth pitch-glides to `triggerPluckNote()` + subtle `triggerDustyPulse()` for *Bless This Morning Year*.
-    - **Continuous Left-Anchored Rolling Lookahead Queue:** `progression[0]` is always the active chord anchored on the left `NOW` rail while upcoming chords glide smoothly leftward.
-  - `samples.ts` — **80-File 320kbps CBR Stereo Studio Sample Pack** (`public/samples/`, `8.39 MB`, strictly permissive CC0-1.0 & CC-BY 3.0).
+- `src/audio/` (framework-free, unit-tested in `src/audio/audio.test.ts` — 26/26 passing tests):
+  - `samples.ts` — **87-File 100% Public Domain / CC0-1.0 320kbps Stereo Pack** (`public/samples/`, DFT pitch-verified):
+    - **7× Studio Soft-Mallet Tenor Steel Drum (`jlearman.SteelDrum`, Public Domain / Unlicense):** mid-side stereo AT4033a+B3 Layer 2 mellow rubber mallet (`steel_c4` .. `steel_a5`), replacing GM steel drums so *First Sleep* and *Don't Blow It* retain singing `520–1500Hz` steelpan tone without calypso harshness or muffled synth airiness.
+    - **7× Renaissance 8' Bellows Organ / Harmonium & Open Church Pedal (`VCSL`, CC0-1.0):** (`harm_c2` .. `harm_c5`) delivering chest-resonating bellows-organ weight for *Atomos I*, *Greg Haines*, *Noumenon*, *Catherine's Theme*, and *Stars of the Lid*.
+    - Plus Knight Felt Upright Piano + key-bed/pedal foley, Chamber Cello & Viola Sections, Orchestral French Horn, Quiet Pipe Organ, Concert Clarinet, Clean Studio Electric Guitar (`Emilyguitar`), Outrigger Marimba, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes, and Concert Harp.
+  - `studies.ts` — **All 20 Measured Reference Song Studies** + **`applyHumanRubato()`** human expression engine (phrase-arch micro-timing, end-of-bar breath ritardando, and per-finger hand-weight velocity breathing):
+    - Stars of the Lid (*Don't Bother They're Here*), Greg Haines (*Caden Cotard*), Adam Wiltzie (*Bridget's Theme*), Cliff Martinez (*First Sleep*, *Is That What Everybody Wants*, *Don't Blow It*, *Hi Energy Proton Accelerator*), Goldmund (*Sometimes*), Hammock (*Pei*), Helios (*Bless This Morning Year* — retuned to measured E♭m/G♭ 61% low-mid warmth!), Max Richter (*They Will Shade Us With Their Wings*), Robyn Miller (*Catherine's Theme* — retuned to measured Gm 85% sub!), A Winged Victory for the Sullen (*Atomos I*, *Our Lord Debussy*, *A Symphonie Pathetique*), Joep Beving (*Noumenon*, *Impermanence*, *Midwayer*, *Paris s'enflamme*), and The Dead Texan (*Taco DE Macque*).
+  - `theory.ts` — **Plain-English Music Theory Decoder & Harmonic Quality Visual Classifier** (`getChordVisualSpec`): maps chord qualities (`m`, `maj7`, `add9`, `sus`, `ø7`, `5`) to distinct colors, geometric node shapes, and 2.5D depth cues.
+  - `engine.ts` — **8-Step Lookahead Queue (`QUEUE_LENGTH = 8`) + Synchronous Atomic State Emits** (eliminating timeline jumps and right-edge curve kinks), wired `HARMONIUM_ZONES` into both pedal and low-mid sustained voices, single musical warm LPF (`1480–3400Hz`) with intact `0.0s` rubber-mallet attack on `triggerMalletNote()`, live `manualOverrides` lock, zero-crackle `cancelAndHoldAtTime`, and 1s silent pause.
 - `src/components/LivingStage.tsx`, `src/App.tsx`, `src/styles.css`:
-  - **Calm, Left-Anchored Continuously Scrolling Theory Curve:** steady main harmonic line + 2 slow-breathing macro-swell secondary ribbons (zero glitchy fast shaking!), fixed `Open / Mid / Deep` Y-axis, real chord symbols (`Fadd9`, `Cm9`, `E♭maj7`), interactive **Music Theory Decoder Strip**, redundant bottom progress bar removed.
-  - **Connected Session Map → Active Stage + Clean Library Modal:** removed duplicate world strips and awkward inline dropdown; replaced with a visual connector bridging the active Session chapter down into the stage and a clean 2-tab **Library Modal** (`Song Studies (8)` & `Album Worlds (8)`).
-  - **Plain-English Controls:** renamed `Master Output` → `Volume`, `Progression Pace` → `Chord Speed`, `Space & Character` → `Room Acoustics & Tone`, with concise 1-line hints under every slider.
+  - **Removed top title/logo bar** for a clean, focused instrument layout.
+  - **Exact Vertical Spatial Hierarchy:**
+    1. **Top Row:** Left = **2.5D/3D Glitch-Free Harmonic Graph** (strict SVG `<clipPath>` & canvas bounds, zero black text borders, 8-step buffered smooth scrolling, single-color main curve, clean non-cheesy riding dot, subtle receding perspective floor & bottom fade, meaningful chord-quality color curtains & shapes, and real Bass/Mid/Top voiced-note lines) + **Collapsible Chord Theory Explainer** with smooth **0.5s fade-out → 0.5s fade-in** transition; Right = Simplified **`Acoustics`** panel combining **`Room` / `Hall` / `Cathedral` / `Cloud` / `Custom`** presets with sliders.
+    2. **Middle Band:** **Session Controls** + Library modal (`20 Song Studies` & `8 Album Worlds`).
+    3. **Lower Band:** **Instruments** (6 interactive live-pulsing voice sliders).
+    4. **Pinned Bottom Transport Bar:** **Play/Pause**, **Mute/Unmute + Volume slider**, **Save Mix**, **Sample Credits**, and mobile **Acoustics** drawer toggle.
 
-## Recommended Next Iterations (v8)
+## Recommended Next Iterations (v9)
 
-1. **Offline PWA Service Worker Pre-Cache:** cache all 80 `public/samples/*.mp3` files (`8.39 MB`) for true airplane-mode listening.
-2. **Additional Reference Studies:** add studies for *Max Richter — They Will Shade Us With Their Wings*, *Greg Haines — Caden Cotard*, and *Goldmund — Sometimes* based on user feedback on the first 8.
-3. **Custom Chord Sequence Builder:** let users click/reorder chords directly on the Theory Curve to compose their own progressions.
+1. **Continuous Morph Between Song Studies (2D/Macro Interpolation):** let users pick any 2 or 3 Song Studies (e.g. *First Sleep* ↔ *Atomos I* ↔ *Impermanence*) and continuously blend their exact instrument/acoustics/rubato DNA across the spaces in between.
+2. **Real Recorded Acoustic Slide Guitar & Bowed Double Bass Layers:** add CC0 acoustic/slide guitar and contrabass harmonics for even closer acoustic fidelity on *Helios* and *Hammock*.
+3. **Offline PWA Service Worker Pre-Cache:** pre-cache all 87 `public/samples/*.mp3` files for zero-latency airplane-mode listening.

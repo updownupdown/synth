@@ -22,6 +22,7 @@ import {
   computeStringLayerWeights,
   EGUITAR_ZONES,
   GLASS_ZONES,
+  HARMONIUM_ZONES,
   HARP_ZONES,
   HORN_ZONES,
   MARIMBA_ZONES,
@@ -137,7 +138,7 @@ export interface EngineStateInfo {
   manualOverrides: string[];
 }
 
-const QUEUE_LENGTH = 6;
+const QUEUE_LENGTH = 8;
 const MAX_DRONE_VOICES = 14;
 const BASE_RECIPE_SEC = 180; // 3 minutes per recipe at 1x real-time album pacing
 
@@ -181,6 +182,7 @@ export class SynthEngine {
   private chapterElapsedSec = 0;
   private activeStudyId: string | null = null;
   private studyBarIndex = 0;
+  private studyTotalBars = 0;
   private manualOverrides = new Set<keyof SynthParams>();
 
   // Hybrid CC0/CC-BY sample bank + mechanical foley + AudioWorklet shimmer/capture
@@ -336,7 +338,7 @@ export class SynthEngine {
       const idx = (startBar + i) % len;
       const c = study.chords[idx];
       out.push({
-        uid: `${study.id}-${startBar + i}`,
+        uid: `${study.id}-${this.studyTotalBars + i}`,
         scaleKey: c.scaleKey,
         scaleLabel: c.scaleLabel,
         chordIndex: idx,
@@ -356,7 +358,7 @@ export class SynthEngine {
     return out;
   }
 
-  /** Rebuilds the rolling 6-step lookahead queue (keeping step 0 = NOW anchored when `keepCurrent` is true). */
+  /** Rebuilds the rolling 8-step lookahead queue (keeping step 0 = NOW anchored when `keepCurrent` is true). */
   rebuildUpcomingQueue(keepCurrent = true): void {
     if (this.activeStudyId) {
       const study = getSongStudyById(this.activeStudyId);
@@ -415,6 +417,7 @@ export class SynthEngine {
 
     this.activeStudyId = study.id;
     this.studyBarIndex = 0;
+    this.studyTotalBars = 0;
     this.manualOverrides.clear();
     this.activeScaleKey = study.params.scaleKey;
     const nextParams: SynthParams = {
@@ -1324,7 +1327,32 @@ export class SynthEngine {
       };
       addSub('sine', 0, 0.72);
       addSub('triangle', 1.5, 0.24);
-      // Warm CC0 Quiet Pipe Organ Pedal foundation (Max Richter / Greg Haines / Stars of the Lid / Noumenon)
+      // Massive Bellows Harmonium & Open Church Pedal (VCSL CC0 — Atomos I, Greg Haines, Catherine's Theme, SotL!)
+      if (p.subMix > 0.28 && p.source === 'hybrid' && this.sampleBank.hasAnyHarmonium()) {
+        let hMidi = midi;
+        while (hMidi < 36) hMidi += 12;
+        while (hMidi > 54) hMidi -= 12;
+        const harmHit = this.sampleBank.getNearestLoadedZone(HARMONIUM_ZONES, hMidi);
+        if (harmHit) {
+          const harmLp = ctx.createBiquadFilter();
+          harmLp.type = 'lowpass';
+          harmLp.frequency.value = 340 + p.brightness * 540 + p.warmth * 160;
+          harmLp.Q.value = 0.65;
+          harmLp.connect(lpf);
+          extraNodes.push(harmLp);
+          const harmWeight = Math.min(0.88, 0.34 + p.subMix * 0.62);
+          loopStoppers.push(
+            this.startCrossfadedSampleLoop(
+              ctx,
+              harmLp,
+              harmHit.buffer,
+              harmHit.selection.playbackRate,
+              harmWeight
+            )
+          );
+        }
+      }
+      // Warm CC0 Quiet Pipe Organ Pedal foundation (Max Richter / Noumenon)
       if (p.subMix > 0.35 && p.source === 'hybrid' && this.sampleBank.hasAnyOrgan()) {
         let orgMidi = midi;
         while (orgMidi < 36) orgMidi += 12;
@@ -1337,7 +1365,7 @@ export class SynthEngine {
               lpf,
               orgHit.buffer,
               orgHit.selection.playbackRate,
-              0.68
+              0.52
             )
           );
         }
@@ -1351,7 +1379,7 @@ export class SynthEngine {
       const clarinetWeight = (p.clarinetMix * 0.1) * normScale;
       const bowedVibeWeight = p.malletMix > 0.18 ? (p.malletMix * 0.05) * normScale : 0;
 
-      // 1. Bowed Chamber Strings, French Horn & Quiet Pipe Organ layer
+      // 1. Bowed Chamber Strings, French Horn, Bellows Harmonium & Quiet Pipe Organ layer
       if (p.droneMix > 0.04) {
         const useHybridStrings = p.source === 'hybrid' && this.sampleBank.hasAnyStrings();
         if (useHybridStrings) {
@@ -1402,6 +1430,36 @@ export class SynthEngine {
               }
             }
           }
+          // Breathing Renaissance 8' Bellows Harmonium body (Atomos I / Haines / Noumenon / SotL heft!)
+          if (p.subMix > 0.44 && p.formant < 0.58 && this.sampleBank.hasAnyHarmonium()) {
+            let hMidi = midi;
+            while (hMidi < 42) hMidi += 12;
+            while (hMidi > 72) hMidi -= 12;
+            const harmHit = this.sampleBank.getNearestLoadedZone(HARMONIUM_ZONES, hMidi);
+            if (harmHit) {
+              const harmAmt =
+                Math.min(0.64, (p.subMix - 0.38) * 0.96) *
+                Math.max(0.35, 1 - p.formant * 0.85) *
+                stringWeight;
+              if (harmAmt > 0.04) {
+                const harmLp = ctx.createBiquadFilter();
+                harmLp.type = 'lowpass';
+                harmLp.frequency.value = 640 + p.brightness * 960;
+                harmLp.Q.value = 0.68;
+                harmLp.connect(lpf);
+                extraNodes.push(harmLp);
+                loopStoppers.push(
+                  this.startCrossfadedSampleLoop(
+                    ctx,
+                    harmLp,
+                    harmHit.buffer,
+                    harmHit.selection.playbackRate,
+                    harmAmt
+                  )
+                );
+              }
+            }
+          }
           // Quiet Pipe Organ Manual blend (Greg Haines / Joep Beving Noumenon / Max Richter)
           if (p.subMix > 0.48 && p.formant < 0.56 && this.sampleBank.hasAnyOrgan()) {
             let orgMidi = midi;
@@ -1409,7 +1467,7 @@ export class SynthEngine {
             while (orgMidi > 74) orgMidi -= 12;
             const orgHit = this.sampleBank.getNearestLoadedZone(ORGAN_ZONES, orgMidi);
             if (orgHit) {
-              const orgAmt = Math.min(0.45, (p.subMix - 0.42) * 0.72) * stringWeight;
+              const orgAmt = Math.min(0.36, (p.subMix - 0.42) * 0.58) * stringWeight;
               if (orgAmt > 0.04) {
                 loopStoppers.push(
                   this.startCrossfadedSampleLoop(
@@ -1668,10 +1726,10 @@ export class SynthEngine {
       }
     }
 
-    // 1. Heavily Damped Rubber-Mallet Solaris Steelpan (42%) + Warm Woody Marimba Body (58%)
+    // 1. Mellow Studio Rubber-Mallet Solaris Tenor Steelpan (72%) + Warm Woody Marimba Body (28%)
     let panMidi = midi;
-    while (panMidi < 55) panMidi += 12;
-    while (panMidi > 80) panMidi -= 12;
+    while (panMidi < 58) panMidi += 12;
+    while (panMidi > 81) panMidi -= 12;
     const steelHit =
       p.source === 'hybrid' && this.sampleBank.hasAnySteelpan()
         ? this.sampleBank.getNearestLoadedZone(STEELPAN_ZONES, panMidi)
@@ -1679,48 +1737,42 @@ export class SynthEngine {
 
     if (steelHit) {
       const pan = ctx.createStereoPanner();
-      pan.pan.value = Math.max(-0.58, Math.min(0.58, ((panMidi - 66) / 18) * 0.72));
+      pan.pan.value = Math.max(-0.56, Math.min(0.56, ((panMidi - 67) / 16) * 0.68));
 
-      // Dark, velvety two-pole lowpass + warm 380Hz wooden-bell resonance (eliminates cheap metallic ping!)
       const src = ctx.createBufferSource();
       src.buffer = steelHit.buffer;
-      const humanDetune = Math.pow(2, (Math.random() * 3.0 - 1.5) / 1200);
+      const humanDetune = Math.pow(2, (Math.random() * 2.8 - 1.4) / 1200);
       src.playbackRate.value = steelHit.selection.playbackRate * humanDetune;
 
+      // Single musical warm lowpass keeps the singing 520–1500Hz steelpan harmonics alive
+      // while gently rolling off >2.4kHz harsh metallic ping!
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      const cut = 620 + p.brightness * 760 + vel * 140;
-      lp.frequency.setValueAtTime(Math.min(1500, cut * 1.08), now);
-      lp.frequency.exponentialRampToValueAtTime(Math.max(380, cut * 0.56), now + 1.0);
-      lp.Q.value = 0.6;
-
-      // Second stage lowpass (-24dB/oct total) removes all harsh calypso metallic ringing cleanly!
-      const lp2 = ctx.createBiquadFilter();
-      lp2.type = 'lowpass';
-      lp2.frequency.value = Math.min(1350, cut * 1.15);
-      lp2.Q.value = 0.55;
+      const cut = 1480 + p.brightness * 1550 + vel * 240;
+      lp.frequency.setValueAtTime(Math.min(3400, cut * 1.06), now);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(820, cut * 0.62), now + 1.15);
+      lp.Q.value = 0.62;
 
       const warmBell = ctx.createBiquadFilter();
       warmBell.type = 'peaking';
-      warmBell.frequency.value = 360;
-      warmBell.Q.value = 1.0;
-      warmBell.gain.value = 3.8;
+      warmBell.frequency.value = 460;
+      warmBell.Q.value = 0.9;
+      warmBell.gain.value = 2.6;
 
       const g = ctx.createGain();
-      const dur = Math.min(2.2, Math.max(0.45, steelHit.buffer.duration / steelHit.selection.playbackRate - 0.05));
-      const amp = p.malletMix * 0.28 * vel;
+      const dur = Math.min(2.4, Math.max(0.5, steelHit.buffer.duration / steelHit.selection.playbackRate - 0.05));
+      const amp = p.malletMix * 0.56 * vel;
       g.gain.setValueAtTime(0, now);
-      // Soft 18ms rubber-mallet attack shaves off the bright metallic strike transient!
-      g.gain.linearRampToValueAtTime(amp, now + 0.018);
-      g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.18, dur - 0.05));
+      // Clean 5ms rubber-mallet attack from 0.0s preserves authentic steelpan pitch & character!
+      g.gain.linearRampToValueAtTime(amp, now + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.22, dur - 0.05));
       g.gain.linearRampToValueAtTime(0, now + dur);
 
-      src.connect(lp).connect(lp2).connect(warmBell).connect(g).connect(pan).connect(this.voiceBus);
-      // Offset 16ms into sample to skip the sharpest calypso pick strike
-      src.start(now, 0.016);
+      src.connect(lp).connect(warmBell).connect(g).connect(pan).connect(this.voiceBus);
+      src.start(now, 0);
       src.stop(now + dur + 0.03);
 
-      // Co-equal warm woody Outrigger Marimba body (gives the exact rounded liquid Solaris texture!)
+      // Subtle warm woody Outrigger Marimba under-body (28%) for Solaris low-mid depth
       let mCleanup = 0;
       if (this.sampleBank.hasAnyMarimba()) {
         const marHit = this.sampleBank.getNearestLoadedZone(MARIMBA_ZONES, panMidi);
@@ -1730,11 +1782,11 @@ export class SynthEngine {
           mSrc.playbackRate.value = marHit.selection.playbackRate * humanDetune;
           const mLp = ctx.createBiquadFilter();
           mLp.type = 'lowpass';
-          mLp.frequency.value = 740 + p.brightness * 680;
+          mLp.frequency.value = 780 + p.brightness * 650;
           const mg = ctx.createGain();
-          const mDur = Math.min(1.6, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
+          const mDur = Math.min(1.5, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
           mg.gain.setValueAtTime(0, now);
-          mg.gain.linearRampToValueAtTime(p.malletMix * 0.48 * vel, now + 0.008);
+          mg.gain.linearRampToValueAtTime(p.malletMix * 0.22 * vel, now + 0.006);
           mg.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.12, mDur - 0.04));
           mg.gain.linearRampToValueAtTime(0, now + mDur);
           mSrc.connect(mLp).connect(mg).connect(pan);
@@ -1750,7 +1802,6 @@ export class SynthEngine {
 
       window.setTimeout(() => {
         lp.disconnect();
-        lp2.disconnect();
         warmBell.disconnect();
         g.disconnect();
         pan.disconnect();
@@ -2483,6 +2534,7 @@ export class SynthEngine {
       const study = getSongStudyById(this.activeStudyId);
       if (study) {
         this.studyBarIndex = (this.studyBarIndex + index) % study.chords.length;
+        this.studyTotalBars += index;
         this.progression = this.buildStudyQueue(study, this.studyBarIndex);
       }
     } else if (index > 0) {
@@ -2517,12 +2569,13 @@ export class SynthEngine {
   private triggerCurrentPlannedStep(playHeadNow = false): void {
     if (!this.isAutoComposing) return;
 
-    // A. FAITHFUL SONG STUDY MODE (deterministic arrangement — zero random phrase auto-generation!)
+    // A. FAITHFUL SONG STUDY MODE (deterministic arrangement with human rubato!)
     if (this.activeStudyId) {
       const study = getSongStudyById(this.activeStudyId);
       if (study) {
         if (!playHeadNow) {
           this.studyBarIndex = (this.studyBarIndex + 1) % study.chords.length;
+          this.studyTotalBars++;
         }
         this.progression = this.buildStudyQueue(study, this.studyBarIndex);
         this.phraseStepIndex = 0;
@@ -2532,7 +2585,6 @@ export class SynthEngine {
         const p = this.params;
         this.activeScaleKey = studyChord.scaleKey;
 
-        // Allow user's Chord Speed slider to gently scale study pacing if they customized `pace`
         const paceRatio = this.manualOverrides.has('pace')
           ? Math.max(0.5, Math.min(2.2, p.pace / Math.max(2, study.params.pace)))
           : 1;
@@ -2542,6 +2594,8 @@ export class SynthEngine {
         this.stepDurationMs = chordMs;
         this.clearMelodyTimers();
 
+        // Atomic synchronous state emit so the scrolling harmonic graph NEVER jumps a frame!
+        this.emitState(step.label, step.roman, step.symbol, step.feeling);
         void this.playChord(studyChord.midi, step.label, step.roman, true, step.symbol, step.feeling, true);
 
         const events = arrangeStudyBar(study, this.studyBarIndex, {
@@ -2584,7 +2638,7 @@ export class SynthEngine {
       }
     }
 
-    // B. CONTINUOUS ROLLING SESSION MODE (progression[0] = NOW anchored left, 1..5 glide smoothly leftward!)
+    // B. CONTINUOUS ROLLING SESSION MODE (progression[0] = NOW anchored left, 1..7 buffered smoothly!)
     if (!playHeadNow) {
       this.progression.shift();
       this.totalPlannedSteps++;
@@ -2618,6 +2672,9 @@ export class SynthEngine {
     this.stepDurationMs = chordMs;
 
     this.clearMelodyTimers();
+
+    // Atomic synchronous state emit BEFORE async playChord so graph scrolling is 100% glitch-free!
+    this.emitState(step.label, step.roman, step.symbol, step.feeling);
 
     // 1. Legato sustained harmonic ocean
     void this.playChord(voiced, step.label, step.roman, true, step.symbol, step.feeling, true);

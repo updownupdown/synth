@@ -27,6 +27,7 @@ import {
   computeStringLayerWeights,
   EGUITAR_ZONES,
   GLASS_ZONES,
+  HARMONIUM_ZONES,
   HARP_ZONES,
   HORN_ZONES,
   MARIMBA_ZONES,
@@ -44,8 +45,8 @@ import {
   StereoRingBuffer,
   synthesizePaulStretchCloud,
 } from './shimmer';
-import { arrangeStudyBar, SONG_STUDIES } from './studies';
-import { explainChordTheory } from './theory';
+import { applyHumanRubato, arrangeStudyBar, SONG_STUDIES } from './studies';
+import { explainChordTheory, getChordVisualSpec } from './theory';
 import { encodeWavPCM16 } from './wav';
 import {
   blendSynthParams,
@@ -320,8 +321,8 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
   });
 });
 
-describe('Session -> 8 Album Worlds -> 8 Song Studies & Music Theory Decoder (v7)', () => {
-  it('defines 8 cohesive Album Worlds (24 presets), 6 Instrument Voices, and 80 verified zones', () => {
+describe('Session -> 8 Album Worlds -> 20 Song Studies, Human Rubato & Chord Visuals (v8)', () => {
+  it('defines 8 cohesive Album Worlds (24 presets), 6 Instrument Voices, and 87 verified CC0/PD zones', () => {
     expect(WORLDS).toHaveLength(8);
     expect(DRY_VOICES).toHaveLength(6);
     expect(TONE_MOODS).toHaveLength(6);
@@ -335,6 +336,7 @@ describe('Session -> 8 Album Worlds -> 8 Song Studies & Music Theory Decoder (v7
     expect(HORN_ZONES).toHaveLength(5);
     expect(GLASS_ZONES).toHaveLength(4);
     expect(ORGAN_ZONES).toHaveLength(6);
+    expect(HARMONIUM_ZONES).toHaveLength(7);
     expect(MARIMBA_ZONES).toHaveLength(6);
     expect(CHIME_ZONES).toHaveLength(4);
     expect(STEELPAN_ZONES).toHaveLength(7);
@@ -342,34 +344,51 @@ describe('Session -> 8 Album Worlds -> 8 Song Studies & Music Theory Decoder (v7
     expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
     expect(HORN_ZONES.map((z) => z.midi)).toEqual([36, 43, 50, 57, 60]);
     expect(ORGAN_ZONES.map((z) => z.midi)).toEqual([36, 42, 48, 54, 66, 78]);
+    expect(HARMONIUM_ZONES.map((z) => z.midi)).toEqual([36, 42, 48, 54, 60, 66, 72]);
     expect(MARIMBA_ZONES.map((z) => z.midi)).toEqual([48, 55, 65, 72, 79, 83]);
     expect(GLASS_ZONES.map((z) => z.midi)).toEqual([75, 78, 82, 86]);
     expect(CHIME_ZONES.map((z) => z.midi)).toEqual([60, 66, 72, 78]);
-    expect(STEELPAN_ZONES.map((z) => z.midi)).toEqual([55, 60, 64, 69, 72, 76, 81]);
+    expect(STEELPAN_ZONES.map((z) => z.midi)).toEqual([60, 64, 67, 69, 72, 76, 81]);
     expect(EGUITAR_ZONES.map((z) => z.midi)).toEqual([40, 45, 48, 51, 57, 60, 69]);
 
     const bank = new SampleBank('./');
-    expect(bank.getState().total).toBe(80);
+    expect(bank.getState().total).toBe(87);
   });
 
-  it('defines 8 faithful Song Studies with deterministic track-specific arrangements', () => {
-    expect(SONG_STUDIES).toHaveLength(8);
+  it('defines all 20 measured reference Song Studies with human rubato phrasing', () => {
+    expect(SONG_STUDIES).toHaveLength(20);
     for (const st of SONG_STUDIES) {
       expect(st.chords.length).toBeGreaterThanOrEqual(6);
-      const events = arrangeStudyBar(st, 0, st.chords[0]);
+      const eventsBar0 = arrangeStudyBar(st, 0, st.chords[0]);
+      const eventsBar1 = arrangeStudyBar(st, 1, st.chords[1]);
       if (st.id === 'study-dont-bother') {
-        expect(events).toHaveLength(0); // Pure glacial drone, zero percussive attacks
+        expect(eventsBar0).toHaveLength(0); // Pure glacial drone, zero percussive attacks
       } else {
-        expect(events.length).toBeGreaterThan(0);
+        expect(eventsBar0.length + eventsBar1.length).toBeGreaterThan(0);
+      }
+      for (const e of eventsBar0) {
+        expect(e.timeMs).toBeGreaterThanOrEqual(0);
+        expect(e.timeMs).toBeLessThan(st.chords[0].durationMs);
       }
     }
+
     const helios = SONG_STUDIES.find((s) => s.id === 'study-bless-morning')!;
     const heliosEvents = arrangeStudyBar(helios, 0, helios.chords[0]);
     expect(heliosEvents.some((e) => e.voice === 'pluck' && e.bendFromMidi !== undefined)).toBe(true);
     expect(heliosEvents.some((e) => e.voice === 'pulse')).toBe(true);
+
+    // Human rubato introduces organic non-robotic micro-timing and velocity variance
+    const flat = [
+      { timeMs: 500, voice: 'piano' as const, midi: 60, velocity: 0.5 },
+      { timeMs: 1500, voice: 'piano' as const, midi: 64, velocity: 0.5 },
+      { timeMs: 3200, voice: 'piano' as const, midi: 67, velocity: 0.5 },
+    ];
+    const rubbed = applyHumanRubato(flat, 4000, 2, 0.8);
+    expect(rubbed.some((r, idx) => r.timeMs !== flat[idx].timeMs)).toBe(true);
+    expect(rubbed.some((r, idx) => r.velocity !== flat[idx].velocity)).toBe(true);
   });
 
-  it('decodes music theory chord symbols into plain-English tokens and notes', () => {
+  it('decodes music theory chord symbols and assigns distinct visual shapes/colors by quality', () => {
     const fadd9 = explainChordTheory('Fadd9', [41, 53, 57, 67]);
     expect(fadd9.root).toBe('F');
     expect(fadd9.qualityName).toContain('add 9');
@@ -382,6 +401,23 @@ describe('Session -> 8 Album Worlds -> 8 Song Studies & Music Theory Decoder (v7
 
     const halfDim = explainChordTheory('Aø7', [45, 51, 55, 60]);
     expect(halfDim.qualityName).toContain('Half-Diminished');
+
+    expect(getChordVisualSpec('Cm9').shape).toBe('diamond');
+    expect(getChordVisualSpec('E♭maj7').shape).toBe('circle');
+    expect(getChordVisualSpec('Fadd9').shape).toBe('ring');
+    expect(getChordVisualSpec('Dsus4').shape).toBe('triangle');
+    expect(getChordVisualSpec('Aø7').shape).toBe('square');
+    expect(getChordVisualSpec('F♯5').shape).toBe('bar');
+    // Distinct colors across harmonic qualities
+    const colors = new Set([
+      getChordVisualSpec('Cm9').color,
+      getChordVisualSpec('E♭maj7').color,
+      getChordVisualSpec('Fadd9').color,
+      getChordVisualSpec('Dsus4').color,
+      getChordVisualSpec('Aø7').color,
+      getChordVisualSpec('F♯5').color,
+    ]);
+    expect(colors.size).toBe(6);
   });
 
   it('plans Session Meta-Arc respecting stay, nearby, and journey drift scopes', () => {
@@ -516,11 +552,12 @@ describe('Session -> 8 Album Worlds -> 8 Song Studies & Music Theory Decoder (v7
     expect(engine.getParams().pace).toBeCloseTo(11.4, 4);
     expect(engine.getParams().master).toBeCloseTo(0.5, 4);
 
-    // Switching to a Song Study loads its exact deterministic chord sequence
+    // Switching to a Song Study loads its exact measured chord sequence with an 8-step lookahead buffer
     (engine as unknown as { isAutoComposing: boolean }).isAutoComposing = false;
     engine.selectSongStudy('study-first-sleep');
-    expect(engine.getProgression()[0].symbol).toBe('E♭maj7');
-    expect(engine.getProgression()[1].symbol).toBe('Cm9');
-    expect(engine.getProgression()[2].symbol).toBe('Fadd9');
+    expect(engine.getProgression()).toHaveLength(8);
+    expect(engine.getProgression()[0].symbol).toBe('Em(add9)');
+    expect(engine.getProgression()[1].symbol).toBe('Cmaj7');
+    expect(engine.getProgression()[2].symbol).toBe('Am9');
   });
 });

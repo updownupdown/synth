@@ -22,10 +22,10 @@ export interface DryVoiceMeta {
 export const DRY_VOICES: DryVoiceMeta[] = [
   { key: 'droneMix', label: 'Strings & Horn', short: 'Strings', color: '#d6b376', hint: 'Cello, viola & French horn swells' },
   { key: 'pianoMix', label: 'Felt Piano', short: 'Piano', color: '#e6d5b8', hint: 'Close felt upright' },
-  { key: 'malletMix', label: 'Solaris Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Steelpan, bowed vibe & glass' },
-  { key: 'clarinetMix', label: 'Tape Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy woodwind choir' },
+  { key: 'malletMix', label: 'Solaris Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Rubber-mallet steelpan, marimba & glass' },
+  { key: 'clarinetMix', label: 'Tape Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy woodwind & vocal choir' },
   { key: 'pluckMix', label: 'Electric Guitar', short: 'Guitar', color: '#d99270', hint: 'Clean studio guitar, chorus & swells' },
-  { key: 'subMix', label: 'Sub & Organ', short: 'Sub', color: '#8c9fc4', hint: 'Deep cello, tape & pipe organ pedal' },
+  { key: 'subMix', label: 'Harmonium & Sub', short: 'Harmonium', color: '#8c9fc4', hint: 'Bellows harmonium, pipe organ & deep cello' },
 ];
 
 export interface ToneMoodSpec {
@@ -620,21 +620,21 @@ export function buildSessionMetaArc(
   return out;
 }
 
-/** Studio 320kbps sample attributions (CC0-1.0 & CC-BY 3.0) and DSP modules. */
+/** Studio 320kbps sample attributions (100% CC0-1.0 & Public Domain) and DSP modules. */
 export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   {
     id: 'hybrid-felt',
     name: 'Knight Felt Upright Piano',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian VCSL (Simon Dalzell / Ivy Audio)',
-    notes: '9 close player-mic pianissimo zones (320kbps stereo) with dynamic felt damping, human rubato phrasing, and mechanical key-bed/pedal foley.',
+    notes: '9 close player-mic pianissimo zones (320kbps stereo) with dynamic felt damping, human micro-rubato phrasing, and mechanical key-bed/pedal foley.',
   },
   {
     id: 'hybrid-strings',
-    name: 'Chamber Cello, Viola, French Horn & Pipe Organ',
+    name: 'Chamber Cello, Viola, French Horn, Harmonium & Pipe Organ',
     kind: 'hybrid-sample-live',
-    license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '11 cello & viola zones, 5 orchestral French horn sustains, and 6 quiet church pipe organ zones (320kbps stereo) played via click-free staggered crossfades.',
+    license: 'CC0-1.0 · Versilian Studios VSCO-2-CE & VCSL',
+    notes: '11 cello & viola zones, 5 orchestral French horn sustains, 7 Renaissance 8’ bellows-organ/harmonium & open church pedal zones, and 6 quiet pipe organ zones (320kbps stereo).',
   },
   {
     id: 'hybrid-clarinet',
@@ -645,10 +645,10 @@ export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   },
   {
     id: 'hybrid-steelpan-vibe',
-    name: 'Real Acoustic Steel Drums, Marimba, Chimes & Glass',
+    name: 'Studio Tenor Steel Drum, Marimba, Chimes & Glass',
     kind: 'hybrid-sample-live',
-    license: 'CC-BY 3.0 FluidR3_GM (Frank Wen) + CC0-1.0 Versilian VCSL',
-    notes: '7 real recorded acoustic steel drum zones paired with 6 Outrigger Marimba, 4 Hand Chimes, 5 Bowed Vibraphone, and 4 Bowed Wine Glass zones (320kbps stereo).',
+    license: 'Public Domain (Unlicense) jlearman.SteelDrum + CC0-1.0 Versilian VCSL',
+    notes: '7 mellow rubber-mallet mid-side stereo tenor steel drum zones paired with 6 Outrigger Marimba, 4 Hand Chimes, 5 Bowed Vibraphone, and 4 Bowed Wine Glass zones (320kbps stereo).',
   },
   {
     id: 'hybrid-eguitar',

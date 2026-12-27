@@ -1,15 +1,16 @@
 /**
- * Hybrid CC0-1.0 / CC-BY-3.0 Studio Sample Manifest, Zone Mapper & Async Loader (v6 320kbps Pack).
+ * Hybrid 100% CC0-1.0 / Public Domain Studio Sample Manifest, Zone Mapper & Async Loader (v8 320kbps Pack).
  *
- * All 80 bundled samples are strictly permissive (CC0-1.0 Public Domain + CC-BY 3.0 Steel Drums),
+ * All 87 bundled samples are strictly permissive Public Domain / CC0-1.0,
  * 320kbps CBR 44.1kHz stereo, 28–32Hz subsonic high-passed, peak-balanced, and DFT pitch-verified:
  *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (CC0-1.0)
  *  - Chamber Cello & Viola Sections (susvib v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Orchestral French Horn (MOHorn sus v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Quiet Pipe Organ (Pedal & Manual 3): Versilian Studios VSCO-2-CE (CC0-1.0)
+ *  - Renaissance 8' Bellows Organ / Harmonium & Open Church Pedal: Versilian VCSL (CC0-1.0)
  *  - Concert Clarinet (susLong v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Clean Studio Electric Guitar (Emilyguitar soft): Karoryfer Samples (CC0-1.0)
- *  - Real Acoustic Steel Drums: FluidR3_GM by Frank Wen (CC-BY 3.0)
+ *  - Mellow Rubber-Mallet Tenor Steel Drum (mid-side stereo): jlearman.SteelDrum (Public Domain / Unlicense)
  *  - Soft/Medium Marimba, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes: Versilian VCSL (CC0-1.0)
  *  - Concert Harp (mf): Versilian Studios VSCO-2-CE (CC0-1.0)
  *
@@ -78,6 +79,20 @@ export const ORGAN_ZONES: SampleZone[] = [
   { id: 'organ_m4', file: 'organ_m4.mp3', midi: 78, loopStart: 0.6, loopEnd: 4.1 },
 ];
 
+/**
+ * VCSL Renaissance 8' Bellows Organ + Loud Open Church Pedal (CC0-1.0) —
+ * rich woody Harmonium / Reed-Organ heft for Atomos I, Greg Haines, Noumenon & Stars of the Lid!
+ */
+export const HARMONIUM_ZONES: SampleZone[] = [
+  { id: 'harm_c2', file: 'harm_c2.mp3', midi: 36, loopStart: 0.55, loopEnd: 3.9 },
+  { id: 'harm_fs2', file: 'harm_fs2.mp3', midi: 42, loopStart: 0.55, loopEnd: 3.9 },
+  { id: 'harm_c3', file: 'harm_c3.mp3', midi: 48, loopStart: 0.55, loopEnd: 3.9 },
+  { id: 'harm_fs3', file: 'harm_fs3.mp3', midi: 54, loopStart: 0.55, loopEnd: 3.9 },
+  { id: 'harm_c4', file: 'harm_c4.mp3', midi: 60, loopStart: 0.55, loopEnd: 3.9 },
+  { id: 'harm_fs4', file: 'harm_fs4.mp3', midi: 66, loopStart: 0.55, loopEnd: 3.9 },
+  { id: 'harm_c5', file: 'harm_c5.mp3', midi: 72, loopStart: 0.55, loopEnd: 3.9 },
+];
+
 export const CLARINET_ZONES: SampleZone[] = [
   { id: 'clar_d3', file: 'clar_d3.mp3', midi: 50, loopStart: 0.55, loopEnd: 4.1 },
   { id: 'clar_as3', file: 'clar_as3.mp3', midi: 58, loopStart: 0.55, loopEnd: 4.1 },
@@ -86,11 +101,14 @@ export const CLARINET_ZONES: SampleZone[] = [
   { id: 'clar_as5', file: 'clar_as5.mp3', midi: 82, loopStart: 0.55, loopEnd: 4.1 },
 ];
 
-/** Real recorded Acoustic Steel Drums (FluidR3_GM, CC-BY 3.0 Frank Wen — Solaris First Sleep & Don't Blow It!). */
+/**
+ * Mellow Rubber-Mallet Tenor Steel Drum (jlearman.SteelDrum, Public Domain / Unlicense).
+ * Mid-side stereo studio recording — unmistakable warm Solaris First Sleep & Don't Blow It tone!
+ */
 export const STEELPAN_ZONES: SampleZone[] = [
-  { id: 'steel_g3', file: 'steel_g3.mp3', midi: 55 },
   { id: 'steel_c4', file: 'steel_c4.mp3', midi: 60 },
   { id: 'steel_e4', file: 'steel_e4.mp3', midi: 64 },
+  { id: 'steel_g4', file: 'steel_g4.mp3', midi: 67 },
   { id: 'steel_a4', file: 'steel_a4.mp3', midi: 69 },
   { id: 'steel_c5', file: 'steel_c5.mp3', midi: 72 },
   { id: 'steel_e5', file: 'steel_e5.mp3', midi: 76 },
@@ -229,6 +247,7 @@ export class SampleBank {
     for (const z of VIOLA_ZONES) files.add(z.file);
     for (const z of HORN_ZONES) files.add(z.file);
     for (const z of ORGAN_ZONES) files.add(z.file);
+    for (const z of HARMONIUM_ZONES) files.add(z.file);
     for (const z of CLARINET_ZONES) files.add(z.file);
     for (const z of STEELPAN_ZONES) files.add(z.file);
     for (const z of MARIMBA_ZONES) files.add(z.file);
@@ -269,6 +288,10 @@ export class SampleBank {
 
   hasAnyOrgan(): boolean {
     return ORGAN_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyHarmonium(): boolean {
+    return HARMONIUM_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyClarinet(): boolean {

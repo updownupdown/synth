@@ -6,6 +6,95 @@
  * Strictly framework-free and unit-testable in Node via Vitest.
  */
 
+export type ChordQualityKind = 'minor' | 'maj7' | 'add9' | 'sus' | 'halfdim' | 'open5' | 'major';
+
+export type ChordNodeShape = 'diamond' | 'circle' | 'ring' | 'triangle' | 'square' | 'bar';
+
+export interface ChordVisualSpec {
+  kind: ChordQualityKind;
+  shortLabel: string;
+  meaning: string;
+  color: string;
+  shape: ChordNodeShape;
+  /** Subtle 2.5D depth factor (-1 = receding shadow, +1 = forward luminous bloom). */
+  depthBias: number;
+}
+
+export const CHORD_QUALITY_SPECS: Record<ChordQualityKind, ChordVisualSpec> = {
+  minor: {
+    kind: 'minor',
+    shortLabel: 'm',
+    meaning: 'Minor · melancholic',
+    color: '#8aa4cf',
+    shape: 'diamond',
+    depthBias: -0.35,
+  },
+  maj7: {
+    kind: 'maj7',
+    shortLabel: 'maj7',
+    meaning: 'Maj7 · floating glow',
+    color: '#ddb874',
+    shape: 'circle',
+    depthBias: 0.45,
+  },
+  add9: {
+    kind: 'add9',
+    shortLabel: 'add9',
+    meaning: 'add9 · bittersweet shimmer',
+    color: '#7ab8b2',
+    shape: 'ring',
+    depthBias: 0.25,
+  },
+  sus: {
+    kind: 'sus',
+    shortLabel: 'sus',
+    meaning: 'sus · suspended hover',
+    color: '#7fc8d6',
+    shape: 'triangle',
+    depthBias: 0.15,
+  },
+  halfdim: {
+    kind: 'halfdim',
+    shortLabel: 'ø7',
+    meaning: 'ø7 · shadow tension',
+    color: '#c9898f',
+    shape: 'square',
+    depthBias: -0.55,
+  },
+  open5: {
+    kind: 'open5',
+    shortLabel: '5',
+    meaning: '5 · hollow open fifth',
+    color: '#b7ad9d',
+    shape: 'bar',
+    depthBias: -0.15,
+  },
+  major: {
+    kind: 'major',
+    shortLabel: 'maj',
+    meaning: 'Major · clear & grounded',
+    color: '#cca878',
+    shape: 'circle',
+    depthBias: 0.3,
+  },
+};
+
+/** Maps a chord symbol to its meaningful harmonic-quality color, shape & depth cue. */
+export function getChordVisualSpec(symbol: string): ChordVisualSpec {
+  const clean = (symbol || '').trim();
+  const rootMatch = clean.match(/^([A-G][b♭#♯]?)(.*)$/);
+  const suffix = (rootMatch ? rootMatch[2] : clean).replace(/[()]/g, '').toLowerCase();
+  if (suffix.includes('ø') || suffix.includes('m7b5')) return CHORD_QUALITY_SPECS.halfdim;
+  if (suffix.includes('sus')) return CHORD_QUALITY_SPECS.sus;
+  if (suffix.startsWith('maj7') || suffix.startsWith('maj9')) return CHORD_QUALITY_SPECS.maj7;
+  if (suffix === '5' || suffix.includes('open5')) return CHORD_QUALITY_SPECS.open5;
+  if (suffix.startsWith('m') && !suffix.startsWith('maj')) {
+    return suffix.includes('add9') ? CHORD_QUALITY_SPECS.add9 : CHORD_QUALITY_SPECS.minor;
+  }
+  if (suffix.includes('add9') || suffix.includes('6')) return CHORD_QUALITY_SPECS.add9;
+  return CHORD_QUALITY_SPECS.major;
+}
+
 export interface TheoryToken {
   part: string;
   meaning: string;

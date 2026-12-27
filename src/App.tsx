@@ -3,12 +3,14 @@ import {
   Bookmark,
   ChevronDown,
   ChevronRight,
+  Info,
   Lock,
   Pause,
   Play,
   SlidersHorizontal,
   Trash2,
   Unlock,
+  Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
@@ -33,6 +35,53 @@ import { LivingStage } from './components/LivingStage';
 
 const STORAGE_KEY = 'synth.patches.v3';
 const LEGACY_STORAGE_KEY = 'synth.patches.v2';
+
+type AcousticsPresetKey = 'room' | 'hall' | 'cathedral' | 'infinite' | 'custom';
+
+const ACOUSTICS_PRESETS: Record<
+  Exclude<AcousticsPresetKey, 'custom'>,
+  {
+    label: string;
+    reverbSpace: ReverbSpace;
+    reverbMix: number;
+    shimmer: number;
+    tapeWow: number;
+    brightness: number;
+  }
+> = {
+  room: {
+    label: 'Room',
+    reverbSpace: 'room',
+    reverbMix: 0.36,
+    shimmer: 0.04,
+    tapeWow: 0.16,
+    brightness: 0.34,
+  },
+  hall: {
+    label: 'Hall',
+    reverbSpace: 'hall',
+    reverbMix: 0.56,
+    shimmer: 0.14,
+    tapeWow: 0.24,
+    brightness: 0.38,
+  },
+  cathedral: {
+    label: 'Cathedral',
+    reverbSpace: 'cathedral',
+    reverbMix: 0.74,
+    shimmer: 0.28,
+    tapeWow: 0.32,
+    brightness: 0.34,
+  },
+  infinite: {
+    label: 'Cloud',
+    reverbSpace: 'infinite',
+    reverbMix: 0.84,
+    shimmer: 0.44,
+    tapeWow: 0.38,
+    brightness: 0.42,
+  },
+};
 
 function hydrateParams(raw: Partial<SynthParams>, fallback: SynthParams): SynthParams {
   return {
@@ -128,10 +177,16 @@ export default function App() {
     ...initialParams,
     allowedChords: [...initialParams.allowedChords],
   }));
+  const [acousticsPreset, setAcousticsPreset] = useState<AcousticsPresetKey>(initialParams.reverbSpace);
   const [railOpen, setRailOpen] = useState(false);
   const [fineTuningOpen, setFineTuningOpen] = useState(false);
   const [restrictOpen, setRestrictOpen] = useState(false);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+
+  // Mute/Unmute state preserving pre-mute volume cleanly
+  const [muted, setMuted] = useState(false);
+  const preMuteVolRef = useRef<number>(initialParams.master || 0.74);
 
   // Live Session -> World -> Movement + Song Study state mirrored from SynthEngine
   const [activeWorldId, setActiveWorldId] = useState<string>(initialWorld.id);
@@ -154,7 +209,7 @@ export default function App() {
   const [sampleState, setSampleState] = useState<SampleBankState>({
     status: 'idle',
     loaded: 0,
-    total: 80,
+    total: 87,
   });
 
   const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches(initialParams));
@@ -218,7 +273,6 @@ export default function App() {
 
   const activeWorld = getWorldById(activeWorldId);
   const activeStudy = activeStudyId ? getSongStudyById(activeStudyId) : null;
-  const accentColor = activeStudy ? activeStudy.accent : activeWorld.accent;
   const scale = SCALES[activeScaleKey] ?? SCALES[params.scaleKey];
 
   const getVoiceLevels = useCallback(
@@ -230,8 +284,57 @@ export default function App() {
     setParams((prev) => ({ ...prev, [key]: value }));
   };
 
+  /** Adjusts an acoustics slider and automatically marks the acoustics preset as Custom. */
+  const patchAcousticSlider = <K extends keyof SynthParams>(key: K, value: SynthParams[K]) => {
+    setAcousticsPreset('custom');
+    setParams((prev) => ({ ...prev, [key]: value }));
+  };
+
+  /** Applies one of the 4 curated space presets (Room, Hall, Cathedral, Cloud) cleanly. */
+  const handleSelectAcousticsPreset = (key: AcousticsPresetKey) => {
+    setAcousticsPreset(key);
+    if (key === 'custom') {
+      notify('Custom acoustics active');
+      return;
+    }
+    const spec = ACOUSTICS_PRESETS[key];
+    setParams((prev) => ({
+      ...prev,
+      reverbSpace: spec.reverbSpace,
+      reverbMix: spec.reverbMix,
+      shimmer: spec.shimmer,
+      tapeWow: spec.tapeWow,
+      brightness: spec.brightness,
+    }));
+    notify(`Acoustics: ${spec.label}`);
+  };
+
   const handleVoiceChange = (key: VoiceKey, value: number) => {
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleVolumeChange = (vol: number) => {
+    if (vol > 0.005) {
+      preMuteVolRef.current = vol;
+      if (muted) setMuted(false);
+    } else {
+      setMuted(true);
+    }
+    patchParam('master', vol);
+  };
+
+  const handleToggleMute = () => {
+    if (muted || params.master <= 0.005) {
+      const restore = Math.max(0.25, preMuteVolRef.current || 0.74);
+      setMuted(false);
+      patchParam('master', restore);
+      notify('Unmuted');
+    } else {
+      preMuteVolRef.current = params.master;
+      setMuted(true);
+      patchParam('master', 0);
+      notify('Muted');
+    }
   };
 
   const handleSelectWorld = (worldId: string, recipeIdx = 0) => {
@@ -240,6 +343,7 @@ export default function App() {
     const next = eng.selectWorld(worldId, recipeIdx);
     suppressNextSyncRef.current = true;
     setParams(next);
+    setAcousticsPreset(next.reverbSpace);
     const w = getWorldById(worldId);
     const r = w.recipes[recipeIdx % w.recipes.length];
     notify(`${w.name} — ${r.name}`);
@@ -251,6 +355,7 @@ export default function App() {
     const next = eng.selectRecipe(recipeIdx);
     suppressNextSyncRef.current = true;
     setParams(next);
+    setAcousticsPreset(next.reverbSpace);
     const w = getWorldById(activeWorldId);
     notify(`${w.recipes[recipeIdx]?.name ?? ''}`);
   };
@@ -262,6 +367,7 @@ export default function App() {
     if (next) {
       suppressNextSyncRef.current = true;
       setParams(next);
+      setAcousticsPreset(next.reverbSpace);
     }
     if (studyId) {
       const st = getSongStudyById(studyId);
@@ -281,6 +387,7 @@ export default function App() {
     if (next) {
       suppressNextSyncRef.current = true;
       setParams(next);
+      setAcousticsPreset(next.reverbSpace);
       const chap = sessionArc[idx];
       if (chap) notify(`Shifted to ${chap.worldName}`);
     }
@@ -322,7 +429,7 @@ export default function App() {
 
   const handleSavePatch = (e: React.FormEvent) => {
     e.preventDefault();
-    const name = patchName.trim() || `${activeWorld.short} mix`;
+    const name = patchName.trim() || `${activeStudy ? activeStudy.title : activeWorld.short} mix`;
     const entry: SavedPatch = {
       id: `${Date.now()}`,
       name,
@@ -339,8 +446,10 @@ export default function App() {
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && railOpen) {
-        setRailOpen(false);
+      if (e.key === 'Escape') {
+        if (railOpen) setRailOpen(false);
+        if (saveModalOpen) setSaveModalOpen(false);
+        if (creditsOpen) setCreditsOpen(false);
         return;
       }
       const tag = (e.target as HTMLElement)?.tagName;
@@ -355,7 +464,7 @@ export default function App() {
       window.removeEventListener('keydown', down);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [railOpen, activeStudy]);
+  }, [railOpen, saveModalOpen, creditsOpen, activeStudy]);
 
   const sampleStatusText =
     params.source === 'synth'
@@ -363,453 +472,506 @@ export default function App() {
       : sampleState.status === 'ready'
         ? `320kbps studio pack ready (${sampleState.loaded}/${sampleState.total})`
         : sampleState.status === 'loading'
-          ? `Loading 320kbps studio pack (${sampleState.loaded}/${sampleState.total})…`
-          : `80 studio 320kbps samples load on play`;
+          ? `Loading 320kbps pack (${sampleState.loaded}/${sampleState.total})…`
+          : `87 CC0 / Public Domain samples load on play`;
 
   const sampleDotClass =
     params.source === 'synth' ? 'synth' : sampleState.status === 'ready' ? 'ready' : 'loading';
 
-  return (
-    <div className="shell">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="8.5" stroke={accentColor} strokeOpacity="0.45" strokeWidth="1.4" />
-              <path d="M4 13 Q8 6 12 12 T20 11" stroke={accentColor} strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </div>
-          <h1 className="brand-title">synth</h1>
-          <span className="brand-sub">Evolving Ambient &amp; Chamber Worlds</span>
-        </div>
+  /** Unified simplified right-hand Acoustics panel (combining Room/Hall/Cathedral/Cloud/Custom with sliders). */
+  const acousticsPanel = (
+    <aside className={`acoustics-panel ${railOpen ? 'open' : ''}`} aria-label="Acoustics controls">
+      <div className="acoustics-head">
+        <span className="acoustics-title">Acoustics</span>
+        <button
+          type="button"
+          className="rail-close-btn"
+          onClick={() => setRailOpen(false)}
+          aria-label="Close acoustics panel"
+        >
+          <X size={16} />
+        </button>
+      </div>
 
-        <div className="topbar-center">
-          <button
-            type="button"
-            className={`btn btn-listen ${autoComposing ? 'btn-primary' : ''}`}
-            onClick={() => void handleToggleAuto()}
-            title="Start or pause playback (Space)"
-          >
-            {autoComposing ? <Pause size={14} /> : <Play size={14} />}
-            <span>{autoComposing ? 'Pause' : 'Listen'}</span>
-          </button>
-        </div>
-
-        <div className="topbar-right">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => {
-              engineRef.current?.releaseAll();
-              void engineRef.current?.toggleAutoCompose(false);
-              notify('Fading to silence');
-            }}
-            title="Fade all voices to silence"
-            aria-label="Silence"
-          >
-            <VolumeX size={17} />
-          </button>
-          <button
-            type="button"
-            className={`icon-btn mobile-rail-toggle ${railOpen ? 'active' : ''}`}
-            onClick={() => setRailOpen((v) => !v)}
-            aria-label="Toggle Sound Controls"
-          >
-            <SlidersHorizontal size={17} />
-          </button>
-        </div>
-      </header>
-
-      <div className="workspace">
-        <main className="main-stage">
-          <LivingStage
-            activeWorldId={activeWorldId}
-            activeRecipeIdx={activeRecipeIdx}
-            targetRecipeIdx={targetRecipeIdx}
-            recipeProgress={recipeProgress}
-            chapterElapsedSec={chapterElapsedSec}
-            sessionScope={sessionScope}
-            instrumentDrift={instrumentDrift}
-            driftSpeed={driftSpeed}
-            sessionArc={sessionArc}
-            activeStudyId={activeStudyId}
-            manualOverrides={manualOverrides}
-            params={params}
-            progression={progression}
-            activeScaleLabel={scale.label}
-            autoComposing={autoComposing}
-            stepStartedAt={stepStartedAt}
-            stepDurationMs={stepDurationMs}
-            analyser={engineRef.current?.getAnalyser() ?? null}
-            getVoiceLevels={getVoiceLevels}
-            onSelectWorld={handleSelectWorld}
-            onSelectRecipe={handleSelectRecipe}
-            onSelectStudy={(id) => void handleSelectStudy(id)}
-            onJumpChapter={handleJumpChapter}
-            onChangeScope={(sc) => {
-              engineRef.current?.setSessionScope(sc);
-              notify(
-                sc === 'stay'
-                  ? 'Staying in current World'
-                  : sc === 'nearby'
-                    ? 'Drifting gently to neighboring Worlds'
-                    : 'Drifting across all 8 Worlds'
-              );
-            }}
-            onChangeDriftSpeed={(m) => {
-              engineRef.current?.setDriftSpeed(m);
-              notify(`Evolution speed ${m}×`);
-            }}
-            onRefreshSession={() => {
-              engineRef.current?.refreshSessionArc();
-              notify('Planned fresh session');
-            }}
-            onJumpStep={(idx) => void engineRef.current?.jumpToPlannedStep(idx)}
-            onRegenerateArc={() => {
-              engineRef.current?.regenerateProgression();
-              notify('Generated fresh upcoming chords');
-            }}
-            onChangeVoice={handleVoiceChange}
-            onToggleInstrumentDrift={() => {
-              const next = !instrumentDrift;
-              engineRef.current?.setInstrumentDrift(next);
-              notify(next ? 'Auto Drift resumed' : 'Instrument mix locked');
-            }}
-          />
-        </main>
-
-        {railOpen && <div className="rail-backdrop" onClick={() => setRailOpen(false)} />}
-
-        <aside className={`rail ${railOpen ? 'open' : ''}`} aria-label="Sound and space controls">
-          <div className="rail-head-single">
-            <span className="rail-head-title">
-              <SlidersHorizontal size={14} /> Sound &amp; Space
-            </span>
+      <div className="acoustics-scroll">
+        {/* Room / Hall / Cathedral / Cloud / Custom — tightly coupled with sliders below! */}
+        <div className="seg-row-5" role="group" aria-label="Acoustics space preset">
+          {(
+            [
+              ['room', 'Room'],
+              ['hall', 'Hall'],
+              ['cathedral', 'Cathedral'],
+              ['infinite', 'Cloud'],
+              ['custom', 'Custom'],
+            ] as Array<[AcousticsPresetKey, string]>
+          ).map(([key, label]) => (
             <button
+              key={key}
               type="button"
-              className="rail-close-btn"
-              onClick={() => setRailOpen(false)}
-              aria-label="Close controls drawer"
+              className={`seg-btn ${acousticsPreset === key ? 'active' : ''}`}
+              onClick={() => handleSelectAcousticsPreset(key)}
             >
-              <X size={16} />
+              {label}
             </button>
+          ))}
+        </div>
+
+        <div className="acoustics-sliders">
+          <Fader
+            label="Reverb Depth"
+            value={params.reverbMix}
+            display={`${Math.round(params.reverbMix * 100)}%`}
+            onChange={(v) => patchAcousticSlider('reverbMix', v)}
+          />
+          <Fader
+            label="High Shimmer"
+            value={params.shimmer}
+            display={`${Math.round(params.shimmer * 100)}%`}
+            onChange={(v) => patchAcousticSlider('shimmer', v)}
+          />
+          <Fader
+            label="Tape Wobble"
+            value={params.tapeWow}
+            display={`${Math.round(params.tapeWow * 100)}%`}
+            onChange={(v) => patchAcousticSlider('tapeWow', v)}
+          />
+          <Fader
+            label="Tone Brightness"
+            value={params.brightness}
+            display={`${Math.round(params.brightness * 100)}%`}
+            onChange={(v) => patchAcousticSlider('brightness', v)}
+          />
+          <Fader
+            label="Chord Speed"
+            value={params.pace}
+            min={3.2}
+            max={18}
+            step={0.2}
+            display={`${params.pace.toFixed(1)}s`}
+            onChange={(v) => patchParam('pace', v)}
+          />
+        </div>
+
+        {/* Emotional Tone (Session mode) */}
+        {!activeStudy && (
+          <div className="acoustics-sub-block">
+            <div className="section-head-row">
+              <span className="section-title">Emotional Tone</span>
+              <button
+                type="button"
+                className={`prog-mini-btn ${params.evolveKeys ? 'active' : ''}`}
+                onClick={() => {
+                  const next = !params.evolveKeys;
+                  patchParam('evolveKeys', next);
+                  notify(next ? 'Auto key evolution on' : `Locked to ${scale.label}`);
+                }}
+              >
+                {params.evolveKeys ? <Unlock size={12} /> : <Lock size={12} />}
+                <span>{params.evolveKeys ? 'Auto Keys' : 'Key Locked'}</span>
+              </button>
+            </div>
+            <div className="tone-grid" role="group" aria-label="Emotional tone">
+              {TONE_MOODS.map((tm) => (
+                <button
+                  key={tm.id}
+                  type="button"
+                  className={`tone-pill ${params.toneMood === tm.id ? 'active' : ''}`}
+                  onClick={() => handleSelectTone(tm.id)}
+                  title={tm.description}
+                >
+                  {tm.short}
+                </button>
+              ))}
+            </div>
           </div>
+        )}
 
-          <div className="rail-scroll">
-            {/* 1. Emotional Tone (Session Mode) */}
-            {!activeStudy && (
-              <section className="section">
-                <div className="section-head-row">
-                  <span className="section-title">Emotional Tone</span>
-                  <button
-                    type="button"
-                    className={`prog-mini-btn ${params.evolveKeys ? 'active' : ''}`}
-                    onClick={() => {
-                      const next = !params.evolveKeys;
-                      patchParam('evolveKeys', next);
-                      notify(next ? 'Auto key evolution on' : `Locked to ${scale.label}`);
-                    }}
-                    title={params.evolveKeys ? 'Auto-modulating across related keys' : 'Key locked'}
-                  >
-                    {params.evolveKeys ? <Unlock size={12} /> : <Lock size={12} />}
-                    <span>{params.evolveKeys ? 'Auto Keys' : 'Key Locked'}</span>
-                  </button>
-                </div>
-                <div className="tone-grid" role="group" aria-label="Emotional tone">
-                  {TONE_MOODS.map((tm) => (
-                    <button
-                      key={tm.id}
-                      type="button"
-                      className={`tone-pill ${params.toneMood === tm.id ? 'active' : ''}`}
-                      onClick={() => handleSelectTone(tm.id)}
-                      title={tm.description}
-                    >
-                      {tm.short}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
+        {/* Collapsible Fine Tuning & Key Lock */}
+        <div className="acoustics-sub-block">
+          <button
+            type="button"
+            className="accordion-trigger"
+            onClick={() => setFineTuningOpen((v) => !v)}
+            aria-expanded={fineTuningOpen}
+          >
+            <span className="section-title" style={{ color: 'var(--text)' }}>
+              Fine Tuning &amp; Key Lock
+            </span>
+            {fineTuningOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
 
-            {/* 2. Room Acoustics & Character (Every control works immediately & stays locked when edited!) */}
-            <section className="section">
-              <span className="section-title">Room Acoustics &amp; Tone</span>
-              <div className="seg-row" role="group" aria-label="Room acoustics">
-                {(['room', 'hall', 'cathedral', 'infinite'] as ReverbSpace[]).map((sp) => (
+          {fineTuningOpen && (
+            <div className="fine-tuning-body">
+              <div className="seg-row-2" role="group" aria-label="Voice source">
+                {(['hybrid', 'synth'] as EngineSource[]).map((src) => (
                   <button
-                    key={sp}
+                    key={src}
                     type="button"
-                    className={`seg-btn ${params.reverbSpace === sp ? 'active' : ''}`}
+                    className={`seg-btn ${params.source === src ? 'active' : ''}`}
                     onClick={() => {
-                      patchParam('reverbSpace', sp);
-                      notify(`Room acoustics: ${sp === 'infinite' ? 'Cloud' : sp[0].toUpperCase() + sp.slice(1)}`);
+                      patchParam('source', src);
+                      notify(src === 'hybrid' ? 'Hybrid 320kbps Samples' : 'Pure Web Audio Synthesis');
                     }}
                   >
-                    {sp === 'infinite' ? 'Cloud' : sp[0].toUpperCase() + sp.slice(1)}
+                    {src === 'hybrid' ? 'Hybrid Samples' : 'Pure Synth'}
                   </button>
                 ))}
               </div>
+              <div className="source-status">
+                <span>
+                  <span className={`source-dot ${sampleDotClass}`} />
+                  {sampleStatusText}
+                </span>
+              </div>
 
-              <Fader
-                label="Reverb Depth"
-                hint="How dry & intimate vs. cavernous the room feels"
-                value={params.reverbMix}
-                display={`${Math.round(params.reverbMix * 100)}%`}
-                onChange={(v) => patchParam('reverbMix', v)}
-              />
-              <Fader
-                label="High Shimmer"
-                hint="Soft octave-up glassy halo in the reverb tail"
-                value={params.shimmer}
-                display={`${Math.round(params.shimmer * 100)}%`}
-                onChange={(v) => patchParam('shimmer', v)}
-              />
-              <Fader
-                label="Tape Wobble"
-                hint="Vintage analog pitch drift & wow/flutter"
-                value={params.tapeWow}
-                display={`${Math.round(params.tapeWow * 100)}%`}
-                onChange={(v) => patchParam('tapeWow', v)}
-              />
-              <Fader
-                label="Tone Brightness"
-                hint="Dark & velvet ↔ Bright & airy"
-                value={params.brightness}
-                display={`${Math.round(params.brightness * 100)}%`}
-                onChange={(v) => patchParam('brightness', v)}
-              />
-              <Fader
-                label="Chord Speed"
-                hint="How long each chord breathes before moving on"
-                value={params.pace}
-                min={3.2}
-                max={18}
-                step={0.2}
-                display={`${params.pace.toFixed(1)}s`}
-                onChange={(v) => patchParam('pace', v)}
-              />
-              <Fader
-                label="Volume"
-                hint="Overall listening loudness"
-                value={params.master}
-                display={`${Math.round(params.master * 100)}%`}
-                onChange={(v) => patchParam('master', v)}
-              />
-            </section>
+              <select
+                className="select-input"
+                value={activeScaleKey}
+                onChange={(e) => {
+                  const nextKey = e.target.value as ScaleKey;
+                  setActiveScaleKey(nextKey);
+                  patchParam('scaleKey', nextKey);
+                }}
+                aria-label="Musical key"
+              >
+                {SCALE_LIST.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
 
-            {/* 3. Collapsible Fine Tuning & Harmony Lock */}
-            <section className="section">
               <button
                 type="button"
                 className="accordion-trigger"
-                onClick={() => setFineTuningOpen((v) => !v)}
-                aria-expanded={fineTuningOpen}
+                onClick={() => setRestrictOpen((v) => !v)}
+                aria-expanded={restrictOpen}
               >
-                <span className="section-title" style={{ color: 'var(--text)' }}>
-                  Fine Tuning &amp; Key Lock
+                <span>
+                  Restrict Chords{' '}
+                  <span className="mono" style={{ color: 'var(--text-dim)', fontSize: 12 }}>
+                    ({params.allowedChords.length === 0 ? 'all 8' : `${params.allowedChords.length}/8`})
+                  </span>
                 </span>
-                {fineTuningOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                {restrictOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               </button>
 
-              {fineTuningOpen && (
-                <div className="fine-tuning-body">
-                  <div className="seg-row-2" role="group" aria-label="Voice source">
-                    {(['hybrid', 'synth'] as EngineSource[]).map((src) => (
-                      <button
-                        key={src}
-                        type="button"
-                        className={`seg-btn ${params.source === src ? 'active' : ''}`}
-                        onClick={() => {
-                          patchParam('source', src);
-                          notify(
-                            src === 'hybrid'
-                              ? 'Hybrid 320kbps Studio Samples'
-                              : 'Pure Web Audio Synthesis'
-                          );
-                        }}
-                      >
-                        {src === 'hybrid' ? 'Hybrid Samples' : 'Pure Synth'}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="source-status">
-                    <span>
-                      <span className={`source-dot ${sampleDotClass}`} />
-                      {sampleStatusText}
-                    </span>
-                  </div>
-
-                  <select
-                    className="select-input"
-                    value={activeScaleKey}
-                    onChange={(e) => {
-                      const nextKey = e.target.value as ScaleKey;
-                      setActiveScaleKey(nextKey);
-                      patchParam('scaleKey', nextKey);
-                    }}
-                    aria-label="Musical key"
-                  >
-                    {SCALE_LIST.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    type="button"
-                    className="accordion-trigger"
-                    onClick={() => setRestrictOpen((v) => !v)}
-                    aria-expanded={restrictOpen}
-                  >
-                    <span>
-                      Restrict Chords{' '}
-                      <span className="mono" style={{ color: 'var(--text-dim)', fontSize: 12 }}>
-                        ({params.allowedChords.length === 0 ? 'all 8' : `${params.allowedChords.length}/8`})
-                      </span>
-                    </span>
-                    {restrictOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  </button>
-
-                  {restrictOpen && (
-                    <div className="restrict-box">
-                      <div className="restrict-grid">
-                        {scale.chords.map((ch, idx) => {
-                          const enabled =
-                            params.allowedChords.length === 0 ||
-                            params.allowedChords.includes(idx);
-                          return (
-                            <button
-                              key={ch.id}
-                              type="button"
-                              className={`seg-btn ${enabled ? 'active' : ''}`}
-                              onClick={() => handleToggleAllowedChord(idx)}
-                              title={ch.feeling}
-                            >
-                              {ch.symbol}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {params.allowedChords.length > 0 && (
+              {restrictOpen && (
+                <div className="restrict-box">
+                  <div className="restrict-grid">
+                    {scale.chords.map((ch, idx) => {
+                      const enabled =
+                        params.allowedChords.length === 0 || params.allowedChords.includes(idx);
+                      return (
                         <button
+                          key={ch.id}
                           type="button"
-                          className="btn btn-sm"
-                          onClick={() => patchParam('allowedChords', [])}
+                          className={`seg-btn ${enabled ? 'active' : ''}`}
+                          onClick={() => handleToggleAllowedChord(idx)}
+                          title={ch.feeling}
                         >
-                          Allow all chords
+                          {ch.symbol}
                         </button>
-                      )}
-                    </div>
+                      );
+                    })}
+                  </div>
+                  {params.allowedChords.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => patchParam('allowedChords', [])}
+                    >
+                      Allow all chords
+                    </button>
                   )}
-
-                  <Fader label="Attack Swell" value={params.attack} min={0.05} max={10} step={0.05} display={`${params.attack.toFixed(1)}s`} onChange={(v) => patchParam('attack', v)} />
-                  <Fader label="Release Tail" value={params.release} min={0.6} max={14} step={0.1} display={`${params.release.toFixed(1)}s`} onChange={(v) => patchParam('release', v)} />
-                  <Fader label="Body (Horn/Cello → Viola)" value={params.formant} display={`${Math.round(params.formant * 100)}%`} onChange={(v) => patchParam('formant', v)} />
-                  <Fader label="Ensemble Detune" value={params.detune} min={2} max={26} step={0.5} display={`${params.detune.toFixed(1)}¢`} onChange={(v) => patchParam('detune', v)} />
-                  <Fader label="Felt Openness" value={params.felt} display={`${Math.round(params.felt * 100)}%`} onChange={(v) => patchParam('felt', v)} />
-                  <Fader label="Key-Bed Foley" value={params.foley} display={`${Math.round(params.foley * 100)}%`} onChange={(v) => patchParam('foley', v)} />
-                  <Fader label="Dark Tape Echo" value={params.echoMix} display={`${Math.round(params.echoMix * 100)}%`} onChange={(v) => patchParam('echoMix', v)} />
-                  <Fader label="Tape Saturation" value={params.warmth} display={`${Math.round(params.warmth * 100)}%`} onChange={(v) => patchParam('warmth', v)} />
-                  <Fader label="Room Air / Floor" value={params.airMix} display={`${Math.round(params.airMix * 100)}%`} onChange={(v) => patchParam('airMix', v)} />
                 </div>
               )}
-            </section>
 
-            {/* 4. Save Custom Mix */}
-            <section className="section">
-              <span className="section-title">Save Custom Mix</span>
-              <form onSubmit={handleSavePatch} style={{ display: 'flex', gap: 6 }}>
+              <Fader
+                label="Tape Warmth"
+                value={params.warmth}
+                display={`${Math.round(params.warmth * 100)}%`}
+                onChange={(v) => patchAcousticSlider('warmth', v)}
+              />
+              <Fader
+                label="Stereo Echo"
+                value={params.echoMix}
+                display={`${Math.round(params.echoMix * 100)}%`}
+                onChange={(v) => patchAcousticSlider('echoMix', v)}
+              />
+              <Fader
+                label="String Register"
+                value={params.formant}
+                display={params.formant < 0.36 ? 'Cello' : params.formant > 0.66 ? 'Violin' : 'Chamber'}
+                onChange={(v) => patchParam('formant', v)}
+              />
+              <Fader
+                label="Felt Damping"
+                value={params.felt}
+                display={`${Math.round(params.felt * 100)}%`}
+                onChange={(v) => patchParam('felt', v)}
+              />
+              <Fader
+                label="Key-Bed Foley"
+                value={params.foley}
+                display={`${Math.round(params.foley * 100)}%`}
+                onChange={(v) => patchParam('foley', v)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+
+  return (
+    <div className="shell">
+      {railOpen && <div className="rail-backdrop" onClick={() => setRailOpen(false)} />}
+
+      {/* MAIN WORKSPACE (No top title/logo bar! Graph + Chord Info | Acoustics -> Session -> Instruments) */}
+      <main className="v8-main">
+        <LivingStage
+          activeWorldId={activeWorldId}
+          activeRecipeIdx={activeRecipeIdx}
+          targetRecipeIdx={targetRecipeIdx}
+          recipeProgress={recipeProgress}
+          chapterElapsedSec={chapterElapsedSec}
+          sessionScope={sessionScope}
+          instrumentDrift={instrumentDrift}
+          driftSpeed={driftSpeed}
+          sessionArc={sessionArc}
+          activeStudyId={activeStudyId}
+          manualOverrides={manualOverrides}
+          params={params}
+          progression={progression}
+          activeScaleLabel={scale.label}
+          autoComposing={autoComposing}
+          stepStartedAt={stepStartedAt}
+          stepDurationMs={stepDurationMs}
+          analyser={engineRef.current?.getAnalyser() ?? null}
+          getVoiceLevels={getVoiceLevels}
+          acousticsSlot={acousticsPanel}
+          onSelectWorld={handleSelectWorld}
+          onSelectRecipe={handleSelectRecipe}
+          onSelectStudy={(id) => void handleSelectStudy(id)}
+          onJumpChapter={handleJumpChapter}
+          onChangeScope={(sc) => {
+            engineRef.current?.setSessionScope(sc);
+            notify(
+              sc === 'stay'
+                ? 'Staying in current World'
+                : sc === 'nearby'
+                  ? 'Drifting gently to neighboring Worlds'
+                  : 'Drifting across all 8 Worlds'
+            );
+          }}
+          onChangeDriftSpeed={(m) => {
+            engineRef.current?.setDriftSpeed(m);
+            notify(`Evolution speed ${m}×`);
+          }}
+          onRefreshSession={() => {
+            engineRef.current?.refreshSessionArc();
+            notify('Planned fresh session');
+          }}
+          onJumpStep={(idx) => void engineRef.current?.jumpToPlannedStep(idx)}
+          onRegenerateArc={() => {
+            engineRef.current?.regenerateProgression();
+            notify('Generated fresh upcoming chords');
+          }}
+          onChangeVoice={handleVoiceChange}
+          onToggleInstrumentDrift={() => {
+            const next = !instrumentDrift;
+            engineRef.current?.setInstrumentDrift(next);
+            notify(next ? 'Auto Drift resumed' : 'Instrument mix locked');
+          }}
+        />
+      </main>
+
+      {/* BOTTOM TRANSPORT BAR: Play/Pause | Mute + Volume | Save Mix | Sample Credits | Mobile Acoustics */}
+      <footer className="bottom-bar" aria-label="Playback and utility controls">
+        <div className="bottom-bar-left">
+          <button
+            type="button"
+            className={`btn btn-play ${autoComposing ? 'btn-primary' : ''}`}
+            onClick={() => void handleToggleAuto()}
+            title="Play or pause (Space)"
+          >
+            {autoComposing ? <Pause size={15} /> : <Play size={15} />}
+            <span>{autoComposing ? 'Pause' : 'Play'}</span>
+          </button>
+
+          <div className="volume-cluster">
+            <button
+              type="button"
+              className={`icon-btn ${muted || params.master <= 0.005 ? 'active' : ''}`}
+              onClick={handleToggleMute}
+              title={muted ? 'Unmute audio' : 'Mute audio'}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            >
+              {muted || params.master <= 0.005 ? <VolumeX size={17} /> : <Volume2 size={17} />}
+            </button>
+            <input
+              type="range"
+              className="fader volume-slider"
+              min={0}
+              max={1}
+              step={0.01}
+              value={params.master}
+              aria-label="Master volume"
+              onChange={(e) => handleVolumeChange(Number(e.target.value))}
+            />
+            <span className="volume-pct mono">{Math.round(params.master * 100)}%</span>
+          </div>
+        </div>
+
+        <div className="bottom-bar-right">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setSaveModalOpen(true)}
+            title="Save or load custom mixes"
+          >
+            <Bookmark size={14} />
+            <span>Save Mix{savedPatches.length > 0 ? ` (${savedPatches.length})` : ''}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setCreditsOpen(true)}
+            title="100% CC0 & Public Domain sample credits"
+          >
+            <Info size={14} />
+            <span>Credits</span>
+          </button>
+
+          <button
+            type="button"
+            className={`btn btn-sm mobile-acoustics-btn ${railOpen ? 'btn-primary' : ''}`}
+            onClick={() => setRailOpen((v) => !v)}
+            aria-label="Toggle Acoustics panel"
+          >
+            <SlidersHorizontal size={14} />
+            <span>Acoustics</span>
+          </button>
+        </div>
+      </footer>
+
+      {/* SAVE MIX MODAL */}
+      {saveModalOpen && (
+        <div
+          className="library-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Save and load mixes"
+          onClick={() => setSaveModalOpen(false)}
+        >
+          <div className="compact-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="library-head">
+              <span className="modal-title">Saved Mixes</span>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setSaveModalOpen(false)}
+                aria-label="Close saved mixes"
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <div className="compact-modal-body">
+              <form className="save-row" onSubmit={handleSavePatch}>
                 <input
                   type="text"
                   className="text-input"
-                  placeholder="e.g. Late Solaris Felt"
+                  placeholder="Name this mix…"
                   value={patchName}
                   onChange={(e) => setPatchName(e.target.value)}
                 />
-                <button type="submit" className="btn btn-sm btn-primary">
-                  <Bookmark size={13} /> Save
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Save
                 </button>
               </form>
-
-              {savedPatches.map((sp) => (
-                <div key={sp.id} className="saved-item">
-                  <button
-                    type="button"
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                      padding: 0,
-                      flex: 1,
-                    }}
-                    onClick={() => {
-                      setParams(hydrateParams(sp.params, initialParams));
-                      notify(`Loaded "${sp.name}"`);
-                    }}
-                  >
-                    <div style={{ fontSize: 13, fontWeight: 500 }}>{sp.name}</div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                      {SCALES[sp.params.scaleKey]?.label ?? sp.params.scaleKey} · {sp.params.reverbSpace}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ width: 28, height: 28 }}
-                    onClick={() => {
-                      const next = savedPatches.filter((p) => p.id !== sp.id);
-                      setSavedPatches(next);
-                      savePatches(next);
-                    }}
-                    aria-label="Delete saved mix"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))}
-            </section>
-
-            {/* 5. Open-License Sample Credits */}
-            <section className="section">
-              <button
-                type="button"
-                className="accordion-trigger"
-                onClick={() => setCreditsOpen((v) => !v)}
-                aria-expanded={creditsOpen}
-              >
-                <span className="section-title" style={{ color: 'var(--text-muted)' }}>
-                  Sample Credits (80 · CC0 / CC-BY)
-                </span>
-                {creditsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              </button>
-
-              {creditsOpen && (
-                <div className="fine-tuning-body">
-                  {VOICE_CREDITS.map((v) => (
-                    <div key={v.id} className="note-card">
-                      <div className="note-card-head">
-                        <h3 style={{ fontSize: 13.5 }}>{v.name}</h3>
-                        <span className={`badge ${v.kind === 'hybrid-sample-live' ? 'badge-hybrid' : 'badge-high'}`}>
-                          {v.kind === 'hybrid-sample-live' ? 'Live Pack' : 'DSP'}
-                        </span>
-                      </div>
-                      <p>{v.notes}</p>
-                      <p className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                        {v.license}
-                      </p>
+              {savedPatches.length === 0 ? (
+                <p className="helper">No saved mixes yet. Dial in any instrument &amp; acoustics balance and save it here.</p>
+              ) : (
+                <div className="patch-list">
+                  {savedPatches.map((pt) => (
+                    <div key={pt.id} className="patch-item">
+                      <button
+                        type="button"
+                        className="patch-load"
+                        onClick={() => {
+                          setParams({ ...pt.params, allowedChords: [...pt.params.allowedChords] });
+                          setAcousticsPreset('custom');
+                          notify(`Loaded "${pt.name}"`);
+                          setSaveModalOpen(false);
+                        }}
+                      >
+                        <span className="patch-name">{pt.name}</span>
+                        <span className="patch-meta mono">{SCALES[pt.params.scaleKey]?.label ?? ''}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Delete ${pt.name}`}
+                        onClick={() => {
+                          const next = savedPatches.filter((x) => x.id !== pt.id);
+                          setSavedPatches(next);
+                          savePatches(next);
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   ))}
                 </div>
               )}
-            </section>
+            </div>
           </div>
-        </aside>
-      </div>
+        </div>
+      )}
+
+      {/* SAMPLE CREDITS MODAL */}
+      {creditsOpen && (
+        <div
+          className="library-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sample and DSP credits"
+          onClick={() => setCreditsOpen(false)}
+        >
+          <div className="compact-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="library-head">
+              <span className="modal-title">100% CC0 &amp; Public Domain Sample Credits</span>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setCreditsOpen(false)}
+                aria-label="Close sample credits"
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <div className="compact-modal-body">
+              <p className="helper">
+                All 87 bundled 320kbps studio samples are strictly permissive CC0-1.0 / Public Domain (Unlicense). Zero copyrighted audio is ever bundled.
+              </p>
+              <div className="credits-list">
+                {VOICE_CREDITS.map((vc) => (
+                  <div key={vc.id} className="credit-item">
+                    <span className="credit-name">{vc.name}</span>
+                    <span className="credit-lic mono">{vc.license}</span>
+                    <span className="credit-notes">{vc.notes}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
-        <div className="toast" role="status">
+        <div className="toast" role="status" aria-live="polite">
           {toast}
         </div>
       )}

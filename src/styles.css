@@ -1854,18 +1854,15 @@ input[type='range'].ensemble-range {
 .curve-chord-symbol {
   fill: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
-  paint-order: stroke;
-  stroke: var(--bg-pad);
-  stroke-width: 4px;
-  stroke-linejoin: round;
+  stroke: none;
   transition: fill 200ms ease;
 }
 
 .curve-chord-symbol.now {
   fill: var(--text);
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -1873,45 +1870,158 @@ input[type='range'].ensemble-range {
   fill: var(--accent-bright);
 }
 
-/* Plain-English Music Theory Decoder Strip */
-.theory-strip {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(15, 16, 21, 0.82);
-  backdrop-filter: blur(8px);
+/* ================= V8 TOP-TO-BOTTOM SPATIAL HIERARCHY ================= */
+.v8-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 10px;
 }
 
-.theory-strip-head {
+.v8-workspace {
   display: flex;
-  align-items: baseline;
-  gap: 9px;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+  max-width: 1460px;
+  margin: 0 auto;
+}
+
+/* 1. TOP BAND: Harmonic Graph + Collapsible Chord Info (Left) | Acoustics Panel (Right) */
+.v8-top-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 364px;
+  gap: 10px;
+  align-items: stretch;
+  min-height: 290px;
+}
+
+.graph-stage-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #11131a 0%, #0b0c10 100%);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.graph-stage-card .stage-curve-wrap {
+  min-height: 172px;
+}
+
+/* Inline Chord Quality Legend inside Graph Card */
+.graph-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+  border-top: 1px solid rgba(236, 230, 218, 0.06);
+}
+
+.graph-legend-items {
+  display: flex;
+  align-items: center;
+  gap: 11px;
   flex-wrap: wrap;
 }
 
-.theory-symbol {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.theory-quality {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
-}
-
-.theory-notes {
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   color: var(--text-muted);
 }
 
+.legend-voices-hint {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* Collapsible Chord Explainer with Smooth 0.5s Fade-Out -> 0.5s Fade-In */
+.theory-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(16, 18, 24, 0.84);
+}
+
+.theory-collapse-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-align: left;
+}
+
+.theory-collapse-head:hover {
+  color: var(--text);
+}
+
+.theory-collapse-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.theory-toggle-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.theory-summary-pill {
+  font-size: 13px;
+  font-weight: 600;
+  transition: opacity 500ms ease;
+}
+
+.theory-summary-pill.fading {
+  opacity: 0;
+}
+
+.theory-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 2px;
+  opacity: 1;
+  transition: opacity 500ms ease;
+}
+
+.theory-body.fading {
+  opacity: 0;
+}
+
+.theory-notes {
+  font-size: 12px;
+  color: var(--text);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(236, 230, 218, 0.06);
+  border: 1px solid rgba(236, 230, 218, 0.09);
+}
+
 .theory-preview-tag {
-  margin-left: auto;
   font-size: 12px;
   color: var(--mist);
 }
@@ -1920,6 +2030,7 @@ input[type='range'].ensemble-range {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  align-items: center;
 }
 
 .theory-token {
@@ -1927,27 +2038,99 @@ input[type='range'].ensemble-range {
   color: var(--text-muted);
   padding: 2px 8px;
   border-radius: 6px;
-  background: rgba(236, 230, 218, 0.045);
+  background: rgba(236, 230, 218, 0.04);
   border: 1px solid rgba(236, 230, 218, 0.07);
-}
-
-.theory-token strong {
-  color: var(--text);
 }
 
 .theory-why {
   margin: 0;
   font-size: 12.5px;
   color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  line-height: 1.38;
+  line-height: 1.4;
 }
 
 .theory-icon {
   flex-shrink: 0;
   color: var(--accent);
+}
+
+/* Simplified Right-Hand Acoustics Panel */
+.acoustics-panel {
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  overflow: hidden;
+  min-height: 0;
+}
+
+.acoustics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.acoustics-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.acoustics-head .rail-close-btn {
+  display: none;
+}
+
+.acoustics-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.seg-row-5 {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.seg-row-5 .seg-btn {
+  flex: 1 1 auto;
+  padding: 6px 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.acoustics-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.acoustics-sub-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* 3. LOWER BAND: Instruments Bar (above Bottom Transport Bar) */
+.instruments-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex-shrink: 0;
 }
 
 .ensemble-head-right {
@@ -1965,7 +2148,60 @@ input[type='range'].ensemble-range {
   border-color: rgba(216, 175, 114, 0.36);
 }
 
-/* Clean Library Modal Overlay (8 Song Studies + 8 Album Worlds) */
+/* 4. PINNED BOTTOM TRANSPORT BAR (Play/Pause | Mute+Volume | Save Mix | Credits) */
+.bottom-bar {
+  flex-shrink: 0;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 16px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  z-index: 25;
+}
+
+.bottom-bar-left,
+.bottom-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-play {
+  min-width: 96px;
+  padding: 7px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.volume-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px 2px 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.volume-slider {
+  width: 112px;
+}
+
+.volume-pct {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 34px;
+  text-align: right;
+}
+
+.mobile-acoustics-btn {
+  display: none;
+}
+
+/* Library & Compact Utility Modals (Save Mix / Sample Credits) */
 .library-backdrop {
   position: fixed;
   inset: 0;
@@ -1979,8 +2215,8 @@ input[type='range'].ensemble-range {
 }
 
 .library-modal {
-  width: min(920px, 96vw);
-  max-height: min(82vh, 720px);
+  width: min(940px, 96vw);
+  max-height: min(84vh, 760px);
   display: flex;
   flex-direction: column;
   border-radius: 15px;
@@ -1988,6 +2224,32 @@ input[type='range'].ensemble-range {
   background: var(--bg-panel);
   box-shadow: 0 28px 68px rgba(0, 0, 0, 0.65);
   overflow: hidden;
+}
+
+.compact-modal {
+  width: min(560px, 95vw);
+  max-height: min(80vh, 640px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.modal-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.compact-modal-body {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .library-head {
@@ -2070,32 +2332,59 @@ input[type='range'].ensemble-range {
 }
 
 @media (max-width: 960px) {
-  .rail-head-single .rail-close-btn {
+  .v8-top-band {
+    grid-template-columns: 1fr;
+  }
+  .acoustics-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 56px;
+    width: min(360px, 92vw);
+    border-radius: 14px 0 0 0;
+    z-index: 60;
+    transform: translateX(104%);
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: -16px 0 42px rgba(0, 0, 0, 0.65);
+  }
+  .acoustics-panel.open {
+    transform: translateX(0);
+  }
+  .acoustics-head .rail-close-btn {
+    display: inline-flex;
+  }
+  .mobile-acoustics-btn {
     display: inline-flex;
   }
 }
 
 @media (max-width: 640px) {
+  .v8-main {
+    padding: 8px 9px;
+  }
   .library-grid {
     grid-template-columns: 1fr;
+  }
+  .graph-stage-card {
+    padding: 10px;
   }
   .session-bar {
     padding: 9px 10px;
     gap: 7px;
   }
-  .meta-duration {
-    display: none;
+  .instruments-bar {
+    padding: 9px 10px 10px;
   }
-  .living-stage {
-    padding: 11px 11px 12px;
-    min-height: 330px;
-    gap: 9px;
+  .meta-duration,
+  .legend-voices-hint,
+  .volume-pct {
+    display: none;
   }
   .stage-world-title {
     font-size: 19px;
   }
   .stage-curve-wrap {
-    min-height: 176px;
+    min-height: 186px;
   }
   .stage-ensemble {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2108,7 +2397,30 @@ input[type='range'].ensemble-range {
   .recipe-status {
     display: none;
   }
-  .theory-notes {
+  .bottom-bar {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  .bottom-bar-left,
+  .bottom-bar-right {
+    gap: 6px;
+  }
+  .btn-play {
+    min-width: 72px;
+    padding: 7px 11px;
+    font-size: 13px;
+  }
+  .volume-cluster {
+    gap: 4px;
+    padding: 2px 7px 2px 2px;
+  }
+  .volume-slider {
+    width: 54px;
+  }
+  .bottom-bar-right .btn-sm:not(.mobile-acoustics-btn) span {
     display: none;
+  }
+  .bottom-bar-right .btn-sm {
+    padding: 6px 8px;
   }
 }

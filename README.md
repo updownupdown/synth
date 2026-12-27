@@ -1,23 +1,23 @@
 # synth — Evolving Ambient & Chamber Soundworlds
 
-A phone-first, offline-capable Web Audio PWA for continuous evolving ambient sessions & faithful track-inspired sound studies: close-miked felt upright piano, sustained chamber strings & French horn, dark rubber-mallet Solaris steelpan, clean chorus/slide electric guitar, tape-delayed clarinet, pipe organ pedal, and zero-crackle analog space.
+A phone-first, offline-capable Web Audio PWA for continuous evolving ambient sessions & faithful track-inspired sound studies: close-miked felt upright piano, sustained chamber strings & French horn, Renaissance 8' bellows harmonium & church pipe organ, mellow studio rubber-mallet Solaris steelpan, clean chorus/slide electric guitar, tape-delayed clarinet, and zero-crackle analog space.
 
 Live app: **[updownupdown.github.io/synth](https://updownupdown.github.io/synth/)**
 
-## Highlights (v7)
+## Highlights (v8)
 
-- **8 Faithful Reference Song Studies + 8 Album Worlds (32 Presets)** — Open the **Library** modal to switch between **8 handcrafted Song Studies** (fixed arrangements matching the tone, tempo, and groove of *First Sleep*, *Bless This Morning Year*, *Impermanence*, *Pei*, *Don't Bother They're Here*, *Catherine's Theme*, *Atomos I*, and *Taco DE Macque* — zero random generation) and **8 evolving Album Worlds (24 Movements)**.
-- **Calm Left-Anchored Scrolling Theory Curve & Plain-English Music Theory Decoder** — The current chord sits anchored clearly on the left **NOW** rail while upcoming chords glide smoothly leftward along a steady curve framed by slow-breathing harmonic swell ribbons. Every node shows real music theory (`Fadd9`, `Cm9`, `E♭maj7`, `Aø7`) paired with an interactive plain-English breakdown explaining what `m`, `add9`, `maj7`, `sus`, and `ø7` mean and why they sound the way they do.
-- **80-File 320kbps Stereo Studio Sample Pack (`8.39 MB`, CC0-1.0 & CC-BY 3.0)** — DFT pitch-verified and peak-balanced across Chamber Cello & Viola, French Horn, Quiet Pipe Organ, Knight Upright Piano + Foley, Dark Damped Solaris Steelpan + Outrigger Marimba, Hand Chimes, Bowed Vibraphone & Wine Glasses, Concert Clarinet, and Clean Studio Electric Guitar routed through a Stereo Modulated Chorus.
-- **Instant, Zero-Crackle Controls & 1s Silent Pause** — Manual slider & room-acoustics edits respond in 50ms and stay locked against Auto Drift; sample-accurate `cancelAndHoldAtTime` release, legato common-tone drone reuse, off-main-thread `AudioWorkletNode` granular shimmer, dual-convolver reverb crossfade, and exact **1.0s fade-out to complete silence**.
+- **All 20 Measured Reference Song Studies + 8 Album Worlds (24 Movements)** — Open the **Library** modal to explore **20 Song Studies** measured for tonic key, spectral weight, tempo, and human micro-rubato (covering Stars of the Lid, Cliff Martinez, Helios, Hammock, Joep Beving, Goldmund, A Winged Victory for the Sullen, Max Richter, Greg Haines, Adam Wiltzie, Robyn Miller, and The Dead Texan) or let the **8 Album Worlds** evolve organically across multi-hour Sessions.
+- **Glitch-Free 2.5D/3D Harmonic Graph & Fading Collapsible Chord Theory** — Continuous left-anchored 8-step lookahead timeline (zero right-edge kinks or frame jumps), subtle perspective depth floor & smooth bottom fade, meaningful chord-quality color & shape encoding (`m` ◆, `maj7` ●, `add9` ◎, `sus` ▲, `ø7` ■, `5` ━), real Bass/Inner/Top voiced-note lines, and a collapsible plain-English Chord Theory explainer with smooth 0.5s fade-out → 0.5s fade-in transitions.
+- **87-File 100% Public Domain / CC0-1.0 320kbps Stereo Sample Pack** — Newly upgraded with studio mid-side rubber-mallet Tenor Steel Drum (`jlearman.SteelDrum`, Public Domain / Unlicense) and Renaissance 8' Bellows Organ / Harmonium & Open Church Pedal (`VCSL`, CC0-1.0), alongside Knight Felt Upright Piano + Foley, Chamber Cello & Viola, Orchestral French Horn, Quiet Pipe Organ, Concert Clarinet, Clean Studio Electric Guitar (`Emilyguitar`), Outrigger Marimba, Hand Chimes, Bowed Vibraphone, Bowed Wine Glasses, and Concert Harp.
+- **Focused Spatial Layout & Zero-Crackle DSP** — No top title/logo clutter; Graph + Chord Info & unified **Acoustics** (`Room / Hall / Cathedral / Cloud / Custom` + sliders) at top, **Session Controls** and **Instruments** cleanly layered above a pinned **Bottom Transport Bar** (`Play/Pause`, `Mute + Volume`, `Save Mix`, `Credits`). Sample-accurate `cancelAndHoldAtTime`, legato common-tone drone reuse, off-main-thread `AudioWorkletNode` granular shimmer, and exact **1.0s fade-out to complete silence**.
 
-Zero copyrighted recordings are bundled. All audio samples are strictly permissive (**CC0-1.0** Public Domain and **CC-BY 3.0**) and credited cleanly inside the app's **Sample Credits** section.
+Zero copyrighted recordings are bundled. All 87 audio samples are strictly permissive **CC0-1.0 / Public Domain** and credited inside the app's **Credits** modal.
 
 ## Develop
 
 ```sh
 npm install
 npm run dev     # local dev server
-npm test        # unit tests (Song Studies, Theory Decoder, composer, worlds, 80 sample zones, anti-crackle DSP)
+npm test        # unit tests (20 Song Studies, human rubato, chord visual specs, 87 sample zones, anti-crackle DSP)
 npm run build   # type-check and production build to dist/
 ```
