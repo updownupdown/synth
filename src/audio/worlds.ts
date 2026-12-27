@@ -230,9 +230,9 @@ export const WORLDS: WorldDef[] = [
     name: 'Midnight Felt',
     short: 'Felt',
     accent: '#e6d5b8',
-    subtitle: 'Close-miked felt upright, wooden foley & deliberate silence',
+    subtitle: 'Close felt upright, rippling arpeggios & warm organ',
     lineage: 'Joep Beving · Goldmund · Dustin O’Halloran · Philip Glass',
-    blueprint: 'Player-mic Knight upright draped in felt, tactile damper & pedal foley, intimate wooden room.',
+    blueprint: 'Intimate felt upright with key-bed foley, hypnotic rippling arpeggios (Impermanence), and warm cello/organ bed (Sometimes / Noumenon).',
     defaultTone: 'melancholic',
     defaultScale: 'A_minor',
     neighbors: ['cathedral-strings', 'sunlit-memory', 'tape-clarinet'],
@@ -240,34 +240,34 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'quiet-room',
         name: 'Quiet Room',
-        tagline: 'Solo close-miked felt upright & wood breath',
+        tagline: 'Intimate felt upright, soft phrasing & wood breath',
         params: makeParams({
-          droneMix: 0.12, pianoMix: 0.94, malletMix: 0.0, clarinetMix: 0.0, pluckMix: 0.08, subMix: 0.2,
-          attack: 0.9, release: 3.8, brightness: 0.28, detune: 5, formant: 0.32, felt: 0.2, hammer: 0.62, foley: 0.8,
-          reverbSpace: 'room', reverbMix: 0.34, shimmer: 0.02, tapeWow: 0.14, echoMix: 0.08, warmth: 0.52,
-          scaleKey: 'A_minor', pace: 5.8, silence: 0.38,
+          droneMix: 0.14, pianoMix: 0.94, malletMix: 0.0, clarinetMix: 0.0, pluckMix: 0.08, subMix: 0.22,
+          attack: 0.9, release: 3.8, brightness: 0.26, detune: 5, formant: 0.32, felt: 0.22, hammer: 0.62, foley: 0.78,
+          reverbSpace: 'room', reverbMix: 0.36, shimmer: 0.02, tapeWow: 0.14, echoMix: 0.08, warmth: 0.54,
+          scaleKey: 'A_minor', pace: 6.8, silence: 0.36,
+        }),
+      },
+      {
+        id: 'rippling-felt',
+        name: 'Rippling Felt',
+        tagline: 'Hypnotic muted felt-piano arpeggios (Impermanence / Midwayer)',
+        params: makeParams({
+          droneMix: 0.24, pianoMix: 0.9, malletMix: 0.0, clarinetMix: 0.0, pluckMix: 0.18, subMix: 0.28,
+          attack: 1.4, release: 4.2, brightness: 0.28, detune: 6, formant: 0.34, felt: 0.24, hammer: 0.56, foley: 0.66,
+          reverbSpace: 'hall', reverbMix: 0.44, shimmer: 0.06, tapeWow: 0.18, echoMix: 0.18, warmth: 0.56,
+          scaleKey: 'A_minor', pace: 5.4, silence: 0.16,
         }),
       },
       {
         id: 'candlelight-cello',
-        name: 'Candlelight Cello',
-        tagline: 'Felt upright cradled by low warm cellos',
+        name: 'Candlelight Organ',
+        tagline: 'Warm upright cradled by quiet pipe organ & cello (Sometimes / Noumenon)',
         params: makeParams({
-          droneMix: 0.52, pianoMix: 0.82, malletMix: 0.0, clarinetMix: 0.12, pluckMix: 0.0, subMix: 0.44,
-          attack: 2.4, release: 5.4, brightness: 0.34, detune: 7, formant: 0.28, felt: 0.24, hammer: 0.48, foley: 0.62,
-          reverbSpace: 'hall', reverbMix: 0.48, shimmer: 0.08, tapeWow: 0.2, echoMix: 0.14, warmth: 0.54,
-          scaleKey: 'Bb_minor', pace: 6.6, silence: 0.28,
-        }),
-      },
-      {
-        id: 'stillness-and-air',
-        name: 'Stillness & Air',
-        tagline: 'Unhurried felt droplets & muted harp harmonics',
-        params: makeParams({
-          droneMix: 0.22, pianoMix: 0.86, malletMix: 0.06, clarinetMix: 0.0, pluckMix: 0.38, subMix: 0.24,
-          attack: 1.6, release: 4.8, brightness: 0.32, detune: 6, formant: 0.4, felt: 0.22, hammer: 0.54, foley: 0.68,
-          reverbSpace: 'room', reverbMix: 0.42, shimmer: 0.06, tapeWow: 0.22, echoMix: 0.18, warmth: 0.56,
-          scaleKey: 'A_minor', pace: 7.4, silence: 0.44,
+          droneMix: 0.56, pianoMix: 0.78, malletMix: 0.0, clarinetMix: 0.14, pluckMix: 0.0, subMix: 0.62,
+          attack: 2.6, release: 5.8, brightness: 0.3, detune: 7, formant: 0.26, felt: 0.24, hammer: 0.46, foley: 0.54,
+          reverbSpace: 'hall', reverbMix: 0.52, shimmer: 0.1, tapeWow: 0.2, echoMix: 0.14, warmth: 0.58,
+          scaleKey: 'Bb_minor', pace: 7.2, silence: 0.26,
         }),
       },
     ],
@@ -392,22 +392,22 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'cavern-chimes',
         name: 'Cavern Chimes',
-        tagline: 'Riven horn/cello drone, breathy reed & bowed wine glasses',
+        tagline: 'Riven vocal-choir pad, hand chimes & low pipe organ (Catherine’s Theme)',
         params: makeParams({
-          droneMix: 0.72, pianoMix: 0.12, malletMix: 0.58, clarinetMix: 0.44, pluckMix: 0.16, subMix: 0.74,
-          airMix: 0.32, attack: 4.4, release: 8.8, brightness: 0.34, detune: 15, formant: 0.22, felt: 0.22, foley: 0.12,
-          reverbSpace: 'cathedral', reverbMix: 0.76, shimmer: 0.38, tapeWow: 0.44, echoMix: 0.44, warmth: 0.62,
-          scaleKey: 'Fs_minor', pace: 10.6, silence: 0.3,
+          droneMix: 0.68, pianoMix: 0.1, malletMix: 0.56, clarinetMix: 0.42, pluckMix: 0.14, subMix: 0.78,
+          airMix: 0.28, attack: 4.4, release: 8.8, brightness: 0.24, detune: 14, formant: 0.2, felt: 0.2, foley: 0.1,
+          reverbSpace: 'cathedral', reverbMix: 0.78, shimmer: 0.36, tapeWow: 0.38, echoMix: 0.46, warmth: 0.64,
+          scaleKey: 'Fs_minor', pace: 10.6, silence: 0.28,
         }),
       },
       {
         id: 'misty-passage',
         name: 'Misty Passage',
-        tagline: 'Shadowed clarinet, low French horn & deep drone floor',
+        tagline: 'Shadowed clarinet, pipe organ pedal & deep cello floor',
         params: makeParams({
-          droneMix: 0.76, pianoMix: 0.2, malletMix: 0.24, clarinetMix: 0.64, pluckMix: 0.0, subMix: 0.74,
-          airMix: 0.3, attack: 4.2, release: 8.6, brightness: 0.28, detune: 14, formant: 0.2, felt: 0.18, foley: 0.16,
-          reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.26, tapeWow: 0.5, echoMix: 0.36, warmth: 0.68,
+          droneMix: 0.76, pianoMix: 0.2, malletMix: 0.24, clarinetMix: 0.64, pluckMix: 0.0, subMix: 0.76,
+          airMix: 0.28, attack: 4.2, release: 8.6, brightness: 0.24, detune: 14, formant: 0.2, felt: 0.18, foley: 0.14,
+          reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.26, tapeWow: 0.48, echoMix: 0.36, warmth: 0.68,
           scaleKey: 'C_minor', pace: 10.4, silence: 0.28,
         }),
       },
@@ -432,7 +432,6 @@ export function blendSynthParams(
   options?: { lockDryVoices?: boolean; keepSource?: SynthParams['source']; keepMaster?: number }
 ): SynthParams {
   const clamped = Math.max(0, Math.min(1, rawT));
-  // Cosine ease-in-out for organic, unhurried breath
   const t = 0.5 - 0.5 * Math.cos(Math.PI * clamped);
   const lerp = (x: number, y: number) => x + (y - x) * t;
 
@@ -485,10 +484,7 @@ const META_PHASES = [
 let chapterUid = 1;
 
 /**
- * Plans a multi-album listening Session Meta-Arc (30 min – 2+ hours) starting from `startWorldId`.
- * - `stay`: remains inside the chosen World (like listening to one cohesive album)
- * - `nearby`: stays ~14–20 min per World, then shifts to an adjacent tangential World
- * - `journey`: explores wider contrasts across the entire library of Worlds
+ * Plans a multi-album listening Session arc (30 min – 2+ hours) starting from `startWorldId`.
  */
 export function buildSessionMetaArc(
   startWorldId: string,
@@ -500,7 +496,7 @@ export function buildSessionMetaArc(
   let cur = getWorldById(startWorldId);
 
   for (let i = 0; i < chapters; i++) {
-    const durationMin = 12 + Math.floor(rng() * 9); // 12–20 min per album chapter
+    const durationMin = 12 + Math.floor(rng() * 9);
     out.push({
       uid: `chap-${chapterUid++}-${i}`,
       worldId: cur.id,
@@ -537,41 +533,41 @@ export const VOICE_CREDITS: VoiceAdapterInfo[] = [
     name: 'Knight Felt Upright Piano',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian VCSL (Simon Dalzell / Ivy Audio)',
-    notes: '9 close player-mic pianissimo zones (320kbps CBR stereo, full decays, 30Hz high-passed) shaped through dynamic felt damping + mechanical key-bed/pedal foley.',
+    notes: '9 close player-mic pianissimo zones (320kbps CBR stereo) shaped through dynamic felt damping, rippling arpeggio phrasing, and mechanical key-bed/pedal foley.',
   },
   {
     id: 'hybrid-strings',
-    name: 'Chamber Cello, Viola & French Horn',
+    name: 'Chamber Cello, Viola, French Horn & Pipe Organ',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '11 soft-dynamic cello & viola zones plus 5 warm orchestral French horn sustains (320kbps stereo) played via staggered cosine-crossfaded overlaps.',
+    notes: '11 cello & viola zones, 5 orchestral French horn sustains, and 6 quiet church pipe organ pedal/manual zones (320kbps stereo) played via click-free staggered crossfades.',
   },
   {
     id: 'hybrid-clarinet',
-    name: 'Concert Clarinet Choir',
+    name: 'Concert Clarinet & Vocal-Formant Choir',
     kind: 'hybrid-sample-live',
-    license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '5 soft long-sustain concert clarinet zones (320kbps stereo) washed through analog tape drift & dark echo for Bing & Ruth and Riven woodwind textures.',
+    license: 'CC0-1.0 · Versilian Studios VSCO-2-CE + Formant Choir DSP',
+    notes: '5 soft long-sustain concert clarinet zones paired with velvety parallel vowel-formant choir swells for Bing & Ruth, Max Richter, and Riven textures.',
   },
   {
     id: 'hybrid-steelpan-vibe',
-    name: 'Solaris Steelpan, Bowed Vibe & Wine Glasses',
+    name: 'Solaris Steelpan, Marimba, Hand Chimes & Bowed Glass',
     kind: 'hybrid-sample-live',
-    license: 'CC0-1.0 Versilian VCSL Bowed Vibe & Wine Glasses + Modal Steelpan DSP',
-    notes: 'Foreground physically-modeled rubber-mallet steelpan paired with 5 bowed vibraphone zones and 4 slow-bowed wine glass sustains (320kbps stereo).',
+    license: 'CC0-1.0 Versilian VCSL Marimba, Chimes, Bowed Vibe & Wine Glasses + Steelpan DSP',
+    notes: 'Warm woody-metallic steelpan + 6 Outrigger Marimba zones + 4 Hand Chimes + 5 Bowed Vibraphone + 4 Bowed Wine Glasses (320kbps stereo) driven by a liquid stereo-echo pulse.',
   },
   {
     id: 'hybrid-harp-pluck',
     name: 'Muted Concert Harp / Acoustic Pluck',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '5 studio concert harp zones (320kbps stereo, full natural decays) softly warm-filtered through tape saturation & echo for Helios / Balmorhea textures.',
+    notes: '5 studio concert harp zones (320kbps stereo, full decays) warm-filtered through tape saturation & rhythmic echo for Helios / Balmorhea textures.',
   },
   {
     id: 'worklet-dsp',
     name: 'AudioWorklet Granular Shimmer & PaulStretch Freeze',
     kind: 'synthesis',
     license: 'Zero-Crackle Audio-Thread DSP & Radix-2 FFT (MIT)',
-    notes: 'Off-main-thread 4-grain +12st/+7st shimmer, pop-free dual-convolver reverb crossfading, brickwall ±0.94 soft-ceiling limiter, and FFT PaulStretch cloud freeze.',
+    notes: 'Off-main-thread 4-grain +12st/+7st shimmer, pop-free dual-convolver reverb crossfading, brickwall ±0.94 soft-ceiling limiter, 1s silent pause gate, and FFT PaulStretch freeze.',
   },
 ];

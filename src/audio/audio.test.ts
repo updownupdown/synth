@@ -16,11 +16,14 @@ import { SPACE_SPECS } from './reverb';
 import {
   BOWED_VIBE_ZONES,
   CELLO_ZONES,
+  CHIME_ZONES,
   CLARINET_ZONES,
   computeStringLayerWeights,
   GLASS_ZONES,
   HARP_ZONES,
   HORN_ZONES,
+  MARIMBA_ZONES,
+  ORGAN_ZONES,
   PIANO_ZONES,
   SampleBank,
   selectNearestZone,
@@ -307,8 +310,8 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
   });
 });
 
-describe('Session -> Album Worlds -> Recipes & 50-file 320kbps CC0 studio pack (v4)', () => {
-  it('defines 6 cohesive Album Worlds, 6 color-coded Instrument Voices, and 50 verified CC0 zones', () => {
+describe('Session -> Album Worlds -> Movements & 66-file 320kbps CC0 studio pack (v5)', () => {
+  it('defines 6 cohesive Album Worlds, 6 color-coded Instrument Voices, and 66 verified CC0 zones', () => {
     expect(WORLDS).toHaveLength(6);
     expect(DRY_VOICES).toHaveLength(6);
     expect(TONE_MOODS).toHaveLength(6);
@@ -321,13 +324,19 @@ describe('Session -> Album Worlds -> Recipes & 50-file 320kbps CC0 studio pack (
     expect(HARP_ZONES).toHaveLength(5);
     expect(HORN_ZONES).toHaveLength(5);
     expect(GLASS_ZONES).toHaveLength(4);
-    // Verify DFT-confirmed MIDI pitches for Concert Harp, French Horn, and Bowed Wine Glasses
+    expect(ORGAN_ZONES).toHaveLength(6);
+    expect(MARIMBA_ZONES).toHaveLength(6);
+    expect(CHIME_ZONES).toHaveLength(4);
+    // Verify DFT-confirmed MIDI pitches for Harp, Horn, Organ, Marimba, Glass, and Hand Chimes
     expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
     expect(HORN_ZONES.map((z) => z.midi)).toEqual([36, 43, 50, 57, 60]);
+    expect(ORGAN_ZONES.map((z) => z.midi)).toEqual([36, 42, 48, 54, 66, 78]);
+    expect(MARIMBA_ZONES.map((z) => z.midi)).toEqual([48, 55, 65, 72, 79, 83]);
     expect(GLASS_ZONES.map((z) => z.midi)).toEqual([75, 78, 82, 86]);
+    expect(CHIME_ZONES.map((z) => z.midi)).toEqual([60, 66, 72, 78]);
 
     const bank = new SampleBank('./');
-    expect(bank.getState().total).toBe(50);
+    expect(bank.getState().total).toBe(66);
   });
 
   it('plans Session Meta-Arc respecting stay, nearby, and journey drift scopes', () => {

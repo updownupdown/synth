@@ -1296,40 +1296,338 @@ input[type='range'].fader {
   gap: 6px;
 }
 
+/* ================= LIVING STORYTELLING STAGE (V5) ================= */
+.story-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.session-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+}
+
+.session-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.session-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.world-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 240ms ease, background 240ms ease;
+}
+
+.world-switcher-btn:hover,
+.world-switcher-btn.open {
+  border-color: var(--accent);
+  background: var(--surface-active);
+}
+
+.world-picker-panel {
+  margin-top: 4px;
+  padding: 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+}
+
+.world-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.world-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.living-stage {
+  position: relative;
+  flex: 1;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: radial-gradient(circle at 50% 42%, rgba(236, 230, 218, 0.03), transparent 72%), var(--bg-pad);
+  overflow: hidden;
+}
+
+.living-stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+
+.stage-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stage-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.stage-world-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.world-dot-lg {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.stage-world-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.stage-now-feeling {
+  font-size: 13px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.stage-now-feeling .mono {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.stage-movements {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.stage-tone-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.stage-curve-wrap {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-height: 150px;
+}
+
+.stage-curve-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.stage-curve-svg {
+  width: 100%;
+  min-width: 560px;
+  height: 156px;
+  display: block;
+}
+
+.stage-ensemble {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.ensemble-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(18, 19, 24, 0.78);
+  backdrop-filter: blur(6px);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 260ms ease, background 260ms ease, opacity 320ms ease;
+}
+
+.ensemble-pill:hover {
+  border-color: var(--border-strong);
+  background: rgba(23, 25, 32, 0.92);
+}
+
+.ensemble-pill.quiet {
+  opacity: 0.62;
+}
+
+.ensemble-icon-wrap {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ensemble-halo {
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  filter: blur(7px);
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.ensemble-icon-wrap svg {
+  position: relative;
+  z-index: 1;
+}
+
+.ensemble-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ensemble-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.ensemble-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ensemble-pct {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.ensemble-bar-track {
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(236, 230, 218, 0.1);
+  overflow: hidden;
+}
+
+.ensemble-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 160ms linear;
+}
+
+@media (max-width: 1120px) {
+  .stage-ensemble {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 640px) {
-  .world-grid {
+  .world-picker-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
   }
-  .world-card {
+  .session-bar {
     padding: 8px 9px;
-    gap: 4px;
-  }
-  .world-card-name {
-    font-size: 14px;
-  }
-  .world-card-sub {
-    font-size: 12px;
-    -webkit-line-clamp: 1;
-  }
-  .meta-arc-bar {
-    padding: 7px 9px;
-    gap: 5px;
+    gap: 6px;
   }
   .meta-duration {
     display: none;
   }
-  .recipe-bar {
-    padding: 7px 9px;
+  .living-stage {
+    padding: 10px 10px 11px;
+    min-height: 280px;
+    gap: 8px;
+  }
+  .stage-world-title {
+    font-size: 18px;
+  }
+  .stage-tone-controls {
+    align-items: flex-start;
+    width: 100%;
+  }
+  .stage-ensemble {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ensemble-pill {
+    padding: 6px 8px;
+    gap: 7px;
   }
   .recipe-status {
     display: none;
-  }
-  .arc-panel {
-    padding: 7px 9px 6px;
-  }
-  .arc-svg {
-    height: 108px;
   }
   .chord-pad-feeling {
     font-size: 12px;

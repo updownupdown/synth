@@ -30,9 +30,8 @@ import type {
   VoiceKey,
 } from './audio/types';
 import { getWorldById, TONE_MOODS, VOICE_CREDITS, WORLDS } from './audio/worlds';
-import { HarmonicArcGraph } from './components/HarmonicArcGraph';
 import { InstrumentRadar } from './components/InstrumentRadar';
-import { WorldStage } from './components/WorldStage';
+import { LivingStage } from './components/LivingStage';
 
 const STORAGE_KEY = 'synth.patches.v3';
 const LEGACY_STORAGE_KEY = 'synth.patches.v2';
@@ -111,6 +110,15 @@ function Fader({
   );
 }
 
+const ZERO_VOICE_LEVELS: Record<VoiceKey, number> = {
+  droneMix: 0,
+  pianoMix: 0,
+  malletMix: 0,
+  clarinetMix: 0,
+  pluckMix: 0,
+  subMix: 0,
+};
+
 export default function App() {
   const initialWorld = WORLDS[0]; // Cathedral Strings
   const initialParams = initialWorld.recipes[0].params;
@@ -124,7 +132,7 @@ export default function App() {
   const [fineTuningOpen, setFineTuningOpen] = useState(false);
   const [restrictOpen, setRestrictOpen] = useState(false);
 
-  // Live Session -> World -> Recipe state mirrored from SynthEngine
+  // Live Session -> World -> Movement state mirrored from SynthEngine
   const [activeWorldId, setActiveWorldId] = useState<string>(initialWorld.id);
   const [activeRecipeIdx, setActiveRecipeIdx] = useState(0);
   const [targetRecipeIdx, setTargetRecipeIdx] = useState(1);
@@ -146,7 +154,7 @@ export default function App() {
   const [sampleState, setSampleState] = useState<SampleBankState>({
     status: 'idle',
     loaded: 0,
-    total: 50,
+    total: 66,
   });
 
   const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches(initialParams));
@@ -157,7 +165,6 @@ export default function App() {
   const lastChordRef = useRef<number[] | null>(null);
   const toastTimer = useRef<number | null>(null);
   const railScrollRef = useRef<HTMLDivElement | null>(null);
-  // Prevent echo loop when Auto-Drift updates React params
   const suppressNextSyncRef = useRef(false);
 
   useEffect(() => {
@@ -219,13 +226,31 @@ export default function App() {
   const activeWorld = getWorldById(activeWorldId);
   const scale = SCALES[activeScaleKey] ?? SCALES[params.scaleKey];
 
+  const getVoiceLevels = useCallback(
+    () => engineRef.current?.getVoiceLevels() ?? ZERO_VOICE_LEVELS,
+    []
+  );
+
   const patchParam = <K extends keyof SynthParams>(key: K, value: SynthParams[K]) => {
     setParams((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleVoiceChange = (key: VoiceKey, value: number) => {
-    // Manually shaping a dry voice smoothly updates the mix (and keeps Auto Drift off only if user locks it, or updates origin cleanly)
     setParams((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleFocusVoice = (key: VoiceKey) => {
+    // Tapping an instrument icon on the stage smoothly opens Sound controls on mobile, or softly boosts if silent
+    if (window.innerWidth <= 960) {
+      setRailTab('sound');
+      setRailOpen(true);
+      return;
+    }
+    setParams((prev) => {
+      const cur = prev[key];
+      const next = cur < 0.15 ? 0.65 : cur > 0.78 ? 0.25 : Math.min(1, cur + 0.2);
+      return { ...prev, [key]: Number(next.toFixed(2)) };
+    });
   };
 
   const handleSelectWorld = (worldId: string) => {
@@ -245,7 +270,7 @@ export default function App() {
     suppressNextSyncRef.current = true;
     setParams(next);
     const w = getWorldById(activeWorldId);
-    notify(`Recipe: ${w.recipes[recipeIdx]?.name ?? ''}`);
+    notify(`${w.recipes[recipeIdx]?.name ?? ''}`);
   };
 
   const handleJumpChapter = (idx: number) => {
@@ -387,7 +412,7 @@ export default function App() {
         ? `320kbps CC0 studio pack ready (${sampleState.loaded}/${sampleState.total})`
         : sampleState.status === 'loading'
           ? `Loading 320kbps CC0 pack (${sampleState.loaded}/${sampleState.total})…`
-          : `50 CC0 320kbps studio samples load on play`;
+          : `66 CC0 320kbps studio samples load on play`;
 
   const sampleDotClass =
     params.source === 'synth' ? 'synth' : sampleState.status === 'ready' ? 'ready' : 'loading';
@@ -466,10 +491,10 @@ export default function App() {
       </header>
 
       <div className="workspace">
-        {/* Main Instrument Stage */}
+        {/* Main Storytelling Instrument Stage */}
         <main className="main-stage">
-          {/* 1. Session Meta-Arc + 6 Album Worlds + Active Recipes */}
-          <WorldStage
+          {/* 1. Compact Session Timeline + Hero Living Playback Stage */}
+          <LivingStage
             activeWorldId={activeWorldId}
             activeRecipeIdx={activeRecipeIdx}
             targetRecipeIdx={targetRecipeIdx}
@@ -480,7 +505,16 @@ export default function App() {
             driftSpeed={driftSpeed}
             sessionArc={sessionArc}
             params={params}
+            progression={progression}
+            activeScaleLabel={scale.label}
+            toneMood={params.toneMood}
+            evolveKeys={params.evolveKeys}
+            autoComposing={autoComposing}
+            stepStartedAt={stepStartedAt}
+            stepDurationMs={stepDurationMs}
+            restrictedCount={params.allowedChords.length}
             analyser={engineRef.current?.getAnalyser() ?? null}
+            getVoiceLevels={getVoiceLevels}
             onSelectWorld={handleSelectWorld}
             onSelectRecipe={handleSelectRecipe}
             onJumpChapter={handleJumpChapter}
@@ -491,7 +525,7 @@ export default function App() {
                   ? 'Staying in current World'
                   : sc === 'nearby'
                     ? 'Drifting gently to neighboring Worlds'
-                    : 'Full multi-World journey'
+                    : 'Drifting across all Worlds'
               );
             }}
             onChangeDriftSpeed={(m) => {
@@ -500,21 +534,8 @@ export default function App() {
             }}
             onRefreshSession={() => {
               engineRef.current?.refreshSessionArc();
-              notify('Planned fresh session journey');
+              notify('Planned fresh session');
             }}
-          />
-
-          {/* 2. Emotional Elevation Curve + Voice-Leading Strands + Tone Selector */}
-          <HarmonicArcGraph
-            progression={progression}
-            activeScaleLabel={scale.label}
-            toneMood={params.toneMood}
-            evolveKeys={params.evolveKeys}
-            autoComposing={autoComposing}
-            stepStartedAt={stepStartedAt}
-            stepDurationMs={stepDurationMs}
-            restrictedCount={params.allowedChords.length}
-            accentColor={activeWorld.accent}
             onJumpStep={(idx) => void engineRef.current?.jumpToPlannedStep(idx)}
             onSelectTone={handleSelectTone}
             onToggleEvolveKeys={() => {
@@ -522,13 +543,14 @@ export default function App() {
               patchParam('evolveKeys', next);
               notify(next ? 'Auto key evolution on' : `Locked to ${scale.label}`);
             }}
-            onRegenerate={() => {
+            onRegenerateArc={() => {
               engineRef.current?.regenerateProgression();
-              notify('Planned fresh emotional arc');
+              notify('Planned fresh harmonic arc');
             }}
+            onFocusVoice={handleFocusVoice}
           />
 
-          {/* 3. Playable Chord Pads (Plain-English primary + quiet chord sub-label) */}
+          {/* 2. Compact Playable Chord Pads */}
           <section className="perform-deck" aria-label="Playable chords">
             <div className="chord-grid">
               {scale.chords.map((ch, idx) => {

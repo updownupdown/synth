@@ -1,14 +1,17 @@
 /**
- * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader (v4 320kbps Studio Pack).
+ * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader (v5 320kbps Studio Pack).
  *
- * All 50 bundled samples are strictly CC0-1.0 (Public Domain), 320kbps CBR 44.1kHz stereo,
- * 30Hz subsonic high-passed, DC-cleaned, fuller natural decays, and DFT pitch-verified:
+ * All 66 bundled samples are strictly CC0-1.0 (Public Domain), 320kbps CBR 44.1kHz stereo,
+ * 28–30Hz subsonic high-passed, DC-cleaned, fuller natural decays, and DFT pitch-verified:
  *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (Simon Dalzell / Ivy Audio)
  *  - Chamber Cello & Viola Sections (susvib v1): Versilian Studios VSCO-2-CE
  *  - Orchestral French Horn (MOHorn sus v1): Versilian Studios VSCO-2-CE
+ *  - Quiet Pipe Organ (Pedal & Manual 3): Versilian Studios VSCO-2-CE
  *  - Concert Clarinet (susLong v1): Versilian Studios VSCO-2-CE
+ *  - Soft/Medium Marimba (Outrigger): Versilian VCSL
  *  - Bowed Vibraphone (Main): Versilian VCSL
  *  - Bowed Wine Glasses (Slow sustains): Versilian VCSL
+ *  - Hand Chimes (Main sustains): Versilian VCSL
  *  - Concert Harp (mf): Versilian Studios VSCO-2-CE
  *
  * Framework-free and unit-testable in Node via Vitest.
@@ -66,12 +69,32 @@ export const HORN_ZONES: SampleZone[] = [
   { id: 'horn_c4', file: 'horn_c4.mp3', midi: 60, loopStart: 0.7, loopEnd: 4.1 },
 ];
 
+/** Exact DFT-verified MIDI notes for VSCO-2-CE Quiet Pipe Organ (Pedal + Manual 3). */
+export const ORGAN_ZONES: SampleZone[] = [
+  { id: 'organ_p1', file: 'organ_p1.mp3', midi: 36, loopStart: 0.6, loopEnd: 4.1 },
+  { id: 'organ_m1', file: 'organ_m1.mp3', midi: 42, loopStart: 0.6, loopEnd: 4.1 },
+  { id: 'organ_p2', file: 'organ_p2.mp3', midi: 48, loopStart: 0.6, loopEnd: 4.1 },
+  { id: 'organ_m2', file: 'organ_m2.mp3', midi: 54, loopStart: 0.6, loopEnd: 4.1 },
+  { id: 'organ_m3', file: 'organ_m3.mp3', midi: 66, loopStart: 0.6, loopEnd: 4.1 },
+  { id: 'organ_m4', file: 'organ_m4.mp3', midi: 78, loopStart: 0.6, loopEnd: 4.1 },
+];
+
 export const CLARINET_ZONES: SampleZone[] = [
   { id: 'clar_d3', file: 'clar_d3.mp3', midi: 50, loopStart: 0.55, loopEnd: 4.1 },
   { id: 'clar_as3', file: 'clar_as3.mp3', midi: 58, loopStart: 0.55, loopEnd: 4.1 },
   { id: 'clar_f4', file: 'clar_f4.mp3', midi: 65, loopStart: 0.55, loopEnd: 4.1 },
   { id: 'clar_d5', file: 'clar_d5.mp3', midi: 74, loopStart: 0.55, loopEnd: 4.1 },
   { id: 'clar_as5', file: 'clar_as5.mp3', midi: 82, loopStart: 0.55, loopEnd: 4.1 },
+];
+
+/** Exact DFT-verified MIDI notes for VCSL Outrigger Marimba (warm First Sleep wooden mallet body). */
+export const MARIMBA_ZONES: SampleZone[] = [
+  { id: 'marimba_c2', file: 'marimba_c2.mp3', midi: 48 },
+  { id: 'marimba_g2', file: 'marimba_g2.mp3', midi: 55 },
+  { id: 'marimba_f3', file: 'marimba_f3.mp3', midi: 65 },
+  { id: 'marimba_c4', file: 'marimba_c4.mp3', midi: 72 },
+  { id: 'marimba_g4', file: 'marimba_g4.mp3', midi: 79 },
+  { id: 'marimba_b4', file: 'marimba_b4.mp3', midi: 83 },
 ];
 
 export const BOWED_VIBE_ZONES: SampleZone[] = [
@@ -88,6 +111,14 @@ export const GLASS_ZONES: SampleZone[] = [
   { id: 'glass_fs5', file: 'glass_fs5.mp3', midi: 78, loopStart: 0.7, loopEnd: 4.1 },
   { id: 'glass_as5', file: 'glass_as5.mp3', midi: 82, loopStart: 0.7, loopEnd: 4.1 },
   { id: 'glass_d6', file: 'glass_d6.mp3', midi: 86, loopStart: 0.7, loopEnd: 4.1 },
+];
+
+/** Exact DFT-verified MIDI notes for VCSL Hand Chimes (Riven & Solaris hollow bell echoes). */
+export const CHIME_ZONES: SampleZone[] = [
+  { id: 'chime_c3', file: 'chime_c3.mp3', midi: 60 },
+  { id: 'chime_fs3', file: 'chime_fs3.mp3', midi: 66 },
+  { id: 'chime_c4', file: 'chime_c4.mp3', midi: 72 },
+  { id: 'chime_fs4', file: 'chime_fs4.mp3', midi: 78 },
 ];
 
 /** Exact DFT-verified scientific-pitch MIDI notes for VSCO-2-CE Concert Harp. */
@@ -157,7 +188,7 @@ export interface SampleBankState {
 }
 
 /**
- * Lazy-loading, fault-tolerant Web Audio buffer cache for all 50 CC0-1.0 320kbps studio samples.
+ * Lazy-loading, fault-tolerant Web Audio buffer cache for all 66 CC0-1.0 320kbps studio samples.
  * Never throws or blocks playback — synthesis fallbacks cover any zone before decode completes.
  */
 export class SampleBank {
@@ -176,9 +207,12 @@ export class SampleBank {
     for (const z of CELLO_ZONES) files.add(z.file);
     for (const z of VIOLA_ZONES) files.add(z.file);
     for (const z of HORN_ZONES) files.add(z.file);
+    for (const z of ORGAN_ZONES) files.add(z.file);
     for (const z of CLARINET_ZONES) files.add(z.file);
+    for (const z of MARIMBA_ZONES) files.add(z.file);
     for (const z of BOWED_VIBE_ZONES) files.add(z.file);
     for (const z of GLASS_ZONES) files.add(z.file);
+    for (const z of CHIME_ZONES) files.add(z.file);
     for (const z of HARP_ZONES) files.add(z.file);
     for (const f of FOLEY_FILES.pedalOn) files.add(f);
     for (const f of FOLEY_FILES.pedalOff) files.add(f);
@@ -210,8 +244,16 @@ export class SampleBank {
     return HORN_ZONES.some((z) => this.buffers.has(z.file));
   }
 
+  hasAnyOrgan(): boolean {
+    return ORGAN_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
   hasAnyClarinet(): boolean {
     return CLARINET_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyMarimba(): boolean {
+    return MARIMBA_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyBowedVibe(): boolean {
@@ -220,6 +262,10 @@ export class SampleBank {
 
   hasAnyGlass(): boolean {
     return GLASS_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyChime(): boolean {
+    return CHIME_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyHarp(): boolean {

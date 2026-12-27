@@ -76,21 +76,22 @@ export function triggerSteelpanNote(
   const pan = ctx.createStereoPanner();
   pan.pan.value = Math.max(-0.7, Math.min(0.7, ((panMidi - 66) / 20) * 0.85));
 
-  // Resonant metallic shell presence peak around the octave harmonic + smooth upper shelf
+  // Resonant metallic shell presence peak around the octave harmonic + warm rounded shelf
   const shellPeak = ctx.createBiquadFilter();
   shellPeak.type = 'peaking';
-  shellPeak.frequency.value = Math.min(4800, freq * 2.02);
-  shellPeak.Q.value = 2.2;
-  shellPeak.gain.value = 3.2;
+  shellPeak.frequency.value = Math.min(2400, freq * 2.02);
+  shellPeak.Q.value = 1.8;
+  shellPeak.gain.value = 2.6;
 
+  // Warm Solaris First Sleep spectral rolloff (measured RO85 ~600Hz, velvet rubber-mallet warmth)
   const lpf = ctx.createBiquadFilter();
   lpf.type = 'lowpass';
-  const cut = 2600 + brightness * 5600 + vel * 1200;
-  lpf.frequency.setValueAtTime(Math.min(10500, cut * 1.25), now);
-  lpf.frequency.exponentialRampToValueAtTime(Math.max(1100, cut * 0.5), now + 2.0);
-  lpf.Q.value = 0.85;
+  const cut = 1050 + brightness * 1750 + vel * 600;
+  lpf.frequency.setValueAtTime(Math.min(4200, cut * 1.25), now);
+  lpf.frequency.exponentialRampToValueAtTime(Math.max(520, cut * 0.44), now + 1.8);
+  lpf.Q.value = 0.72;
 
-  const baseDecay = Math.min(4.8, (panMidi < 67 ? 3.1 : 2.35) * (0.68 + releaseSec * 0.05));
+  const baseDecay = Math.min(4.2, (panMidi < 67 ? 2.6 : 1.95) * (0.68 + releaseSec * 0.04));
   const partials = buildSteelpanPartials(brightness, vel);
 
   partials.forEach((pt) => {
@@ -109,7 +110,7 @@ export function triggerSteelpanNote(
     const dur = Math.max(0.14, baseDecay * pt.decayFactor);
     const fadeEnd = now + dur;
     g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(pt.gain * 0.36, now + pt.attackSec);
+    g.gain.linearRampToValueAtTime(pt.gain * 0.34, now + pt.attackSec);
     g.gain.exponentialRampToValueAtTime(0.0004, Math.max(now + pt.attackSec + 0.05, fadeEnd - 0.03));
     g.gain.linearRampToValueAtTime(0, fadeEnd);
 
@@ -118,18 +119,18 @@ export function triggerSteelpanNote(
     osc.stop(fadeEnd + 0.025);
   });
 
-  // Crisp soft rubber-mallet impact transient (instant steelpan identification)
+  // Soft warm rubber-mallet impact transient
   if (strikeBuf) {
     const sSrc = ctx.createBufferSource();
     sSrc.buffer = strikeBuf;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = Math.min(4200, freq * 2.6);
-    bp.Q.value = 3.0;
+    bp.frequency.value = Math.min(2200, freq * 2.1);
+    bp.Q.value = 2.4;
     const sg = ctx.createGain();
     sg.gain.setValueAtTime(0, now);
-    sg.gain.linearRampToValueAtTime(mix * 0.32 * vel, now + 0.003);
-    sg.gain.linearRampToValueAtTime(0, now + 0.038);
+    sg.gain.linearRampToValueAtTime(mix * 0.24 * vel, now + 0.003);
+    sg.gain.linearRampToValueAtTime(0, now + 0.036);
     sSrc.connect(bp).connect(sg).connect(pan);
     sSrc.start(now);
   }
