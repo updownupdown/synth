@@ -1,0 +1,17 @@
+{
+  "name": "synth — Nocturnal Drone & Chamber Studio",
+  "short_name": "synth",
+  "description": "Ambient drone, bowed-string cloud, felt piano, and tape-hall synthesizer.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d0e11",
+  "theme_color": "#0d0e11",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

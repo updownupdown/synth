@@ -1,0 +1,679 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bookmark,
+  BookOpen,
+  Circle,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  Snowflake,
+  Square,
+  Trash2,
+  VolumeX,
+} from 'lucide-react';
+import { SynthEngine } from './audio/engine';
+import { buildKeyboardNotes, SCALE_LIST, SCALES, voiceLeadChord } from './audio/harmony';
+import { ARTIST_PRESETS, interpolateArtistSpace, VOICE_ROADMAP } from './audio/presets';
+import type { ReverbSpace, SavedPatch, ScaleKey, SynthParams } from './audio/types';
+import { ArtistSpacePad } from './components/ArtistSpacePad';
+
+const STORAGE_KEY = 'synth.patches.v1';
+
+const KEY_MAP: Record<string, number> = {
+  a: 0,
+  w: 1,
+  s: 2,
+  e: 3,
+  d: 4,
+  f: 5,
+  t: 6,
+  g: 7,
+  y: 8,
+  h: 9,
+  u: 10,
+  j: 11,
+  k: 12,
+  o: 13,
+  l: 14,
+  p: 15,
+};
+
+function loadPatches(): SavedPatch[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePatches(list: SavedPatch[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function Fader({
+  label,
+  value,
+  min = 0,
+  max = 1,
+  step = 0.01,
+  display,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  display: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <label className="fader-row">
+      <div className="fader-head">
+        <span>{label}</span>
+        <span className="fader-val">{display}</span>
+      </div>
+      <input
+        type="range"
+        className="fader"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    </label>
+  );
+}
+
+export default function App() {
+  const initialPreset = ARTIST_PRESETS[2]; // AWVFTS center starting point
+  const [padPos, setPadPos] = useState({ x: initialPreset.x, y: initialPreset.y });
+  const [params, setParams] = useState<SynthParams>(() => ({ ...initialPreset.params }));
+  const [railTab, setRailTab] = useState<'sound' | 'notes'>('sound');
+  const [railOpen, setRailOpen] = useState(false);
+
+  const [autoComposing, setAutoComposing] = useState(false);
+  const [frozen, setFrozen] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [activeChordRoman, setActiveChordRoman] = useState('');
+  const [activeChordLabel, setActiveChordLabel] = useState('');
+  const [activeNotes, setActiveNotes] = useState<number[]>([]);
+  const [pressedKeys, setPressedKeys] = useState<Set<number>>(new Set());
+  const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches());
+  const [patchName, setPatchName] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const engineRef = useRef<SynthEngine | null>(null);
+  const lastChordRef = useRef<number[] | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  // Create Web Audio synth engine lazily on mount
+  useEffect(() => {
+    const engine = new SynthEngine(initialPreset.params);
+    engine.onStateChange = (info) => {
+      if (info.chordRoman) setActiveChordRoman(info.chordRoman);
+      if (info.chordLabel) setActiveChordLabel(info.chordLabel);
+      setActiveNotes(info.activeNotes);
+      setAutoComposing(info.autoComposing);
+      setFrozen(info.frozen);
+      setRecording(info.recording);
+    };
+    engineRef.current = engine;
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sync parameters into Web Audio engine
+  useEffect(() => {
+    engineRef.current?.setParams(params);
+  }, [params]);
+
+  const interp = useMemo(() => interpolateArtistSpace(padPos.x, padPos.y), [padPos.x, padPos.y]);
+  const scale = SCALES[params.scaleKey];
+  const keyboardStart = Math.max(41, Math.min(53, scale.rootMidi));
+  const keyboardNotes = useMemo(() => buildKeyboardNotes(keyboardStart, 18), [keyboardStart]);
+
+  const handlePadChange = useCallback((x: number, y: number) => {
+    setPadPos({ x, y });
+    const next = interpolateArtistSpace(x, y);
+    setParams((prev) => ({ ...next.params, master: prev.master }));
+  }, []);
+
+  const handleSelectPreset = useCallback(
+    (id: string) => {
+      const p = ARTIST_PRESETS.find((a) => a.id === id);
+      if (!p) return;
+      setPadPos({ x: p.x, y: p.y });
+      setParams((prev) => ({ ...p.params, master: prev.master }));
+      notify(p.name);
+    },
+    [notify]
+  );
+
+  const patchParam = <K extends keyof SynthParams>(key: K, value: SynthParams[K]) => {
+    setParams((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handlePlayChord = async (roman: string, label: string, midi: number[]) => {
+    const voiced = voiceLeadChord(lastChordRef.current, midi);
+    lastChordRef.current = voiced;
+    setActiveChordRoman(roman);
+    setActiveChordLabel(label);
+    await engineRef.current?.playChord(voiced, label, roman, true);
+  };
+
+  const handleToggleAuto = async () => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const on = await eng.toggleAutoCompose();
+    notify(on ? 'Auto-score breathing…' : 'Auto-score paused');
+  };
+
+  const handleToggleFreeze = () => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const isNow = eng.toggleFreeze();
+    notify(isNow ? 'Chord frozen into infinite cloud' : 'Cloud released');
+  };
+
+  const handleToggleRecord = async () => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    if (!recording) {
+      await eng.startRecording();
+      notify('Recording stereo WAV…');
+    } else {
+      const blob = eng.stopRecording();
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `synth-${interp.nearest.id}-${Date.now()}.wav`;
+        a.click();
+        URL.revokeObjectURL(url);
+        notify('Saved WAV recording');
+      }
+    }
+  };
+
+  const handleSavePatch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = patchName.trim() || `${interp.nearest.short} blend`;
+    const entry: SavedPatch = {
+      id: `${Date.now()}`,
+      name,
+      x: padPos.x,
+      y: padPos.y,
+      params: { ...params },
+      savedAt: Date.now(),
+    };
+    const next = [entry, ...savedPatches];
+    setSavedPatches(next);
+    savePatches(next);
+    setPatchName('');
+    notify(`Saved "${name}"`);
+  };
+
+  // Laptop keyboard playback
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.repeat) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        void handleToggleAuto();
+        return;
+      }
+      const offset = KEY_MAP[e.key.toLowerCase()];
+      if (offset === undefined) return;
+      const midi = keyboardStart + offset;
+      setPressedKeys((prev) => new Set(prev).add(midi));
+      void engineRef.current?.noteOn(midi);
+    };
+    const up = (e: KeyboardEvent) => {
+      const offset = KEY_MAP[e.key.toLowerCase()];
+      if (offset === undefined) return;
+      const midi = keyboardStart + offset;
+      setPressedKeys((prev) => {
+        const n = new Set(prev);
+        n.delete(midi);
+        return n;
+      });
+      engineRef.current?.noteOff(midi);
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyboardStart]);
+
+  // White/black keyboard positioning math
+  const whiteKeys = keyboardNotes.filter((k) => !k.isSharp);
+  const blackKeysWithPos = useMemo(() => {
+    let whiteIdx = 0;
+    const out: Array<{ midi: number; name: string; leftPct: number }> = [];
+    for (const k of keyboardNotes) {
+      if (!k.isSharp) {
+        whiteIdx++;
+      } else {
+        out.push({
+          midi: k.midi,
+          name: k.name,
+          leftPct: (whiteIdx / Math.max(1, whiteKeys.length)) * 100,
+        });
+      }
+    }
+    return out;
+  }, [keyboardNotes, whiteKeys.length]);
+
+  const activeSet = useMemo(() => {
+    const s = new Set(activeNotes);
+    pressedKeys.forEach((m) => s.add(m));
+    return s;
+  }, [activeNotes, pressedKeys]);
+
+  return (
+    <div className="shell">
+      {/* Top Bar */}
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="8.5" stroke="var(--accent)" strokeOpacity="0.4" strokeWidth="1.4" />
+              <path d="M4 13 Q8 6 12 12 T20 11" stroke="var(--accent-bright)" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </div>
+          <h1 className="brand-title">synth</h1>
+          <span className="brand-sub">Nocturnal Drone &amp; Chamber Instrument</span>
+        </div>
+
+        <div className="topbar-center">
+          <button
+            type="button"
+            className={`btn ${autoComposing ? 'btn-primary' : ''}`}
+            onClick={() => void handleToggleAuto()}
+            title="Start or pause generative score (Space)"
+          >
+            {autoComposing ? <Pause size={13} /> : <Play size={13} />}
+            <span>{autoComposing ? 'Playing' : 'Listen'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`btn ${frozen ? 'btn-active-mist' : ''}`}
+            onClick={handleToggleFreeze}
+            title="Freeze playing chord into an infinite Wiltzie drone cloud"
+          >
+            <Snowflake size={13} />
+            <span>{frozen ? 'Frozen' : 'Freeze'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`btn ${recording ? 'btn-recording' : ''}`}
+            onClick={() => void handleToggleRecord()}
+            title={recording ? 'Stop & download WAV' : 'Record live stereo WAV'}
+          >
+            {recording ? <Square size={11} fill="currentColor" /> : <Circle size={11} fill="currentColor" />}
+            <span>{recording ? 'Save WAV' : 'Rec'}</span>
+          </button>
+        </div>
+
+        <div className="topbar-right">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => {
+              engineRef.current?.releaseAll();
+              void engineRef.current?.toggleAutoCompose(false);
+              setActiveChordRoman('');
+              setActiveChordLabel('');
+              notify('Fading to silence');
+            }}
+            title="Silence all voices"
+            aria-label="Silence"
+          >
+            <VolumeX size={17} />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn mobile-rail-toggle ${railOpen ? 'active' : ''}`}
+            onClick={() => setRailOpen((v) => !v)}
+            aria-label="Toggle Sound Controls"
+          >
+            <SlidersHorizontal size={17} />
+          </button>
+        </div>
+      </header>
+
+      <div className="workspace">
+        {/* Main Instrument Stage */}
+        <main className="main-stage">
+          <ArtistSpacePad
+            x={padPos.x}
+            y={padPos.y}
+            weights={interp.weights}
+            nearestName={interp.nearest.name}
+            activeChordRoman={activeChordRoman}
+            activeChordLabel={activeChordLabel}
+            analyser={engineRef.current?.getAnalyser() ?? null}
+            onChange={handlePadChange}
+            onSelectPreset={handleSelectPreset}
+          />
+
+          {/* Quick Artist Jump Pills */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+              {ARTIST_PRESETS.map((p) => {
+                const isNear = interp.nearest.id === p.id && Math.hypot(padPos.x - p.x, padPos.y - p.y) < 0.08;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`btn btn-sm ${isNear ? 'btn-primary' : ''}`}
+                    onClick={() => handleSelectPreset(p.id)}
+                  >
+                    {p.short}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="mono" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+              {scale.label} · {params.reverbSpace} · {params.pace.toFixed(1)}s pace
+            </span>
+          </div>
+
+          {/* Playable Chord Pads & Keyboard */}
+          <section className="perform-deck" aria-label="Playable instrument">
+            <div className="chord-grid">
+              {scale.chords.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  className={`chord-pad ${activeChordRoman === ch.roman ? 'active' : ''}`}
+                  onClick={() => void handlePlayChord(ch.roman, ch.label, ch.midi)}
+                >
+                  <span className="chord-pad-roman">{ch.roman}</span>
+                  <span className="chord-pad-label">{ch.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="keyboard-strip" role="group" aria-label="Touch keyboard">
+              {whiteKeys.map((k) => (
+                <button
+                  key={k.midi}
+                  type="button"
+                  className={`key-white ${activeSet.has(k.midi) ? 'active' : ''}`}
+                  onPointerDown={() => {
+                    setPressedKeys((prev) => new Set(prev).add(k.midi));
+                    void engineRef.current?.noteOn(k.midi);
+                  }}
+                  onPointerUp={() => {
+                    setPressedKeys((prev) => {
+                      const n = new Set(prev);
+                      n.delete(k.midi);
+                      return n;
+                    });
+                    engineRef.current?.noteOff(k.midi);
+                  }}
+                  onPointerLeave={() => {
+                    if (pressedKeys.has(k.midi)) {
+                      setPressedKeys((prev) => {
+                        const n = new Set(prev);
+                        n.delete(k.midi);
+                        return n;
+                      });
+                      engineRef.current?.noteOff(k.midi);
+                    }
+                  }}
+                >
+                  {k.name}
+                </button>
+              ))}
+              {blackKeysWithPos.map((k) => (
+                <button
+                  key={k.midi}
+                  type="button"
+                  className={`key-black ${activeSet.has(k.midi) ? 'active' : ''}`}
+                  style={{ left: `${k.leftPct}%` }}
+                  aria-label={k.name}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setPressedKeys((prev) => new Set(prev).add(k.midi));
+                    void engineRef.current?.noteOn(k.midi);
+                  }}
+                  onPointerUp={(e) => {
+                    e.stopPropagation();
+                    setPressedKeys((prev) => {
+                      const n = new Set(prev);
+                      n.delete(k.midi);
+                      return n;
+                    });
+                    engineRef.current?.noteOff(k.midi);
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        </main>
+
+        {railOpen && <div className="rail-backdrop" onClick={() => setRailOpen(false)} />}
+
+        {/* Right Control Rail */}
+        <aside className={`rail ${railOpen ? 'open' : ''}`}>
+          <div className="rail-tabs">
+            <button
+              type="button"
+              className={`rail-tab ${railTab === 'sound' ? 'active' : ''}`}
+              onClick={() => setRailTab('sound')}
+            >
+              <SlidersHorizontal size={13} /> Sound
+            </button>
+            <button
+              type="button"
+              className={`rail-tab ${railTab === 'notes' ? 'active' : ''}`}
+              onClick={() => setRailTab('notes')}
+            >
+              <BookOpen size={13} /> Notes
+            </button>
+          </div>
+
+          {railTab === 'sound' ? (
+            <div className="rail-scroll">
+              <section className="section">
+                <span className="section-title">Voices</span>
+                <Fader label="Bowed Drone / Strings" value={params.droneMix} display={`${Math.round(params.droneMix * 100)}%`} onChange={(v) => patchParam('droneMix', v)} />
+                <Fader label="Felt Piano (Modal)" value={params.pianoMix} display={`${Math.round(params.pianoMix * 100)}%`} onChange={(v) => patchParam('pianoMix', v)} />
+                <Fader label="Sub-Harmonic Bass" value={params.subMix} display={`${Math.round(params.subMix * 100)}%`} onChange={(v) => patchParam('subMix', v)} />
+                <Fader label="Room Air / Tape Floor" value={params.airMix} display={`${Math.round(params.airMix * 100)}%`} onChange={(v) => patchParam('airMix', v)} />
+              </section>
+
+              <section className="section">
+                <span className="section-title">Envelope &amp; Body</span>
+                <Fader label="Attack Swell" value={params.attack} min={0.05} max={10} step={0.05} display={`${params.attack.toFixed(1)}s`} onChange={(v) => patchParam('attack', v)} />
+                <Fader label="Release Tail" value={params.release} min={0.6} max={14} step={0.1} display={`${params.release.toFixed(1)}s`} onChange={(v) => patchParam('release', v)} />
+                <Fader label="Brightness / Open" value={params.brightness} display={`${Math.round(params.brightness * 100)}%`} onChange={(v) => patchParam('brightness', v)} />
+                <Fader label="Formant (Cello → Violin)" value={params.formant} display={`${Math.round(params.formant * 100)}%`} onChange={(v) => patchParam('formant', v)} />
+                <Fader label="Ensemble Detune" value={params.detune} min={2} max={26} step={0.5} display={`${params.detune.toFixed(1)}¢`} onChange={(v) => patchParam('detune', v)} />
+                <Fader label="Felt Openness" value={params.felt} display={`${Math.round(params.felt * 100)}%`} onChange={(v) => patchParam('felt', v)} />
+                <Fader label="Hammer / Wood" value={params.hammer} display={`${Math.round(params.hammer * 100)}%`} onChange={(v) => patchParam('hammer', v)} />
+              </section>
+
+              <section className="section">
+                <span className="section-title">Space &amp; Analog Tape</span>
+                <div className="seg-row" role="group" aria-label="Reverb space">
+                  {(['room', 'hall', 'cathedral', 'infinite'] as ReverbSpace[]).map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      className={`seg-btn ${params.reverbSpace === sp ? 'active' : ''}`}
+                      onClick={() => patchParam('reverbSpace', sp)}
+                    >
+                      {sp === 'infinite' ? 'Cloud' : sp[0].toUpperCase() + sp.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                <Fader label="Reverb Mix" value={params.reverbMix} display={`${Math.round(params.reverbMix * 100)}%`} onChange={(v) => patchParam('reverbMix', v)} />
+                <Fader label="Shimmer Halo" value={params.shimmer} display={`${Math.round(params.shimmer * 100)}%`} onChange={(v) => patchParam('shimmer', v)} />
+                <Fader label="Tape Wow & Flutter" value={params.tapeWow} display={`${Math.round(params.tapeWow * 100)}%`} onChange={(v) => patchParam('tapeWow', v)} />
+                <Fader label="Dark Tape Echo" value={params.echoMix} display={`${Math.round(params.echoMix * 100)}%`} onChange={(v) => patchParam('echoMix', v)} />
+                <Fader label="Warmth (Saturation + EQ)" value={params.warmth} display={`${Math.round(params.warmth * 100)}%`} onChange={(v) => patchParam('warmth', v)} />
+              </section>
+
+              <section className="section">
+                <span className="section-title">Harmony &amp; Output</span>
+                <select
+                  className="select-input"
+                  value={params.scaleKey}
+                  onChange={(e) => patchParam('scaleKey', e.target.value as ScaleKey)}
+                  aria-label="Musical key"
+                >
+                  {SCALE_LIST.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <Fader label="Harmonic Pace" value={params.pace} min={3.2} max={18} step={0.2} display={`${params.pace.toFixed(1)}s`} onChange={(v) => patchParam('pace', v)} />
+                <Fader label="Silence / Space" value={params.silence} display={`${Math.round(params.silence * 100)}%`} onChange={(v) => patchParam('silence', v)} />
+                <Fader label="Master Output" value={params.master} display={`${Math.round(params.master * 100)}%`} onChange={(v) => patchParam('master', v)} />
+              </section>
+
+              <section className="section">
+                <span className="section-title">Save Spot in Space</span>
+                <form onSubmit={handleSavePatch} style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder={`e.g. Dusk Cathedral`}
+                    value={patchName}
+                    onChange={(e) => setPatchName(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-sm btn-primary">
+                    <Bookmark size={12} /> Save
+                  </button>
+                </form>
+
+                {savedPatches.map((sp) => (
+                  <div key={sp.id} className="saved-item">
+                    <button
+                      type="button"
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        padding: 0,
+                        flex: 1,
+                      }}
+                      onClick={() => {
+                        setPadPos({ x: sp.x, y: sp.y });
+                        setParams(sp.params);
+                        notify(`Loaded "${sp.name}"`);
+                      }}
+                    >
+                      <div style={{ fontSize: 12.5, fontWeight: 500 }}>{sp.name}</div>
+                      <div className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                        {SCALES[sp.params.scaleKey].label} · {sp.params.reverbSpace}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 28, height: 28 }}
+                      onClick={() => {
+                        const next = savedPatches.filter((p) => p.id !== sp.id);
+                        setSavedPatches(next);
+                        savePatches(next);
+                      }}
+                      aria-label="Delete saved patch"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </section>
+            </div>
+          ) : (
+            <div className="rail-scroll">
+              <section className="section">
+                <span className="section-title">Artist Soundworld Blueprints</span>
+                <p className="helper">
+                  Built from published production notes, gear interviews, and harmonic analyses — no
+                  copyrighted audio is sampled or shipped. Click any card to jump to that sound.
+                </p>
+                {ARTIST_PRESETS.map((p) => (
+                  <article
+                    key={p.id}
+                    className="note-card"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => handleSelectPreset(p.id)}
+                  >
+                    <div className="note-card-head">
+                      <h3>{p.name}</h3>
+                      <span
+                        className={`badge ${
+                          p.confidence === 'Hybrid Next' ? 'badge-hybrid' : 'badge-high'
+                        }`}
+                      >
+                        {p.confidence}
+                      </span>
+                    </div>
+                    <p style={{ color: 'var(--accent)' }}>{p.blueprint}</p>
+                    <p>{p.productionNotes}</p>
+                    <p style={{ color: 'var(--text-dim)' }}>Harmony: {p.harmonicNotes}</p>
+                  </article>
+                ))}
+              </section>
+
+              <section className="section">
+                <span className="section-title">Engine &amp; Hybrid Roadmap</span>
+                {VOICE_ROADMAP.map((v) => (
+                  <div key={v.id} className="note-card">
+                    <div className="note-card-head">
+                      <h3 style={{ fontSize: 13 }}>{v.name}</h3>
+                      <span className="badge">
+                        {v.kind === 'synthesis' ? 'Live' : 'v2 Planned'}
+                      </span>
+                    </div>
+                    <p>{v.notes}</p>
+                    <p className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                      {v.license}
+                    </p>
+                  </div>
+                ))}
+              </section>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
