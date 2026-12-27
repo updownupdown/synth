@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { SynthEngine } from './audio/engine';
-import { buildKeyboardNotes, SCALE_LIST, SCALES, voiceLeadChord } from './audio/harmony';
+import { SCALE_LIST, SCALES, voiceLeadChord } from './audio/harmony';
 import type { SampleBankState } from './audio/samples';
 import type {
   EngineSource,
@@ -36,25 +36,6 @@ import { WorldStage } from './components/WorldStage';
 
 const STORAGE_KEY = 'synth.patches.v3';
 const LEGACY_STORAGE_KEY = 'synth.patches.v2';
-
-const KEY_MAP: Record<string, number> = {
-  a: 0,
-  w: 1,
-  s: 2,
-  e: 3,
-  d: 4,
-  f: 5,
-  t: 6,
-  g: 7,
-  y: 8,
-  h: 9,
-  u: 10,
-  j: 11,
-  k: 12,
-  o: 13,
-  l: 14,
-  p: 15,
-};
 
 function hydrateParams(raw: Partial<SynthParams>, fallback: SynthParams): SynthParams {
   return {
@@ -165,11 +146,9 @@ export default function App() {
   const [sampleState, setSampleState] = useState<SampleBankState>({
     status: 'idle',
     loaded: 0,
-    total: 41,
+    total: 50,
   });
 
-  const [activeNotes, setActiveNotes] = useState<number[]>([]);
-  const [pressedKeys, setPressedKeys] = useState<Set<number>>(new Set());
   const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches(initialParams));
   const [patchName, setPatchName] = useState('');
   const [toast, setToast] = useState<string | null>(null);
@@ -197,7 +176,6 @@ export default function App() {
     engine.onStateChange = (info) => {
       setActiveChordRoman(info.chordRoman);
       setActiveScaleKey(info.activeScaleKey);
-      setActiveNotes(info.activeNotes);
       setAutoComposing(info.autoComposing);
       setFrozen(info.frozen);
       setRecording(info.recording);
@@ -240,8 +218,6 @@ export default function App() {
 
   const activeWorld = getWorldById(activeWorldId);
   const scale = SCALES[activeScaleKey] ?? SCALES[params.scaleKey];
-  const keyboardStart = Math.max(41, Math.min(53, scale.rootMidi));
-  const keyboardNotes = useMemo(() => buildKeyboardNotes(keyboardStart, 18), [keyboardStart]);
 
   const patchParam = <K extends keyof SynthParams>(key: K, value: SynthParams[K]) => {
     setParams((prev) => ({ ...prev, [key]: value }));
@@ -383,7 +359,7 @@ export default function App() {
     notify(`Saved "${name}"`);
   };
 
-  // Laptop keyboard playback + Escape closes mobile drawer
+  // Space plays/pauses session + Escape closes mobile drawer
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && railOpen) {
@@ -395,66 +371,23 @@ export default function App() {
       if (e.code === 'Space') {
         e.preventDefault();
         void handleToggleAuto();
-        return;
       }
-      const offset = KEY_MAP[e.key.toLowerCase()];
-      if (offset === undefined) return;
-      const midi = keyboardStart + offset;
-      setPressedKeys((prev) => new Set(prev).add(midi));
-      void engineRef.current?.noteOn(midi);
-    };
-    const up = (e: KeyboardEvent) => {
-      const offset = KEY_MAP[e.key.toLowerCase()];
-      if (offset === undefined) return;
-      const midi = keyboardStart + offset;
-      setPressedKeys((prev) => {
-        const n = new Set(prev);
-        n.delete(midi);
-        return n;
-      });
-      engineRef.current?.noteOff(midi);
     };
     window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
     return () => {
       window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyboardStart, railOpen]);
-
-  const whiteKeys = keyboardNotes.filter((k) => !k.isSharp);
-  const blackKeysWithPos = useMemo(() => {
-    let whiteIdx = 0;
-    const out: Array<{ midi: number; name: string; leftPct: number }> = [];
-    for (const k of keyboardNotes) {
-      if (!k.isSharp) {
-        whiteIdx++;
-      } else if (whiteIdx > 0 && whiteIdx < whiteKeys.length) {
-        out.push({
-          midi: k.midi,
-          name: k.name,
-          leftPct: (whiteIdx / Math.max(1, whiteKeys.length)) * 100,
-        });
-      }
-    }
-    return out;
-  }, [keyboardNotes, whiteKeys.length]);
-
-  const activeSet = useMemo(() => {
-    const s = new Set(activeNotes);
-    pressedKeys.forEach((m) => s.add(m));
-    return s;
-  }, [activeNotes, pressedKeys]);
+  }, [railOpen]);
 
   const sampleStatusText =
     params.source === 'synth'
       ? 'Pure Web Audio synthesis'
       : sampleState.status === 'ready'
-        ? `CC0 studio samples ready (${sampleState.loaded}/${sampleState.total})`
+        ? `320kbps CC0 studio pack ready (${sampleState.loaded}/${sampleState.total})`
         : sampleState.status === 'loading'
-          ? `Loading CC0 pack (${sampleState.loaded}/${sampleState.total})…`
-          : `41 CC0 studio samples load on first note`;
+          ? `Loading 320kbps CC0 pack (${sampleState.loaded}/${sampleState.total})…`
+          : `50 CC0 320kbps studio samples load on play`;
 
   const sampleDotClass =
     params.source === 'synth' ? 'synth' : sampleState.status === 'ready' ? 'ready' : 'loading';
@@ -595,8 +528,8 @@ export default function App() {
             }}
           />
 
-          {/* 3. Playable Chord Pads (Plain-English primary + chord sub-label) & Touch Keyboard */}
-          <section className="perform-deck" aria-label="Playable instrument">
+          {/* 3. Playable Chord Pads (Plain-English primary + quiet chord sub-label) */}
+          <section className="perform-deck" aria-label="Playable chords">
             <div className="chord-grid">
               {scale.chords.map((ch, idx) => {
                 const isExcluded =
@@ -619,63 +552,6 @@ export default function App() {
                 );
               })}
             </div>
-
-            <div className="keyboard-strip" role="group" aria-label="Touch keyboard">
-              {whiteKeys.map((k) => (
-                <button
-                  key={k.midi}
-                  type="button"
-                  className={`key-white ${activeSet.has(k.midi) ? 'active' : ''}`}
-                  onPointerDown={() => {
-                    setPressedKeys((prev) => new Set(prev).add(k.midi));
-                    void engineRef.current?.noteOn(k.midi);
-                  }}
-                  onPointerUp={() => {
-                    setPressedKeys((prev) => {
-                      const n = new Set(prev);
-                      n.delete(k.midi);
-                      return n;
-                    });
-                    engineRef.current?.noteOff(k.midi);
-                  }}
-                  onPointerLeave={() => {
-                    if (pressedKeys.has(k.midi)) {
-                      setPressedKeys((prev) => {
-                        const n = new Set(prev);
-                        n.delete(k.midi);
-                        return n;
-                      });
-                      engineRef.current?.noteOff(k.midi);
-                    }
-                  }}
-                >
-                  {k.name}
-                </button>
-              ))}
-              {blackKeysWithPos.map((k) => (
-                <button
-                  key={k.midi}
-                  type="button"
-                  className={`key-black ${activeSet.has(k.midi) ? 'active' : ''}`}
-                  style={{ left: `${k.leftPct}%` }}
-                  aria-label={k.name}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    setPressedKeys((prev) => new Set(prev).add(k.midi));
-                    void engineRef.current?.noteOn(k.midi);
-                  }}
-                  onPointerUp={(e) => {
-                    e.stopPropagation();
-                    setPressedKeys((prev) => {
-                      const n = new Set(prev);
-                      n.delete(k.midi);
-                      return n;
-                    });
-                    engineRef.current?.noteOff(k.midi);
-                  }}
-                />
-              ))}
-            </div>
           </section>
         </main>
 
@@ -689,14 +565,14 @@ export default function App() {
               className={`rail-tab ${railTab === 'sound' ? 'active' : ''}`}
               onClick={() => setRailTab('sound')}
             >
-              <SlidersHorizontal size={13} /> Sound
+              <SlidersHorizontal size={14} /> Sound
             </button>
             <button
               type="button"
               className={`rail-tab ${railTab === 'notes' ? 'active' : ''}`}
               onClick={() => setRailTab('notes')}
             >
-              <BookOpen size={13} /> Notes
+              <BookOpen size={14} /> Notes
             </button>
             <button
               type="button"
@@ -710,7 +586,7 @@ export default function App() {
 
           {railTab === 'sound' ? (
             <div ref={railScrollRef} className="rail-scroll">
-              {/* Dry Ingredients: 6-Axis Color-Coded Radar + Sliders */}
+              {/* Instruments: 6-Axis Color-Coded Radar + Sliders */}
               <section className="section">
                 <InstrumentRadar
                   params={params}
@@ -724,9 +600,9 @@ export default function App() {
                 />
               </section>
 
-              {/* Wet Ingredients: Space, Shimmer, Tape & Pace */}
+              {/* Space & Character */}
               <section className="section">
-                <span className="section-title">Wet Space &amp; Pace</span>
+                <span className="section-title">Space &amp; Character</span>
                 <div className="seg-row" role="group" aria-label="Reverb space">
                   {(['room', 'hall', 'cathedral', 'infinite'] as ReverbSpace[]).map((sp) => (
                     <button
@@ -806,7 +682,7 @@ export default function App() {
                             patchParam('source', src);
                             notify(
                               src === 'hybrid'
-                                ? 'Hybrid CC0 Studio Samples'
+                                ? 'Hybrid 320kbps CC0 Studio Samples'
                                 : 'Pure Web Audio Synthesis'
                             );
                           }}
@@ -847,7 +723,7 @@ export default function App() {
                     >
                       <span>
                         Restrict Chords{' '}
-                        <span className="mono" style={{ color: 'var(--text-dim)', fontSize: 10 }}>
+                        <span className="mono" style={{ color: 'var(--text-dim)', fontSize: 12 }}>
                           ({params.allowedChords.length === 0 ? 'all 8' : `${params.allowedChords.length}/8`})
                         </span>
                       </span>
@@ -888,7 +764,7 @@ export default function App() {
 
                     <Fader label="Attack Swell" value={params.attack} min={0.05} max={10} step={0.05} display={`${params.attack.toFixed(1)}s`} onChange={(v) => patchParam('attack', v)} />
                     <Fader label="Release Tail" value={params.release} min={0.6} max={14} step={0.1} display={`${params.release.toFixed(1)}s`} onChange={(v) => patchParam('release', v)} />
-                    <Fader label="Body (Cello → Viola)" value={params.formant} display={`${Math.round(params.formant * 100)}%`} onChange={(v) => patchParam('formant', v)} />
+                    <Fader label="Body (Horn/Cello → Viola)" value={params.formant} display={`${Math.round(params.formant * 100)}%`} onChange={(v) => patchParam('formant', v)} />
                     <Fader label="Ensemble Detune" value={params.detune} min={2} max={26} step={0.5} display={`${params.detune.toFixed(1)}¢`} onChange={(v) => patchParam('detune', v)} />
                     <Fader label="Felt Openness" value={params.felt} display={`${Math.round(params.felt * 100)}%`} onChange={(v) => patchParam('felt', v)} />
                     <Fader label="Key-Bed Foley" value={params.foley} display={`${Math.round(params.foley * 100)}%`} onChange={(v) => patchParam('foley', v)} />
@@ -902,7 +778,7 @@ export default function App() {
 
               {/* Save Custom Recipe */}
               <section className="section">
-                <span className="section-title">Save Custom Recipe</span>
+                <span className="section-title">Save Custom Mix</span>
                 <form onSubmit={handleSavePatch} style={{ display: 'flex', gap: 6 }}>
                   <input
                     type="text"
@@ -912,7 +788,7 @@ export default function App() {
                     onChange={(e) => setPatchName(e.target.value)}
                   />
                   <button type="submit" className="btn btn-sm btn-primary">
-                    <Bookmark size={12} /> Save
+                    <Bookmark size={13} /> Save
                   </button>
                 </form>
 
@@ -933,8 +809,8 @@ export default function App() {
                         notify(`Loaded "${sp.name}"`);
                       }}
                     >
-                      <div style={{ fontSize: 12.5, fontWeight: 500 }}>{sp.name}</div>
-                      <div className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                      <div style={{ fontSize: 13, fontWeight: 500 }}>{sp.name}</div>
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                         {SCALES[sp.params.scaleKey]?.label ?? sp.params.scaleKey} · {sp.params.reverbSpace}
                       </div>
                     </button>
@@ -947,9 +823,9 @@ export default function App() {
                         setSavedPatches(next);
                         savePatches(next);
                       }}
-                      aria-label="Delete saved recipe"
+                      aria-label="Delete saved mix"
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 ))}
@@ -961,7 +837,7 @@ export default function App() {
                 <span className="section-title">Album Soundworlds</span>
                 <p className="helper">
                   A Session drifts gently through Album Worlds over 30 min – 2+ hours; each World
-                  evolves through 3 internal wet+dry Recipes. Tap any World to jump there.
+                  evolves through 3 internal sonic movements. Tap any World to jump there.
                 </p>
                 {WORLDS.map((w) => (
                   <article
@@ -975,31 +851,31 @@ export default function App() {
                         <span className="world-dot" style={{ background: w.accent }} />
                         {w.name}
                       </h3>
-                      <span className="badge badge-hybrid">{w.recipes.length} recipes</span>
+                      <span className="badge badge-hybrid">{w.recipes.length} mixes</span>
                     </div>
-                    <p className="mono" style={{ fontSize: 10, color: 'var(--mist)' }}>
+                    <p className="mono" style={{ fontSize: 12, color: 'var(--mist)' }}>
                       Lineage: {w.lineage}
                     </p>
                     <p>{w.blueprint}</p>
                     <p style={{ color: 'var(--text-dim)' }}>
-                      Recipes: {w.recipes.map((r) => r.name).join(' · ')}
+                      Movements: {w.recipes.map((r) => r.name).join(' · ')}
                     </p>
                   </article>
                 ))}
               </section>
 
               <section className="section">
-                <span className="section-title">Studio CC0-1.0 Samples &amp; DSP Credits</span>
+                <span className="section-title">Studio CC0-1.0 320kbps Samples &amp; DSP</span>
                 {VOICE_CREDITS.map((v) => (
                   <div key={v.id} className="note-card">
                     <div className="note-card-head">
-                      <h3 style={{ fontSize: 13 }}>{v.name}</h3>
+                      <h3 style={{ fontSize: 13.5 }}>{v.name}</h3>
                       <span className={`badge ${v.kind === 'hybrid-sample-live' ? 'badge-hybrid' : 'badge-high'}`}>
                         {v.kind === 'hybrid-sample-live' ? 'CC0 Live' : 'DSP Live'}
                       </span>
                     </div>
                     <p>{v.notes}</p>
-                    <p className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>
+                    <p className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                       {v.license}
                     </p>
                   </div>

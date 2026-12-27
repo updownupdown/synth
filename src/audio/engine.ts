@@ -14,7 +14,9 @@ import {
   CELLO_ZONES,
   CLARINET_ZONES,
   computeStringLayerWeights,
+  GLASS_ZONES,
   HARP_ZONES,
+  HORN_ZONES,
   PIANO_ZONES,
   SampleBank,
   type SampleBankState,
@@ -213,6 +215,8 @@ export class SynthEngine {
   private shimmerOut: GainNode | null = null;
   private cloudBus: GainNode | null = null;
   private airGain: GainNode | null = null;
+  private pauseGain: GainNode | null = null;
+  private outputAwake = false;
   private masterGain: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
   private hammerBuf: AudioBuffer | null = null;
@@ -649,7 +653,7 @@ export class SynthEngine {
     airFilter.frequency.value = 1450;
     airFilter.Q.value = 0.45;
     const airGain = ctx.createGain();
-    airGain.gain.value = this.params.airMix * 0.11;
+    airGain.gain.value = 0; // Starts completely silent; smoothly gated in only while sound is playing
     airSrc.connect(airFilter).connect(airGain);
     airSrc.start();
     this.airGain = airGain;
@@ -752,13 +756,17 @@ export class SynthEngine {
     cloudBus.gain.value = 0.72;
     this.cloudBus = cloudBus;
 
-    // Master dynamics compressor + brickwall soft-ceiling safety limiter (±0.94 max!)
+    // Master dynamics compressor + 1s silent pause gate + brickwall soft-ceiling safety limiter (±0.94 max!)
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.knee.value = 18;
     comp.ratio.value = 6.0;
     comp.attack.value = 0.008;
     comp.release.value = 0.25;
+
+    const pauseGain = ctx.createGain();
+    pauseGain.gain.value = 1;
+    this.pauseGain = pauseGain;
 
     const safetyLimiter = ctx.createWaveShaper();
     safetyLimiter.curve = makeSoftCeilingCurve(2048);
@@ -799,10 +807,52 @@ export class SynthEngine {
     wetGain.connect(comp);
     airGain.connect(comp);
 
-    comp.connect(safetyLimiter).connect(masterGain).connect(analyser).connect(ctx.destination);
+    comp.connect(pauseGain).connect(safetyLimiter).connect(masterGain).connect(analyser).connect(ctx.destination);
 
     this.hammerBuf = createHammerNoiseBuffer(ctx);
     this.foley.init(ctx);
+  }
+
+  /** Smoothly wakes the master pause gate & room air when playback resumes (zero click). */
+  private wakeOutput(): void {
+    this.outputAwake = true;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (this.pauseGain) {
+      const cur = Math.max(0, Math.min(1, this.pauseGain.gain.value));
+      this.pauseGain.gain.cancelScheduledValues(now);
+      this.pauseGain.gain.setValueAtTime(cur, now);
+      this.pauseGain.gain.linearRampToValueAtTime(1, now + 0.08);
+    }
+    if (this.airGain) {
+      const curAir = Math.max(0, this.airGain.gain.value);
+      this.airGain.gain.cancelScheduledValues(now);
+      this.airGain.gain.setValueAtTime(curAir, now);
+      this.airGain.gain.linearRampToValueAtTime(this.params.airMix * 0.08, now + 0.55);
+    }
+  }
+
+  /** Smoothly fades the entire master bus & room air to 0.000 complete silence over `fadeSec` (default 1.0s). */
+  private fadeOutToSilence(fadeSec = 1.0): void {
+    this.outputAwake = false;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = Math.max(0.15, fadeSec);
+    if (this.pauseGain) {
+      const cur = Math.max(0.0001, Math.min(1, this.pauseGain.gain.value));
+      this.pauseGain.gain.cancelScheduledValues(now);
+      this.pauseGain.gain.setValueAtTime(cur, now);
+      this.pauseGain.gain.exponentialRampToValueAtTime(0.0003, now + dur * 0.92);
+      this.pauseGain.gain.linearRampToValueAtTime(0, now + dur);
+    }
+    if (this.airGain) {
+      const curAir = Math.max(0, this.airGain.gain.value);
+      this.airGain.gain.cancelScheduledValues(now);
+      this.airGain.gain.setValueAtTime(curAir, now);
+      this.airGain.gain.linearRampToValueAtTime(0, now + dur * 0.8);
+    }
   }
 
   private getOrBuildIR(ctx: AudioContext, space: ReverbSpace): AudioBuffer {
@@ -862,7 +912,7 @@ export class SynthEngine {
     this.flutterDepth?.gain.setTargetAtTime(next.tapeWow * 0.00048, now, smooth);
     this.eqLow?.gain.setTargetAtTime(0.8 + next.warmth * 2.4, now, smooth);
     this.eqHigh?.gain.setTargetAtTime(-3.6 + next.brightness * 5.0, now, smooth);
-    this.airGain?.gain.setTargetAtTime(next.airMix * 0.11, now, smooth);
+    this.airGain?.gain.setTargetAtTime(this.outputAwake ? next.airMix * 0.08 : 0, now, smooth);
     this.masterGain?.gain.setTargetAtTime(next.master, now, 0.05);
 
     const mixParam = this.workletNode?.parameters.get('shimmerMix');
@@ -1067,6 +1117,37 @@ export class SynthEngine {
               this.startCrossfadedSampleLoop(ctx, lpf, violaHit.buffer, rate, weights.viola * 0.9 * stringWeight)
             );
           }
+          // Warm Orchestral French Horn bloom (Stars of the Lid / AWVFTS / Greg Haines / Riven)
+          if (p.droneMix > 0.38 && p.formant < 0.62 && this.sampleBank.hasAnyHorn()) {
+            let hornMidi = midi;
+            while (hornMidi > 60) hornMidi -= 12;
+            while (hornMidi < 36) hornMidi += 12;
+            const hornHit = this.sampleBank.getNearestLoadedZone(HORN_ZONES, hornMidi);
+            if (hornHit) {
+              const hornAmt =
+                Math.max(0, 1 - p.formant * 1.15) *
+                Math.min(1, (p.droneMix - 0.34) * 1.55) *
+                0.56 *
+                stringWeight;
+              if (hornAmt > 0.04) {
+                const hornLp = ctx.createBiquadFilter();
+                hornLp.type = 'lowpass';
+                hornLp.frequency.value = 780 + p.brightness * 900;
+                hornLp.Q.value = 0.6;
+                hornLp.connect(lpf);
+                extraNodes.push(hornLp);
+                loopStoppers.push(
+                  this.startCrossfadedSampleLoop(
+                    ctx,
+                    hornLp,
+                    hornHit.buffer,
+                    hornHit.selection.playbackRate,
+                    hornAmt
+                  )
+                );
+              }
+            }
+          }
           // Subtle warm analog bed glue
           const warmOsc = ctx.createOscillator();
           warmOsc.type = 'triangle';
@@ -1098,7 +1179,7 @@ export class SynthEngine {
         }
       }
 
-      // 2. Breathy Tape Clarinet Choir layer (Bing & Ruth — CC0 VSCO-2-CE Concert Clarinet!)
+      // 2. Breathy Tape Clarinet Choir layer (Bing & Ruth / Riven — CC0 VSCO-2-CE Concert Clarinet!)
       if (p.clarinetMix > 0.04) {
         let clarMidi = midi;
         while (clarMidi < 50) clarMidi += 12;
@@ -1132,7 +1213,7 @@ export class SynthEngine {
         }
       }
 
-      // 3. Ethereal Bowed Vibraphone halo (CC0 VCSL — Solaris / Hammock metallic sustain!)
+      // 3. Ethereal Bowed Vibraphone & Bowed Wine Glasses halo (CC0 VCSL — Solaris / Riven glow!)
       if (bowedVibeWeight > 0.04 && p.source === 'hybrid' && this.sampleBank.hasAnyBowedVibe()) {
         let vibeMidi = midi;
         while (vibeMidi < 57) vibeMidi += 12;
@@ -1146,6 +1227,35 @@ export class SynthEngine {
               vibeHit.buffer,
               vibeHit.selection.playbackRate,
               0.72 * bowedVibeWeight
+            )
+          );
+        }
+      }
+
+      if (
+        (p.malletMix > 0.22 || p.shimmer > 0.34) &&
+        p.source === 'hybrid' &&
+        this.sampleBank.hasAnyGlass()
+      ) {
+        let glassMidi = midi + 12;
+        while (glassMidi < 73) glassMidi += 12;
+        while (glassMidi > 88) glassMidi -= 12;
+        const glassHit = this.sampleBank.getNearestLoadedZone(GLASS_ZONES, glassMidi);
+        if (glassHit) {
+          const glassAmt = Math.max(p.malletMix * 0.42, p.shimmer * 0.38) * 0.55;
+          const glassLp = ctx.createBiquadFilter();
+          glassLp.type = 'lowpass';
+          glassLp.frequency.value = 2600 + p.brightness * 2600;
+          glassLp.Q.value = 0.6;
+          glassLp.connect(lpf);
+          extraNodes.push(glassLp);
+          loopStoppers.push(
+            this.startCrossfadedSampleLoop(
+              ctx,
+              glassLp,
+              glassHit.buffer,
+              glassHit.selection.playbackRate,
+              glassAmt
             )
           );
         }
@@ -1418,7 +1528,51 @@ export class SynthEngine {
     }, (decayBase + 0.25) * 1000);
   }
 
-  /** Play a full chord across all active dry ingredients (Strings, Piano, Steelpan, Clarinet, Pluck, Sub). */
+  /** Triggers a single haunting breathy clarinet swell (Riven — Catherine's Theme / Bing & Ruth solo phrase). */
+  private triggerSoloClarinetBreath(midi: number, velocity = 0.56): void {
+    if (!this.ctx || !this.voiceBus) return;
+    const p = this.params;
+    if (p.clarinetMix <= 0.15) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    let clarMidi = midi;
+    while (clarMidi < 55) clarMidi += 12;
+    while (clarMidi > 79) clarMidi -= 12;
+    const clarHit = p.source === 'hybrid' ? this.sampleBank.getNearestLoadedZone(CLARINET_ZONES, clarMidi) : null;
+    if (!clarHit) return;
+
+    const src = ctx.createBufferSource();
+    src.buffer = clarHit.buffer;
+    src.playbackRate.value = clarHit.selection.playbackRate * Math.pow(2, (Math.random() * 4 - 2) / 1200);
+
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.value = 1150 + p.brightness * 1400;
+    lpf.Q.value = 0.7;
+
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = Math.random() * 0.7 - 0.35;
+
+    const env = ctx.createGain();
+    const dur = Math.min(3.4, clarHit.buffer.duration / clarHit.selection.playbackRate - 0.15);
+    const amp = p.clarinetMix * 0.24 * velocity;
+    env.gain.setValueAtTime(0, now);
+    env.gain.linearRampToValueAtTime(amp, now + 0.55);
+    env.gain.setValueAtTime(amp * 0.88, now + Math.max(0.7, dur * 0.55));
+    env.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.9, dur - 0.06));
+    env.gain.linearRampToValueAtTime(0, now + dur);
+
+    src.connect(lpf).connect(env).connect(pan).connect(this.voiceBus);
+    src.start(now, 0.2, dur + 0.05);
+    src.stop(now + dur + 0.04);
+    window.setTimeout(() => {
+      lpf.disconnect();
+      env.disconnect();
+      pan.disconnect();
+    }, (dur + 0.2) * 1000);
+  }
+
+  /** Play a full chord across all active instruments (Strings & Horn, Piano, Steelpan, Clarinet, Pluck, Sub). */
   async playChord(
     midiNotes: number[],
     chordLabel = '',
@@ -1428,15 +1582,18 @@ export class SynthEngine {
     chordFeeling = ''
   ): Promise<void> {
     await this.ensureStarted();
+    this.wakeOutput();
     const p = this.params;
 
     if (this.ctx && this.foleyBus && p.pianoMix > 0.25 && p.foley > 0.08) {
       this.foley.triggerPedal(this.ctx, this.foleyBus, false, p.foley * 0.8, this.sampleBank, p.source === 'hybrid');
-      window.setTimeout(() => {
+      const pedId = window.setTimeout(() => {
+        if (!this.outputAwake) return;
         if (this.ctx && this.foleyBus) {
           this.foley.triggerPedal(this.ctx, this.foleyBus, true, p.foley, this.sampleBank, p.source === 'hybrid');
         }
       }, 95);
+      this.melodyTimers.push(pedId);
     }
 
     // Gentle piano rolled chord
@@ -1444,9 +1601,11 @@ export class SynthEngine {
       const spreadMs = p.felt < 0.35 ? 115 : 65;
       midiNotes.forEach((m, idx) => {
         const delay = idx * spreadMs + Math.random() * 26;
-        window.setTimeout(() => {
+        const tid = window.setTimeout(() => {
+          if (!this.outputAwake) return;
           this.triggerPianoNote(m, idx === 0 ? 0.6 : 0.4 + Math.random() * 0.2);
         }, delay);
+        this.melodyTimers.push(tid);
       });
     }
 
@@ -1454,23 +1613,27 @@ export class SynthEngine {
     if (p.pluckMix > 0.06) {
       midiNotes.slice(0, 4).forEach((m, idx) => {
         const delay = 60 + idx * 185 + Math.random() * 45;
-        window.setTimeout(() => {
+        const tid = window.setTimeout(() => {
+          if (!this.outputAwake) return;
           this.triggerPluckNote(m, 0.46 + Math.random() * 0.2);
         }, delay);
+        this.melodyTimers.push(tid);
       });
     }
 
-    // Sparse floating Solaris steelpan droplets on upper chord tones
+    // Clear Solaris steelpan droplets on chord entry
     if (p.malletMix > 0.05) {
       midiNotes.slice(1, 4).forEach((m, idx) => {
-        const delay = 140 + idx * 320 + Math.random() * 90;
-        window.setTimeout(() => {
-          this.triggerMalletNote(m + 12, 0.44 + Math.random() * 0.22);
+        const delay = 90 + idx * 290 + Math.random() * 55;
+        const tid = window.setTimeout(() => {
+          if (!this.outputAwake) return;
+          this.triggerMalletNote(m + 12, 0.56 + Math.random() * 0.22);
         }, delay);
+        this.melodyTimers.push(tid);
       });
     }
 
-    // Sustained layer: Strings, Clarinet Choir, Bowed Vibraphone halo, Sub Tape
+    // Sustained layer: Strings & Horn, Clarinet Choir, Bowed Vibraphone & Wine Glasses, Sub Tape
     const hasSustained = p.droneMix > 0.04 || p.clarinetMix > 0.04 || p.subMix > 0.08 || p.malletMix > 0.18;
     if (holdAsDrone && hasSustained) {
       if (!this.isFrozen) {
@@ -1491,9 +1654,10 @@ export class SynthEngine {
     this.emitState(chordLabel, chordRoman, chordSymbol, chordFeeling);
   }
 
-  /** Manual single key press (computer keyboard or touch strip). */
+  /** Manual single note trigger. */
   async noteOn(midi: number): Promise<void> {
     await this.ensureStarted();
+    this.wakeOutput();
     if (this.params.pianoMix > 0.03) this.triggerPianoNote(midi, 0.7);
     if (this.params.malletMix > 0.04) this.triggerMalletNote(midi, 0.66);
     if (this.params.pluckMix > 0.04) this.triggerPluckNote(midi, 0.65);
@@ -1614,11 +1778,14 @@ export class SynthEngine {
       this.emitState();
       hasPaulStretchCloud = await this.spawnPaulStretchCloud();
     } else {
-      const rel = Math.max(1.8, this.params.release * 0.75);
+      const rel = Math.max(1.0, Math.min(2.4, this.params.release * 0.45));
       this.frozenVoices.forEach((v) => v.stop(rel));
       this.frozenVoices = [];
       this.frozenClouds.forEach((c) => c.stop(rel));
       this.frozenClouds = [];
+      if (!this.isAutoComposing && this.activeDrones.size === 0) {
+        this.fadeOutToSilence(1.0);
+      }
       this.emitState();
     }
     return { frozen: this.isFrozen, hasPaulStretchCloud };
@@ -1633,6 +1800,7 @@ export class SynthEngine {
     const next = enable ?? !this.isAutoComposing;
     if (next) {
       await this.ensureStarted();
+      this.wakeOutput();
       this.isAutoComposing = true;
       this.driftOriginParams = { ...this.params };
       if (this.progression.length === 0) {
@@ -1648,8 +1816,9 @@ export class SynthEngine {
       this.autoComposeTimer = null;
       this.stepStartedAt = 0;
       if (!this.isFrozen) {
-        this.activeDrones.forEach((v) => v.stop(Math.max(1.5, this.params.release * 0.6)));
+        this.activeDrones.forEach((v) => v.stop(0.9));
         this.activeDrones.clear();
+        this.fadeOutToSilence(1.0);
       }
     }
     this.emitState();
@@ -1682,8 +1851,9 @@ export class SynthEngine {
       if (!step) return;
       this.activeScaleKey = step.scaleKey;
       if (step.isSilence) {
-        this.activeDrones.forEach((v) => v.stop(this.params.release * 0.8));
+        this.activeDrones.forEach((v) => v.stop(1.0));
         this.activeDrones.clear();
+        this.fadeOutToSilence(1.0);
         this.emitState(step.label, step.roman, step.symbol, step.feeling);
       } else {
         const voiced = voiceLeadChord(this.currentChordNotes, step.midi);
@@ -1723,8 +1893,10 @@ export class SynthEngine {
     this.stepStartedAt = performance.now();
     this.stepDurationMs = chordMs;
 
+    this.clearMelodyTimers();
+
     if (step.isSilence) {
-      this.activeDrones.forEach((v) => v.stop(p.release * 0.8));
+      this.activeDrones.forEach((v) => v.stop(Math.min(2.4, p.release * 0.5)));
       this.activeDrones.clear();
       if (this.ctx && this.foleyBus && p.pianoMix > 0.25 && p.foley > 0.08) {
         this.foley.triggerPedal(this.ctx, this.foleyBus, false, p.foley * 0.7, this.sampleBank, p.source === 'hybrid');
@@ -1734,26 +1906,68 @@ export class SynthEngine {
       void this.playChord(voiced, step.label, step.roman, true, step.symbol, step.feeling);
     }
 
-    // Sparse delicate motifs across Piano, Solaris Steelpan, and Muted Harp Pluck
-    this.clearMelodyTimers();
-    if (!step.isSilence && (p.pianoMix > 0.14 || p.malletMix > 0.12 || p.pluckMix > 0.14)) {
+    // 1. Hypnotic Foreground Solaris Steelpan Pulse ("First Sleep" ostinato into stereo tape echo)
+    if (!step.isSilence && p.malletMix >= 0.42 && voiced.length > 0) {
+      const at = (i: number) => voiced[i % voiced.length];
+      const pool = [
+        at(1) + 12,
+        at(2) + 12,
+        at(3) + 12,
+        at(0) + 24,
+        at(2) + 12,
+        at(1) + 12,
+      ].map((m) => (m > 84 ? m - 12 : m < 57 ? m + 12 : m));
+      const pulseMs = Math.max(460, Math.min(720, p.pace * 68));
+      let t = 580;
+      let stepIdx = 0;
+      while (t < chordMs - 650) {
+        // Leave occasional breathing rests so the ostinato floats organically
+        if (stepIdx % 5 !== 4 || Math.random() < 0.45) {
+          const note = pool[stepIdx % pool.length];
+          const vel = (stepIdx % 2 === 0 ? 0.68 : 0.48) + Math.random() * 0.14;
+          const id = window.setTimeout(() => {
+            if (!this.isAutoComposing || !this.outputAwake) return;
+            this.triggerMalletNote(note, vel);
+          }, t + Math.random() * 28);
+          this.melodyTimers.push(id);
+        }
+        t += pulseMs;
+        stepIdx++;
+      }
+    }
+
+    // 2. Sparse delicate motifs across Piano, light Steelpan, and Muted Harp Pluck
+    if (!step.isSilence && (p.pianoMix > 0.14 || (p.malletMix > 0.1 && p.malletMix < 0.42) || p.pluckMix > 0.14)) {
       const subNotes = p.droneMix > 0.74 && p.malletMix < 0.3 && p.pluckMix < 0.3 ? 1 : 2 + Math.floor(Math.random() * 2);
       for (let k = 0; k < subNotes; k++) {
         const t = chordMs * (0.26 + k * 0.24) + Math.random() * 320;
         if (t < chordMs - 700) {
           const id = window.setTimeout(() => {
-            if (!this.isAutoComposing) return;
+            if (!this.isAutoComposing || !this.outputAwake) return;
             const n = pickMelodicNote(voiced, scale);
-            if (p.pianoMix > 0.14) this.triggerPianoNote(n, 0.34 + Math.random() * 0.24);
-            if (p.malletMix > 0.12 && (p.malletMix > 0.45 || Math.random() < 0.65)) {
-              this.triggerMalletNote(n, 0.42 + Math.random() * 0.26);
+            if (p.pianoMix > 0.14) this.triggerPianoNote(n, 0.36 + Math.random() * 0.24);
+            if (p.malletMix > 0.1 && p.malletMix < 0.42 && Math.random() < 0.75) {
+              this.triggerMalletNote(n, 0.54 + Math.random() * 0.22);
             }
             if (p.pluckMix > 0.14 && (p.pluckMix > 0.45 || Math.random() < 0.65)) {
-              this.triggerPluckNote(n - 12, 0.4 + Math.random() * 0.22);
+              this.triggerPluckNote(n - 12, 0.42 + Math.random() * 0.22);
             }
           }, t);
           this.melodyTimers.push(id);
         }
+      }
+    }
+
+    // 3. Expressive Riven / Tape Clarinet solo reed phrase over dark modal drones
+    if (!step.isSilence && p.clarinetMix >= 0.34) {
+      const t = chordMs * 0.32 + Math.random() * 500;
+      if (t < chordMs - 1400) {
+        const id = window.setTimeout(() => {
+          if (!this.isAutoComposing || !this.outputAwake) return;
+          const n = pickMelodicNote(voiced, scale);
+          this.triggerSoloClarinetBreath(n - 12, 0.58 + Math.random() * 0.18);
+        }, t);
+        this.melodyTimers.push(id);
       }
     }
 
@@ -1805,12 +2019,14 @@ export class SynthEngine {
 
   releaseAll(): void {
     this.isFrozen = false;
-    this.frozenVoices.forEach((v) => v.stop(1.2));
+    this.clearMelodyTimers();
+    this.frozenVoices.forEach((v) => v.stop(0.9));
     this.frozenVoices = [];
-    this.frozenClouds.forEach((c) => c.stop(1.2));
+    this.frozenClouds.forEach((c) => c.stop(0.9));
     this.frozenClouds = [];
-    this.activeDrones.forEach((v) => v.stop(1.2));
+    this.activeDrones.forEach((v) => v.stop(0.9));
     this.activeDrones.clear();
+    this.fadeOutToSilence(1.0);
     this.lastChordLabel = '';
     this.lastChordRoman = '';
     this.lastChordSymbol = '';

@@ -1,37 +1,33 @@
 # synth — Handoff & Next Iterations
 
-This repo contains **v3** of **synth — Evolving Ambient & Chamber Soundworlds**, a phone-first, offline-capable Web Audio PWA built around a continuous **Session → Album Worlds → Wet+Dry Recipes** architecture informed directly by the user's 1,127-track ambient, piano, soundtrack, warm-blanket, and drone library.
+This repo contains **v4** of **synth — Evolving Ambient & Chamber Soundworlds**, a phone-first, offline-capable Web Audio PWA built around a continuous **Session → Album Worlds → Evolving Movements** architecture informed directly by the user's 1,127-track ambient, piano, soundtrack, warm-blanket, and drone library.
 
 Live URL: https://updownupdown.github.io/synth/
 
-## What's Built (v3)
+## What's Built (v4)
 
 - `src/audio/` (framework-free, unit-tested in `src/audio/audio.test.ts` — 22 passing tests):
-  - `worlds.ts` — **Session → World → Recipe** hierarchy:
-    - **6 Curated Album Worlds** (*Cathedral Strings*, *Orbital Steelpan / Solaris*, *Midnight Felt*, *Tape Clarinet*, *Sunlit Memory*, *Shadowed Vault*), each with 3 internal wet+dry movement **Recipes** and tangential neighbor links.
-    - **6 Color-Coded Dry Voices** (`DRY_VOICES`: Bowed Strings, Felt Piano, Solaris Steelpan, Tape Clarinet, Muted Pluck, Sub Tape) + **6 Emotional Tones** (`Auto`, `Deep Melancholy`, `Bittersweet Glow`, `Weightless Orbital`, `Shadowed Mystery`, `Warm Blanket`).
-    - Smooth cosine-eased multi-minute Sound Drift (`blendSynthParams`) and multi-hour Session Meta-Arc planner (`buildSessionMetaArc`, `stay` / `nearby` / `journey` scopes + `1× / 4× / 12×` speed).
-  - `samples.ts` — **41-File Studio CC0-1.0 Sample Library** (`public/samples/`, `2.16 MB`, `128kbps` stereo, 30Hz high-passed, DC-cleaned, DFT pitch-verified):
+  - `samples.ts` — **50-File 320kbps CBR Stereo CC0-1.0 Studio Sample Pack** (`public/samples/`, `6.63 MB`, fuller natural decays, 30Hz subsonic high-passed, DC-cleaned, DFT pitch-verified):
     - 9 Knight Upright Piano pianissimo zones + 6 Pedal/Release foley samples (*Versilian VCSL*, Simon Dalzell / Ivy Audio)
     - 11 Chamber Cello & Viola Section sustained zones (*Versilian Studios VSCO-2-CE*)
-    - 5 Concert Clarinet sustained zones (`susLong v1`, *VSCO-2-CE*)
+    - 5 Orchestral French Horn sustained zones (`MOHorn sus v1`, *VSCO-2-CE*) — layered into warm low/mid beds for *Stars of the Lid*, *AWVFTS*, *Greg Haines*, *Wiltzie*, and *Riven*
+    - 5 Concert Clarinet sustained zones (`susLong v1`, *VSCO-2-CE*) — both choir bed and solo breath phrases
     - 5 Bowed Vibraphone sustained zones (*Versilian VCSL*)
+    - 4 Bowed Wine Glasses slow sustains (*Versilian VCSL*) — ethereal upper resonance for *Solaris* and *Riven*
     - 5 Concert Harp pluck zones (*VSCO-2-CE*, DFT-verified scientific pitch)
-  - `mallet.ts` — Physically-modeled **Solaris Steelpan / Metal Drum** modal voice paired with CC0 Bowed Vibraphone sustain.
-  - `worklet.ts` — **Zero-Crackle Audio-Thread DSP**: `AudioWorkletNode` 4-grain `+12st`/`+7st` granular shimmer & stereo ring capture, fixed tape WaveShaper curve with smooth pre/post drive gains, pop-free dual-convolver reverb crossfade, staggered cosine-crossfaded string/clarinet/vibe sustain loops, brickwall `±0.94` soft-ceiling limiter, and sample-accurate linear-to-zero shutdowns.
-  - `shimmer.ts` — Pure TypeScript radix-2 FFT phase-randomized **PaulStretch Cloud Freeze**.
-  - `foley.ts` — Mechanical key-bed, damper-release, and pedal foley engine.
-  - `harmony.ts` — 8 neo-classical modes with plain-English emotional labels (`feeling`, `pull`, `elevation: 0..100`) as primary and chord symbols (`Dm(add9)`, `B♭maj9`) as sub-labels, ToneMood-aware circle-of-fifths / modal key evolution, and lookahead queue planning.
-  - `reverb.ts`, `wav.ts`, `engine.ts` — Full v3 Web Audio engine with continuous Auto-Drift, Freeze, and stereo WAV recording.
-- `src/components/`:
-  - `WorldStage.tsx` — Multi-hour Session Journey Meta-Arc strip, 6 color-coded Album World cards with live dry-ingredient bars, active World Recipe drift bar, and living audio horizon ribbon.
-  - `HarmonicArcGraph.tsx` — Emotional Tone selector + smooth SVG **Emotional Elevation Curve** with flowing voice-leading pitch strands, plain-English primary labels, chord-symbol sub-labels, and DOM-ref animated progress bar.
-  - `InstrumentRadar.tsx` — Live 6-Axis Color-Coded Dry-Ingredient Radar + paired color-coded voice sliders with `Auto Drift / Mix Locked` toggle.
-- `src/App.tsx` — Streamlined nocturnal studio UI: `WorldStage` + `HarmonicArcGraph` + plain-English playable Chord Pads + 1.5-octave touch/laptop keyboard, and right rail (`Dry Ingredients Radar + Sliders`, `Wet Space & Pace`, collapsible `Fine Tuning & Key Lock`, `Save Custom Recipe`, and `Notes` with full CC0 credits).
+  - `mallet.ts` — Foreground **Solaris Steelpan** modal voice (rubber-mallet 16ms steel-dimple pitch flex, beat-detuned octave ring, resonant pan shell peak) paired with hypnotic *First Sleep* ostinato pulses into stereo tape echo.
+  - `engine.ts` — Exact **1.0s pause fade-out to 0.000 complete silence** (`pauseGain` gate + silent-by-default gated `airGain` so zero white noise or lingering tail remains after pause), zero-crackle `AudioWorkletNode` granular shimmer, pop-free dual-convolver reverb crossfade, staggered cosine-crossfaded sample loops, brickwall `±0.94` soft-ceiling limiter, PaulStretch cloud freeze, and stereo WAV recording.
+  - `worlds.ts` — 6 Curated Album Worlds (*Cathedral Strings*, *Orbital Steelpan / Solaris*, *Midnight Felt*, *Tape Clarinet*, *Sunlit Memory*, *Shadowed Vault*), 6 Color-Coded Instrument Voices, 6 Emotional Tones, smooth cosine-eased multi-minute Auto Drift, and multi-hour Session Meta-Arc planning.
+  - `harmony.ts`, `shimmer.ts`, `foley.ts`, `reverb.ts`, `wav.ts`, `worklet.ts`.
+- `src/components/` & `src/App.tsx` & `src/styles.css`:
+  - Piano keyboard completely removed — focused, calm listening & harmonic-shaping deck (`WorldStage` + `HarmonicArcGraph` + playable plain-English Chord Pads).
+  - Smooth 60fps interpolated visual transitions on `InstrumentRadar` and `HarmonicArcGraph` plus eased CSS state transitions across worlds, recipes, tones, and chords.
+  - Literal control language (`Instruments`, `Space & Character`) replacing wet/dry metaphors.
+  - Minimum `12px` typography enforced everywhere (including SVG and mobile `390×844`) with brightened nocturnal contrast (`--text-muted: #c2bcb0`, `--text-dim: #9e988d`).
 
-## Recommended Next Iterations (v4)
+## Recommended Next Iterations (v5)
 
-1. **Minimalist Arpeggio Pulse Mode** (*Philip Glass*, *Hania Rani*, *Joep Beving — Hanging D*): optional gentle eighth-note felt/harp pulse toggle inside Recipes.
-2. **Client-Side Local Reference Track Analyzer**: drag-and-drop local audio in-browser to measure spectral tilt, brightness, and decay time to suggest a matching World + Recipe (zero copyrighted audio uploaded or stored).
-3. **Offline PWA Service Worker Cache**: pre-cache `public/samples/` (`2.16 MB`) for 100% offline listening on flights.
+1. **Local Reference Track Spectral Matching** (in-browser or local-only analysis, zero copyrighted audio committed): analyze user-supplied reference MP3s (e.g., *First Sleep*, *Catherine's Theme*, *Don't Bother They're Here*, *Noumenon*) for exact spectral tilt, overtone ratios, attack/decay curves, and stereo reverb RT60 to dial presets & custom DSP curves even closer.
+2. **Minimalist Arpeggio Pulse Mode** (*Philip Glass*, *Hania Rani*, *Joep Beving — Midwayer*): optional gentle eighth-note felt/harp pulse toggle.
+3. **Offline PWA Service Worker Cache**: pre-cache `public/samples/` (`6.63 MB`) for 100% offline listening.
 4. **MIDI Export & Custom Arc Editor**: export evolving progressions or edit individual nodes on the Elevation Curve.

@@ -1,12 +1,14 @@
 /**
- * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader (v3 Studio Pack).
+ * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader (v4 320kbps Studio Pack).
  *
- * All 41 bundled samples are strictly CC0-1.0 (Public Domain), 128kbps 44.1kHz stereo,
- * 30Hz subsonic high-passed, DC-cleaned, and DFT pitch-verified:
+ * All 50 bundled samples are strictly CC0-1.0 (Public Domain), 320kbps CBR 44.1kHz stereo,
+ * 30Hz subsonic high-passed, DC-cleaned, fuller natural decays, and DFT pitch-verified:
  *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (Simon Dalzell / Ivy Audio)
  *  - Chamber Cello & Viola Sections (susvib v1): Versilian Studios VSCO-2-CE
+ *  - Orchestral French Horn (MOHorn sus v1): Versilian Studios VSCO-2-CE
  *  - Concert Clarinet (susLong v1): Versilian Studios VSCO-2-CE
  *  - Bowed Vibraphone (Main): Versilian VCSL
+ *  - Bowed Wine Glasses (Slow sustains): Versilian VCSL
  *  - Concert Harp (mf): Versilian Studios VSCO-2-CE
  *
  * Framework-free and unit-testable in Node via Vitest.
@@ -39,36 +41,53 @@ export const PIANO_ZONES: SampleZone[] = [
 ];
 
 export const CELLO_ZONES: SampleZone[] = [
-  { id: 'cello_c2', file: 'cello_c2.mp3', midi: 36, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'cello_g2', file: 'cello_g2.mp3', midi: 43, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'cello_d3', file: 'cello_d3.mp3', midi: 50, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'cello_a3', file: 'cello_a3.mp3', midi: 57, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'cello_e4', file: 'cello_e4.mp3', midi: 64, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'cello_b4', file: 'cello_b4.mp3', midi: 71, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'cello_c2', file: 'cello_c2.mp3', midi: 36, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'cello_g2', file: 'cello_g2.mp3', midi: 43, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'cello_d3', file: 'cello_d3.mp3', midi: 50, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'cello_a3', file: 'cello_a3.mp3', midi: 57, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'cello_e4', file: 'cello_e4.mp3', midi: 64, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'cello_b4', file: 'cello_b4.mp3', midi: 71, loopStart: 0.7, loopEnd: 4.1 },
 ];
 
 export const VIOLA_ZONES: SampleZone[] = [
-  { id: 'viola_c3', file: 'viola_c3.mp3', midi: 48, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'viola_g3', file: 'viola_g3.mp3', midi: 55, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'viola_d4', file: 'viola_d4.mp3', midi: 62, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'viola_a4', file: 'viola_a4.mp3', midi: 69, loopStart: 0.7, loopEnd: 3.15 },
-  { id: 'viola_e5', file: 'viola_e5.mp3', midi: 76, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'viola_c3', file: 'viola_c3.mp3', midi: 48, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'viola_g3', file: 'viola_g3.mp3', midi: 55, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'viola_d4', file: 'viola_d4.mp3', midi: 62, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'viola_a4', file: 'viola_a4.mp3', midi: 69, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'viola_e5', file: 'viola_e5.mp3', midi: 76, loopStart: 0.7, loopEnd: 4.1 },
+];
+
+/** Exact harmonic-series DFT-verified MIDI notes for VSCO-2-CE French Horn (C4 = middle C). */
+export const HORN_ZONES: SampleZone[] = [
+  { id: 'horn_c2', file: 'horn_c2.mp3', midi: 36, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'horn_g2', file: 'horn_g2.mp3', midi: 43, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'horn_d3', file: 'horn_d3.mp3', midi: 50, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'horn_a3', file: 'horn_a3.mp3', midi: 57, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'horn_c4', file: 'horn_c4.mp3', midi: 60, loopStart: 0.7, loopEnd: 4.1 },
 ];
 
 export const CLARINET_ZONES: SampleZone[] = [
-  { id: 'clar_d3', file: 'clar_d3.mp3', midi: 50, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'clar_as3', file: 'clar_as3.mp3', midi: 58, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'clar_f4', file: 'clar_f4.mp3', midi: 65, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'clar_d5', file: 'clar_d5.mp3', midi: 74, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'clar_as5', file: 'clar_as5.mp3', midi: 82, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'clar_d3', file: 'clar_d3.mp3', midi: 50, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'clar_as3', file: 'clar_as3.mp3', midi: 58, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'clar_f4', file: 'clar_f4.mp3', midi: 65, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'clar_d5', file: 'clar_d5.mp3', midi: 74, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'clar_as5', file: 'clar_as5.mp3', midi: 82, loopStart: 0.55, loopEnd: 4.1 },
 ];
 
 export const BOWED_VIBE_ZONES: SampleZone[] = [
-  { id: 'bvibe_a3', file: 'bvibe_a3.mp3', midi: 57, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'bvibe_e4', file: 'bvibe_e4.mp3', midi: 64, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'bvibe_g4', file: 'bvibe_g4.mp3', midi: 67, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'bvibe_d5', file: 'bvibe_d5.mp3', midi: 74, loopStart: 0.55, loopEnd: 3.1 },
-  { id: 'bvibe_a5', file: 'bvibe_a5.mp3', midi: 81, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'bvibe_a3', file: 'bvibe_a3.mp3', midi: 57, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'bvibe_e4', file: 'bvibe_e4.mp3', midi: 64, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'bvibe_g4', file: 'bvibe_g4.mp3', midi: 67, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'bvibe_d5', file: 'bvibe_d5.mp3', midi: 74, loopStart: 0.55, loopEnd: 4.1 },
+  { id: 'bvibe_a5', file: 'bvibe_a5.mp3', midi: 81, loopStart: 0.55, loopEnd: 4.1 },
+];
+
+/** Exact DFT-verified MIDI notes for VCSL Bowed Wine Glasses (Slow sustains). */
+export const GLASS_ZONES: SampleZone[] = [
+  { id: 'glass_ds5', file: 'glass_ds5.mp3', midi: 75, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'glass_fs5', file: 'glass_fs5.mp3', midi: 78, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'glass_as5', file: 'glass_as5.mp3', midi: 82, loopStart: 0.7, loopEnd: 4.1 },
+  { id: 'glass_d6', file: 'glass_d6.mp3', midi: 86, loopStart: 0.7, loopEnd: 4.1 },
 ];
 
 /** Exact DFT-verified scientific-pitch MIDI notes for VSCO-2-CE Concert Harp. */
@@ -138,7 +157,7 @@ export interface SampleBankState {
 }
 
 /**
- * Lazy-loading, fault-tolerant Web Audio buffer cache for all 41 CC0-1.0 studio samples.
+ * Lazy-loading, fault-tolerant Web Audio buffer cache for all 50 CC0-1.0 320kbps studio samples.
  * Never throws or blocks playback — synthesis fallbacks cover any zone before decode completes.
  */
 export class SampleBank {
@@ -156,8 +175,10 @@ export class SampleBank {
     for (const z of PIANO_ZONES) files.add(z.file);
     for (const z of CELLO_ZONES) files.add(z.file);
     for (const z of VIOLA_ZONES) files.add(z.file);
+    for (const z of HORN_ZONES) files.add(z.file);
     for (const z of CLARINET_ZONES) files.add(z.file);
     for (const z of BOWED_VIBE_ZONES) files.add(z.file);
+    for (const z of GLASS_ZONES) files.add(z.file);
     for (const z of HARP_ZONES) files.add(z.file);
     for (const f of FOLEY_FILES.pedalOn) files.add(f);
     for (const f of FOLEY_FILES.pedalOff) files.add(f);
@@ -185,12 +206,20 @@ export class SampleBank {
     return CELLO_ZONES.some((z) => this.buffers.has(z.file)) || VIOLA_ZONES.some((z) => this.buffers.has(z.file));
   }
 
+  hasAnyHorn(): boolean {
+    return HORN_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
   hasAnyClarinet(): boolean {
     return CLARINET_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyBowedVibe(): boolean {
     return BOWED_VIBE_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyGlass(): boolean {
+    return GLASS_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyHarp(): boolean {

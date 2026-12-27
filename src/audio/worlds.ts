@@ -18,11 +18,11 @@ export interface DryVoiceMeta {
   hint: string;
 }
 
-/** 6 color-coded Dry Ingredients shared across Radar, Sliders, World Cards, and Visualizers. */
+/** 6 color-coded Instrument Voices shared across Radar, Sliders, World Cards, and Visualizers. */
 export const DRY_VOICES: DryVoiceMeta[] = [
-  { key: 'droneMix', label: 'Bowed Strings', short: 'Strings', color: '#d6b376', hint: 'Cello & viola swells' },
+  { key: 'droneMix', label: 'Strings & Horn', short: 'Strings', color: '#d6b376', hint: 'Cello, viola & French horn swells' },
   { key: 'pianoMix', label: 'Felt Piano', short: 'Piano', color: '#e6d5b8', hint: 'Close felt upright' },
-  { key: 'malletMix', label: 'Solaris Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Metal drum & bowed vibe' },
+  { key: 'malletMix', label: 'Solaris Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Steelpan, bowed vibe & glass' },
   { key: 'clarinetMix', label: 'Tape Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy woodwind choir' },
   { key: 'pluckMix', label: 'Muted Pluck', short: 'Pluck', color: '#d99270', hint: 'Soft acoustic harp/guitar' },
   { key: 'subMix', label: 'Sub Tape', short: 'Sub', color: '#8c9fc4', hint: 'Deep cello & tape weight' },
@@ -193,12 +193,12 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'first-sleep',
         name: 'First Sleep',
-        tagline: 'Signature steelpan + bowed vibraphone + silver echo',
+        tagline: 'Foreground Solaris steelpan pulse, bowed glass & silver echo',
         params: makeParams({
-          droneMix: 0.58, pianoMix: 0.16, malletMix: 0.84, clarinetMix: 0.06, pluckMix: 0.08, subMix: 0.44,
-          attack: 4.2, release: 9.0, brightness: 0.62, formant: 0.74, felt: 0.52, foley: 0.06,
-          reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.5, tapeWow: 0.22, echoMix: 0.48, warmth: 0.36,
-          scaleKey: 'Eb_lydian', pace: 9.2, silence: 0.22,
+          droneMix: 0.36, pianoMix: 0.14, malletMix: 0.92, clarinetMix: 0.06, pluckMix: 0.08, subMix: 0.42,
+          attack: 3.6, release: 8.6, brightness: 0.66, formant: 0.68, felt: 0.52, foley: 0.06,
+          reverbSpace: 'infinite', reverbMix: 0.72, shimmer: 0.44, tapeWow: 0.2, echoMix: 0.54, warmth: 0.34,
+          scaleKey: 'Eb_lydian', pace: 8.4, silence: 0.18,
         }),
       },
       {
@@ -392,23 +392,23 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'cavern-chimes',
         name: 'Cavern Chimes',
-        tagline: 'Riven dark drones & distant damped metal pings',
+        tagline: 'Riven horn/cello drone, breathy reed & bowed wine glasses',
         params: makeParams({
-          droneMix: 0.82, pianoMix: 0.14, malletMix: 0.54, clarinetMix: 0.16, pluckMix: 0.12, subMix: 0.76,
-          airMix: 0.42, attack: 4.8, release: 8.8, brightness: 0.28, detune: 16, formant: 0.26, felt: 0.2, foley: 0.14,
-          reverbSpace: 'cathedral', reverbMix: 0.76, shimmer: 0.26, tapeWow: 0.48, echoMix: 0.42, warmth: 0.62,
-          scaleKey: 'Fs_minor', pace: 11.0, silence: 0.34,
+          droneMix: 0.72, pianoMix: 0.12, malletMix: 0.58, clarinetMix: 0.44, pluckMix: 0.16, subMix: 0.74,
+          airMix: 0.32, attack: 4.4, release: 8.8, brightness: 0.34, detune: 15, formant: 0.22, felt: 0.22, foley: 0.12,
+          reverbSpace: 'cathedral', reverbMix: 0.76, shimmer: 0.38, tapeWow: 0.44, echoMix: 0.44, warmth: 0.62,
+          scaleKey: 'Fs_minor', pace: 10.6, silence: 0.3,
         }),
       },
       {
         id: 'misty-passage',
         name: 'Misty Passage',
-        tagline: 'Shadowed clarinet & deep drone floor',
+        tagline: 'Shadowed clarinet, low French horn & deep drone floor',
         params: makeParams({
-          droneMix: 0.76, pianoMix: 0.22, malletMix: 0.2, clarinetMix: 0.62, pluckMix: 0.0, subMix: 0.74,
-          airMix: 0.36, attack: 4.4, release: 8.6, brightness: 0.24, detune: 14, formant: 0.24, felt: 0.18, foley: 0.18,
-          reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.22, tapeWow: 0.52, echoMix: 0.34, warmth: 0.68,
-          scaleKey: 'C_minor', pace: 10.4, silence: 0.3,
+          droneMix: 0.76, pianoMix: 0.2, malletMix: 0.24, clarinetMix: 0.64, pluckMix: 0.0, subMix: 0.74,
+          airMix: 0.3, attack: 4.2, release: 8.6, brightness: 0.28, detune: 14, formant: 0.2, felt: 0.18, foley: 0.16,
+          reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.26, tapeWow: 0.5, echoMix: 0.36, warmth: 0.68,
+          scaleKey: 'C_minor', pace: 10.4, silence: 0.28,
         }),
       },
     ],
@@ -530,42 +530,42 @@ export function buildSessionMetaArc(
   return out;
 }
 
-/** Studio CC0-1.0 sample attributions and DSP modules shown in the Notes tab. */
+/** Studio CC0-1.0 320kbps sample attributions and DSP modules shown in the Notes tab. */
 export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   {
     id: 'hybrid-felt',
     name: 'Knight Felt Upright Piano',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian VCSL (Simon Dalzell / Ivy Audio)',
-    notes: '9 close player-mic pianissimo zones (128kbps, 30Hz high-passed & DC-cleaned) shaped through dynamic felt damping + mechanical key-bed/pedal foley.',
+    notes: '9 close player-mic pianissimo zones (320kbps CBR stereo, full decays, 30Hz high-passed) shaped through dynamic felt damping + mechanical key-bed/pedal foley.',
   },
   {
     id: 'hybrid-strings',
-    name: 'Sustained Chamber Cello & Viola',
+    name: 'Chamber Cello, Viola & French Horn',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '11 soft-dynamic cello & viola section zones played via staggered cosine-crossfaded overlaps (100% click-free across all browsers).',
+    notes: '11 soft-dynamic cello & viola zones plus 5 warm orchestral French horn sustains (320kbps stereo) played via staggered cosine-crossfaded overlaps.',
   },
   {
     id: 'hybrid-clarinet',
     name: 'Concert Clarinet Choir',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '5 soft long-sustain concert clarinet zones (susLong v1) washed through analog tape drift & dark echo (Bing & Ruth / Brian McBride soundworld).',
+    notes: '5 soft long-sustain concert clarinet zones (320kbps stereo) washed through analog tape drift & dark echo for Bing & Ruth and Riven woodwind textures.',
   },
   {
     id: 'hybrid-steelpan-vibe',
-    name: 'Solaris Steelpan & Bowed Vibraphone',
+    name: 'Solaris Steelpan, Bowed Vibe & Wine Glasses',
     kind: 'hybrid-sample-live',
-    license: 'CC0-1.0 Versilian VCSL Bowed Vibraphone + Modal Steelpan DSP',
-    notes: 'Combines physically-modeled hammered steelpan droplets with 5 studio CC0 bowed vibraphone sustain zones for orbital Solaris / Hammock metallic glow.',
+    license: 'CC0-1.0 Versilian VCSL Bowed Vibe & Wine Glasses + Modal Steelpan DSP',
+    notes: 'Foreground physically-modeled rubber-mallet steelpan paired with 5 bowed vibraphone zones and 4 slow-bowed wine glass sustains (320kbps stereo).',
   },
   {
     id: 'hybrid-harp-pluck',
     name: 'Muted Concert Harp / Acoustic Pluck',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '5 studio concert harp zones softly warm-filtered through tape saturation & echo for Helios / Western Skies Motel / Balmorhea textures.',
+    notes: '5 studio concert harp zones (320kbps stereo, full natural decays) softly warm-filtered through tape saturation & echo for Helios / Balmorhea textures.',
   },
   {
     id: 'worklet-dsp',

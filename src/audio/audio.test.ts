@@ -18,8 +18,11 @@ import {
   CELLO_ZONES,
   CLARINET_ZONES,
   computeStringLayerWeights,
+  GLASS_ZONES,
   HARP_ZONES,
+  HORN_ZONES,
   PIANO_ZONES,
+  SampleBank,
   selectNearestZone,
   VIOLA_ZONES,
 } from './samples';
@@ -291,19 +294,21 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
     expect(() => new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', code)).not.toThrow();
   });
 
-  it('generates tuned Solaris steelpan partials with beat-detuned octave pair and skirt modes', () => {
+  it('generates foreground Solaris steelpan partials with pitch-dimple flex and beat-detuned octave pair', () => {
     const partials = buildSteelpanPartials(0.65, 0.75);
     expect(partials.length).toBeGreaterThanOrEqual(6);
+    expect(partials[0].pitchDipRatio).toBeGreaterThan(1.01);
     const octaves = partials.filter((p) => p.ratio === 2.0);
     expect(octaves).toHaveLength(2);
     expect(octaves[0].detuneCents * octaves[1].detuneCents).toBeLessThan(0); // opposite detuning for liquid ring
-    const horizon = ARTIST_PRESETS.find((p) => p.id === 'glass-horizon')!;
-    expect(horizon.params.malletMix).toBeGreaterThan(0.6);
+    const firstSleep = getWorldById('orbital-steelpan').recipes[0].params;
+    expect(firstSleep.malletMix).toBeGreaterThan(0.85);
+    expect(firstSleep.malletMix).toBeGreaterThan(firstSleep.droneMix);
   });
 });
 
-describe('Session -> Album Worlds -> Recipes & new CC0 studio zones (v3)', () => {
-  it('defines 6 cohesive Album Worlds, 6 color-coded Dry Voices, and 6 Emotional Tones', () => {
+describe('Session -> Album Worlds -> Recipes & 50-file 320kbps CC0 studio pack (v4)', () => {
+  it('defines 6 cohesive Album Worlds, 6 color-coded Instrument Voices, and 50 verified CC0 zones', () => {
     expect(WORLDS).toHaveLength(6);
     expect(DRY_VOICES).toHaveLength(6);
     expect(TONE_MOODS).toHaveLength(6);
@@ -314,8 +319,15 @@ describe('Session -> Album Worlds -> Recipes & new CC0 studio zones (v3)', () =>
     expect(CLARINET_ZONES).toHaveLength(5);
     expect(BOWED_VIBE_ZONES).toHaveLength(5);
     expect(HARP_ZONES).toHaveLength(5);
-    // Verify DFT-confirmed Concert Harp MIDI pitches (scientific C4=60)
+    expect(HORN_ZONES).toHaveLength(5);
+    expect(GLASS_ZONES).toHaveLength(4);
+    // Verify DFT-confirmed MIDI pitches for Concert Harp, French Horn, and Bowed Wine Glasses
     expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
+    expect(HORN_ZONES.map((z) => z.midi)).toEqual([36, 43, 50, 57, 60]);
+    expect(GLASS_ZONES.map((z) => z.midi)).toEqual([75, 78, 82, 86]);
+
+    const bank = new SampleBank('./');
+    expect(bank.getState().total).toBe(50);
   });
 
   it('plans Session Meta-Arc respecting stay, nearby, and journey drift scopes', () => {

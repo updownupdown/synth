@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Lock, RefreshCw, Unlock } from 'lucide-react';
 import type { PlannedChordStep, ToneMood } from '../audio/types';
 import { TONE_MOODS } from '../audio/worlds';
@@ -22,10 +22,10 @@ interface HarmonicArcGraphProps {
 const STRAND_COLORS = ['#8c9fc4', '#d6b376', '#7ab8b2', '#7fc8d6'];
 
 /**
- * Combines Designs 1 & 2:
- *  - Plain-English Emotional Elevation Curve (primary feeling labels + quiet chord symbol sub-labels)
- *  - Flowing Voice-Leading Pitch Strands underneath showing how notes glide smoothly
- *  - One-tap Emotional Tone selector (Auto / Melancholy / Bittersweet / Weightless / Shadowed / Warm)
+ * Smoothly animated Emotional Elevation Curve + Voice-Leading Strands:
+ *  - Glides node elevations smoothly via requestAnimationFrame whenever chords advance or Tone shifts
+ *  - All text >= 12px with high nocturnal contrast
+ *  - Plain-English feeling labels primary + chord symbols as quiet sub-labels
  */
 export function HarmonicArcGraph({
   progression,
@@ -44,7 +44,41 @@ export function HarmonicArcGraph({
 }: HarmonicArcGraphProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
 
-  // Zero-re-render smooth progress animation via DOM ref
+  const targetElevs = progression.map((s) => s.elevation);
+  const [dispElevs, setDispElevs] = useState<number[]>(() => targetElevs);
+  const curElevRef = useRef<number[]>(targetElevs);
+  const tgtElevRef = useRef<number[]>(targetElevs);
+  tgtElevRef.current = targetElevs;
+
+  // Smoothly ease curve elevation transitions whenever chords shift or Tone mood changes
+  useEffect(() => {
+    if (curElevRef.current.length !== tgtElevRef.current.length) {
+      curElevRef.current = [...tgtElevRef.current];
+      setDispElevs(curElevRef.current);
+      return;
+    }
+    let rafId = 0;
+    const animate = () => {
+      let moving = false;
+      const next = curElevRef.current.map((val, i) => {
+        const diff = tgtElevRef.current[i] - val;
+        if (Math.abs(diff) > 0.25) {
+          moving = true;
+          return val + diff * 0.14;
+        }
+        return tgtElevRef.current[i];
+      });
+      curElevRef.current = next;
+      setDispElevs(next);
+      if (moving) {
+        rafId = requestAnimationFrame(animate);
+      }
+    };
+    rafId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(rafId);
+  }, [progression]);
+
+  // Zero-re-render smooth progress hairline via DOM ref
   useEffect(() => {
     const el = barRef.current;
     if (!el) return;
@@ -67,18 +101,18 @@ export function HarmonicArcGraph({
     return () => cancelAnimationFrame(rafId);
   }, [autoComposing, stepStartedAt, stepDurationMs]);
 
-  const W = 720;
-  const H = 122;
-  const padX = 56;
+  const W = 760;
+  const H = 142;
+  const padX = 64;
   const count = Math.max(1, progression.length);
 
   const pts = progression.map((step, i) => {
     const x = count > 1 ? padX + (i / (count - 1)) * (W - padX * 2) : W / 2;
-    const y = H - 30 - (step.elevation / 100) * (H - 58);
+    const elev = dispElevs[i] ?? step.elevation;
+    const y = H - 36 - (elev / 100) * (H - 68);
     return { x, y, step, i };
   });
 
-  // Smooth cubic curve for the emotional elevation arc
   let curveD = '';
   let areaD = '';
   if (pts.length > 0) {
@@ -87,10 +121,9 @@ export function HarmonicArcGraph({
       const mx = (pts[i].x + pts[i + 1].x) / 2;
       curveD += ` C ${mx} ${pts[i].y}, ${mx} ${pts[i + 1].y}, ${pts[i + 1].x} ${pts[i + 1].y}`;
     }
-    areaD = `${curveD} L ${pts[pts.length - 1].x} ${H - 22} L ${pts[0].x} ${H - 22} Z`;
+    areaD = `${curveD} L ${pts[pts.length - 1].x} ${H - 26} L ${pts[0].x} ${H - 26} Z`;
   }
 
-  // Subtle flowing voice-leading strands showing actual MIDI note movement
   const strands: Array<{ d: string; color: string }> = [];
   if (pts.length >= 2) {
     for (let v = 0; v < 4; v++) {
@@ -98,7 +131,7 @@ export function HarmonicArcGraph({
         const notes = p.step.midi;
         const midi = notes[Math.min(v, Math.max(0, notes.length - 1))] ?? 55;
         const norm = Math.max(0, Math.min(1, (midi - 34) / 44));
-        return { x: p.x, y: H - 24 - norm * (H - 44) };
+        return { x: p.x, y: H - 28 - norm * (H - 52) };
       });
       let d = `M ${vPts[0].x} ${vPts[0].y}`;
       for (let i = 0; i < vPts.length - 1; i++) {
@@ -138,7 +171,7 @@ export function HarmonicArcGraph({
             onClick={onToggleEvolveKeys}
             title={evolveKeys ? 'Auto key evolution on (click to lock key)' : 'Key locked (click to allow key shifts)'}
           >
-            {evolveKeys ? <Unlock size={10} /> : <Lock size={10} />}
+            {evolveKeys ? <Unlock size={12} /> : <Lock size={12} />}
             <span>{evolveKeys ? 'Auto Keys' : 'Locked'}</span>
           </button>
           <button
@@ -146,54 +179,51 @@ export function HarmonicArcGraph({
             className="prog-mini-btn"
             onClick={onRegenerate}
             title="Plan a fresh emotional arc"
+            aria-label="Plan a fresh emotional arc"
           >
-            <RefreshCw size={10} />
+            <RefreshCw size={12} />
           </button>
         </div>
       </div>
 
-      {/* Emotional Elevation Curve + Voice-Leading Strands */}
+      {/* Smoothly Gliding Emotional Elevation Curve + Voice-Leading Strands */}
       <div className="arc-svg-wrap">
         <svg viewBox={`0 0 ${W} ${H}`} className="arc-svg" role="img" aria-label="Upcoming harmonic elevation curve">
           <defs>
             <linearGradient id="arcFillGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={accentColor} stopOpacity="0.22" />
-              <stop offset="100%" stopColor={accentColor} stopOpacity="0.01" />
+              <stop offset="0%" stopColor={accentColor} stopOpacity="0.24" />
+              <stop offset="100%" stopColor={accentColor} stopOpacity="0.02" />
             </linearGradient>
           </defs>
 
-          {/* Subtle flowing pitch-ribbon voice-leading threads */}
           {strands.map((st, idx) => (
             <path
               key={idx}
               d={st.d}
               fill="none"
               stroke={st.color}
-              strokeWidth="1.2"
-              strokeOpacity="0.24"
+              strokeWidth="1.3"
+              strokeOpacity="0.28"
             />
           ))}
 
-          {/* Baseline */}
-          <line x1="20" y1={H - 22} x2={W - 20} y2={H - 22} stroke="rgba(236,230,218,0.08)" strokeDasharray="3 4" />
+          <line x1="20" y1={H - 26} x2={W - 20} y2={H - 26} stroke="rgba(236,230,218,0.12)" strokeDasharray="3 4" />
 
-          {/* Main emotional elevation contour */}
           {areaD && <path d={areaD} fill="url(#arcFillGrad)" />}
           {curveD && (
             <path
               d={curveD}
               fill="none"
               stroke={accentColor}
-              strokeWidth="2.1"
-              strokeOpacity="0.88"
+              strokeWidth="2.3"
+              strokeOpacity="0.9"
               strokeLinecap="round"
             />
           )}
 
-          {/* Clickable harmonic nodes: Plain-English primary label + chord symbol sub-label */}
           {pts.map((p) => {
             const isNow = p.i === 0;
-            const nodeColor = p.step.isModulation ? '#8cb2c4' : accentColor;
+            const nodeColor = p.step.isModulation ? '#9cc2d4' : accentColor;
             return (
               <g
                 key={p.step.uid}
@@ -202,29 +232,27 @@ export function HarmonicArcGraph({
               >
                 <title>{`${p.step.feeling} (${p.step.symbol} · ${p.step.roman}) — ${p.step.pull}`}</title>
                 {isNow && (
-                  <circle cx={p.x} cy={p.y} r="13" fill={nodeColor} fillOpacity="0.18" />
+                  <circle cx={p.x} cy={p.y} r="14" fill={nodeColor} fillOpacity="0.2" />
                 )}
                 <circle
                   cx={p.x}
                   cy={p.y}
-                  r={isNow ? 6.5 : 4.8}
+                  r={isNow ? 6.8 : 5.2}
                   fill={isNow ? nodeColor : '#121318'}
                   stroke={nodeColor}
-                  strokeWidth="2"
+                  strokeWidth="2.2"
                 />
-                {/* Primary plain-English feeling label */}
                 <text
                   x={p.x}
-                  y={p.y - 12}
+                  y={p.y - 13}
                   textAnchor="middle"
                   className={`arc-label-primary ${isNow ? 'now' : ''}`}
                 >
                   {p.step.feeling}
                 </text>
-                {/* Quiet chord symbol sub-label underneath */}
                 <text
                   x={p.x}
-                  y={H - 6}
+                  y={H - 7}
                   textAnchor="middle"
                   className={`arc-label-sub ${p.step.isModulation ? 'mod' : ''}`}
                 >
@@ -236,7 +264,6 @@ export function HarmonicArcGraph({
         </svg>
       </div>
 
-      {/* Live chord transition progress hairline */}
       <div className="arc-progress-track" aria-hidden="true">
         <div
           ref={barRef}

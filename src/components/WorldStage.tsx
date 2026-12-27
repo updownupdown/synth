@@ -175,8 +175,9 @@ export function WorldStage({
               className="prog-mini-btn"
               onClick={onRefreshSession}
               title="Plan a fresh multi-world session arc"
+              aria-label="Refresh session arc"
             >
-              <RefreshCw size={10} />
+              <RefreshCw size={12} />
             </button>
           </div>
         </div>

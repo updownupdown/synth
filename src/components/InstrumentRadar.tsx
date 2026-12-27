@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { SynthParams, VoiceKey } from '../audio/types';
 import { DRY_VOICES } from '../audio/worlds';
 
@@ -9,8 +10,9 @@ interface InstrumentRadarProps {
 }
 
 /**
- * 6-Axis Color-Coded Dry-Ingredient Radar + Paired Sliders (combines Designs 1 & 3).
- * Visibly glides in real time during multi-minute Auto Drift, or locks to your custom recipe.
+ * 6-Axis Color-Coded Instrument Radar + Paired Sliders.
+ * Smoothly interpolates radar geometry at 60fps so World switches, Recipe changes,
+ * and Auto-Drift glide organically instead of snapping.
  */
 export function InstrumentRadar({
   params,
@@ -18,14 +20,51 @@ export function InstrumentRadar({
   onToggleDrift,
   onChangeVoice,
 }: InstrumentRadarProps) {
-  const cx = 115;
-  const cy = 92;
+  const targetVals = DRY_VOICES.map((v) => params[v.key]);
+  const [dispVals, setDispVals] = useState<number[]>(() => targetVals);
+  const currentRef = useRef<number[]>(targetVals);
+  const targetRef = useRef<number[]>(targetVals);
+  targetRef.current = targetVals;
+
+  useEffect(() => {
+    let rafId = 0;
+    const step = () => {
+      let moving = false;
+      const cur = currentRef.current;
+      const tgt = targetRef.current;
+      const next = cur.map((v, i) => {
+        const diff = tgt[i] - v;
+        if (Math.abs(diff) > 0.002) {
+          moving = true;
+          return v + diff * 0.14;
+        }
+        return tgt[i];
+      });
+      currentRef.current = next;
+      setDispVals(next);
+      if (moving) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    params.droneMix,
+    params.pianoMix,
+    params.malletMix,
+    params.clarinetMix,
+    params.pluckMix,
+    params.subMix,
+  ]);
+
+  const cx = 136;
+  const cy = 98;
   const R = 64;
   const n = DRY_VOICES.length;
 
   const pts = DRY_VOICES.map((v, i) => {
     const ang = -Math.PI / 2 + (i / n) * Math.PI * 2;
-    const val = Math.max(0.05, params[v.key]);
+    const val = Math.max(0.06, dispVals[i] ?? 0.06);
     const r = val * R;
     return {
       v,
@@ -34,8 +73,8 @@ export function InstrumentRadar({
       y: cy + Math.sin(ang) * r,
       ax: cx + Math.cos(ang) * R,
       ay: cy + Math.sin(ang) * R,
-      lx: cx + Math.cos(ang) * (R + 20),
-      ly: cy + Math.sin(ang) * (R + 14),
+      lx: cx + Math.cos(ang) * (R + 28),
+      ly: cy + Math.sin(ang) * (R + 17),
     };
   });
 
@@ -44,7 +83,7 @@ export function InstrumentRadar({
   return (
     <div className="radar-block">
       <div className="radar-head">
-        <span className="section-title">Dry Ingredients</span>
+        <span className="section-title">Instruments</span>
         <button
           type="button"
           className={`prog-mini-btn ${instrumentDrift ? 'active' : ''}`}
@@ -59,8 +98,8 @@ export function InstrumentRadar({
         </button>
       </div>
 
-      {/* 6-Axis Sonic Radar Polygon */}
-      <svg viewBox="0 0 230 184" className="radar-svg" role="img" aria-label="6-voice instrument balance radar">
+      {/* 6-Axis Smoothly Animated Instrument Radar */}
+      <svg viewBox="0 0 272 196" className="radar-svg" role="img" aria-label="6-voice instrument balance radar">
         {[0.33, 0.66, 1].map((ring) => {
           const ringPts = DRY_VOICES.map((_, i) => {
             const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
@@ -71,7 +110,7 @@ export function InstrumentRadar({
               key={ring}
               points={ringPts}
               fill="none"
-              stroke="rgba(236, 230, 218, 0.09)"
+              stroke="rgba(236, 230, 218, 0.12)"
               strokeWidth="1"
             />
           );
@@ -84,29 +123,30 @@ export function InstrumentRadar({
             y1={cy}
             x2={p.ax.toFixed(1)}
             y2={p.ay.toFixed(1)}
-            stroke="rgba(236, 230, 218, 0.08)"
+            stroke="rgba(236, 230, 218, 0.1)"
             strokeWidth="1"
           />
         ))}
 
         <polygon
           points={poly}
-          fill="rgba(212, 169, 106, 0.16)"
+          fill="rgba(212, 169, 106, 0.18)"
           stroke="var(--accent-bright)"
-          strokeWidth="1.6"
+          strokeWidth="1.7"
         />
 
         {pts.map((p) => (
           <g key={p.v.key}>
-            <circle cx={p.x} cy={p.y} r="3.8" fill={p.v.color} stroke="#0c0d10" strokeWidth="1" />
+            <circle cx={p.x} cy={p.y} r="4.2" fill={p.v.color} stroke="#0c0d10" strokeWidth="1.2" />
             <text
               x={p.lx}
               y={p.ly}
               textAnchor="middle"
               dominantBaseline="middle"
-              fill={params[p.v.key] > 0.25 ? p.v.color : '#98938a'}
-              fontSize="10"
-              fontFamily="var(--font-mono)"
+              fill={params[p.v.key] > 0.22 ? p.v.color : '#b8b2a6'}
+              fontSize="12"
+              fontFamily="var(--font-ui)"
+              fontWeight={params[p.v.key] > 0.35 ? '600' : '400'}
             >
               {p.v.short}
             </text>
@@ -114,7 +154,7 @@ export function InstrumentRadar({
         ))}
       </svg>
 
-      {/* 6 Color-Coded Dry Voice Sliders */}
+      {/* 6 Color-Coded Instrument Sliders */}
       <div className="dry-sliders">
         {DRY_VOICES.map((v) => {
           const val = params[v.key];
