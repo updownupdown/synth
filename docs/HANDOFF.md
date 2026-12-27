@@ -15,30 +15,34 @@ Live URL: https://updownupdown.github.io/synth/
     - 6 real **Knight Upright Pedal On/Off & Damper Release** foley recordings (CC0-1.0)
     - Fault-tolerant lazy loader with instant synthesis fallback + live `Hybrid Samples` / `Pure Synth` A/B switch
   - `shimmer.ts` — **True Granular Pitch-Shifted Shimmer & FFT PaulStretch Cloud Freeze**:
-    - Continuous `StereoRingBuffer` capture tap post-EQ
-    - Real-time overlapping Hann-windowed `+12st` / `+7st` granular shimmer fed into the convolution vault + subtle feedback cascade
-    - Pure TypeScript radix-2 FFT phase-randomized stereo **PaulStretch Cloud Freeze** turning any played piano note or string chord into an endless wide cathedral cloud
+    - Pure TypeScript radix-2 FFT phase-randomized stereo **PaulStretch Cloud Freeze** turning any played piano, steelpan, or string chord into an endless wide cathedral cloud
+  - `worklet.ts` — **Zero-Crackle Audio-Thread DSP (`AudioWorkletNode`) & Brickwall Safety Limiter**:
+    - Moves live stereo ring-buffer capture and 4-grain overlapping `+12st` / `+7st` Hann-windowed granular shimmer completely off the main thread (eliminating `ScriptProcessorNode` buffer-underrun crackling)
+    - Fixed tape saturation curve + click-free pre/post drive gains, dual-convolver equal-power reverb crossfader, staggered cosine-crossfaded string sustain loops (100% immune to MP3 encoder-delay loop clicks), sample-accurate linear-to-zero shutdowns, and a transparent `±0.94` brickwall soft-ceiling limiter
+  - `mallet.ts` — **Physically-Modeled Solaris Steelpan / Metallic Mallet Voice** (`malletMix`), with beat-detuned octave pair, compound fifth, hammered skirt overtones, and soft rubber-mallet transient (featured in *Glass Horizon* and *Obsidian Mist*)
   - `foley.ts` — **Mechanical Key-Bed & Pedal Foley** blending procedural felt key-bed thud / damper brush / wooden pedal creak with real CC0 Knight Upright pedal/release recordings
   - `harmony.ts` — 8 neo-classical modes with real chord symbols & music-theory functions, smooth minimal-leap voice-leading, circle-of-fifths / modal key evolution (`RELATED_KEYS`), optional key locking and chord-degree restrictions, and a lookahead `buildProgressionQueue` planner
   - `reverb.ts` — procedural stereo convolution IR generator (`room`, `hall`, `cathedral`, `infinite`) with early reflections, velvet diffusion, and time-varying high-frequency damping
-  - `engine.ts` — full v2 hybrid Web Audio synth + tape saturation/wow/flutter/echo/reverb bus + evolving lookahead score + PaulStretch freeze + stereo WAV recording
+  - `engine.ts` — full v2.1 glitch-free hybrid Web Audio synth + tape saturation/wow/flutter/echo/dual-convolver reverb bus + evolving lookahead score + PaulStretch freeze + stereo WAV recording
   - `wav.ts` — pure TypeScript 16-bit stereo PCM WAV encoder
 - `src/components/`:
   - `ArtistSpacePad.tsx` — interactive 2D X–Y Soundworld Pad with 8 generalized archetypes, live breathing waveform ribbon, harmonic rings, weighted filaments, and chord Roman/symbol readout
-  - `ProgressionStrip.tsx` — interactive **Harmonic Arc** lookahead progression timeline showing current chord with live progress bar, upcoming 5 planned chords (Roman numeral, chord symbol, music-theory role, key-modulation bridges), click-to-jump, `Auto Keys / Key Locked` toggle, and `New Arc` refresh
-- `src/App.tsx` — streamlined studio shell: Voice Source A/B toggle, **8 core sound sliders** (`Strings & Drone`, `Felt Piano`, `Brightness`, `Space Mix`, `Granular Shimmer`, `Tape Drift`, `Progression Pace`, `Master Output`) + collapsible **Fine Tuning** drawer, Harmony & Evolution controls (Auto Evolve / Lock Key + optional Restrict Chords), Notes blueprints with CC0 credits, local patch saving
+  - `ProgressionStrip.tsx` — interactive **Harmonic Arc** lookahead progression timeline (DOM-ref animated progress bar with zero 60fps React re-renders) showing current chord, upcoming 5 planned chords, click-to-jump, `Auto Keys / Key Locked` toggle, and `New Arc` refresh
+- `src/App.tsx` — streamlined studio shell: Voice Source A/B toggle, **8 core sound sliders** + collapsible **Fine Tuning** drawer (including `Steelpan / Metal Drum`), Harmony & Evolution controls, Notes blueprints with CC0 credits, local patch saving
 - `.github/workflows/deploy.yml` — runs `npm ci`, `npm test`, `npm run build`, deploys `dist` to GitHub Pages
 
-## Recommended Next Iterations (v3)
+## Recommended Next Iterations (v3 — Informed by User's 5 Spotify Playlists)
 
-1. **Client-Side Local Reference Track Spectral Analyzer (never uploaded or bundled):**
-   - Optional drag-and-drop analyzer where the user can drop their own local audio file in-browser to estimate RT60 decay, spectral tilt, stereo width, and sub/mid balance to auto-suggest slider positions — zero copyrighted audio ever uploaded or stored.
-2. **Custom Editable Progression Builder & MIDI Export:**
-   - Allow editing individual steps in the Harmonic Arc timeline (change chord degree, lock a custom 4/8-bar loop, adjust palindromic phrase dynamics) and export the session or planned arc as a `.mid` file.
-3. **Additional CC0 / CC-BY Voice Layers & Crystalline Glass/Mallet Overtones:**
-   - Optional sparse CC0 celesta/glass harmonics layer (for deeper *Solaris* / *Riven* shimmer colors) and felt-muted bass pluck layer.
+1. **Next-Gen Soundworld & Jargon-Free Harmonic UI (User Pick from 5 Mockups):**
+   - Replace/augment the 2D X–Y pad with multi-dimensional soundworld control (e.g., 6-Voice Acoustic Stage or Blendable World Recipes) + Emotional Tone selector (`Deep Melancholy`, `Bittersweet Glow`, `Weightless Orbital`, `Shadowed Mystery`, `Warm Blanket`) + jargon-free Harmonic Arc visualizer.
+2. **Additional CC0 Playlist Voices:**
+   - **Clarinet / Breathy Reed Organ Haze** (*Bing & Ruth*, *Max Richter — Harmonium*, *Tim Hecker*) using CC0 *VCSL* Clarinet / Reed + bowed vibraphone / wine glasses (`Friction Idiophones/Wine Glasses`).
+   - **Muted Ambient Acoustic Guitar Pluck** (*Helios*, *Western Skies Motel*, *Balmorhea*).
+   - **Minimalist Arpeggio Engine** (*Philip Glass*, *Hania Rani*, *Joep Beving — Hanging D*).
+3. **Client-Side Local Reference Track Spectral Analyzer (never uploaded or bundled):**
+   - Optional drag-and-drop analyzer for measuring RT60 decay, spectral tilt, stereo width, and sub/mid balance locally in-browser.
 4. **Offline PWA Service Worker Cache:**
-   - Pre-cache the ~955 KB `public/samples/` micro-sample pack via a lightweight Workbox/Vite service worker so the hybrid engine works 100% offline on flights.
+   - Pre-cache the `public/samples/` micro-sample pack via a lightweight Workbox/Vite service worker.
 
 ## QA & Architecture Notes (v2)
 

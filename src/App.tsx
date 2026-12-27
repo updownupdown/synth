@@ -56,6 +56,7 @@ function hydrateParams(raw: Partial<SynthParams>, fallback: SynthParams): SynthP
     ...fallback,
     ...raw,
     source: raw.source === 'synth' ? 'synth' : 'hybrid',
+    malletMix: typeof raw.malletMix === 'number' ? raw.malletMix : fallback.malletMix,
     foley: typeof raw.foley === 'number' ? raw.foley : fallback.foley,
     evolveKeys: typeof raw.evolveKeys === 'boolean' ? raw.evolveKeys : true,
     allowedChords: Array.isArray(raw.allowedChords) ? raw.allowedChords : [],
@@ -284,10 +285,10 @@ export default function App() {
     notify(on ? 'Harmonic score breathing…' : 'Score paused');
   };
 
-  const handleToggleFreeze = () => {
+  const handleToggleFreeze = async () => {
     const eng = engineRef.current;
     if (!eng) return;
-    const res = eng.toggleFreeze();
+    const res = await eng.toggleFreeze();
     if (res.frozen) {
       notify(
         res.hasPaulStretchCloud
@@ -447,7 +448,7 @@ export default function App() {
           <button
             type="button"
             className={`btn ${frozen ? 'btn-active-mist' : ''}`}
-            onClick={handleToggleFreeze}
+            onClick={() => void handleToggleFreeze()}
             title="PaulStretch Freeze — turn live audio into an infinite phase-smeared cloud"
           >
             <Snowflake size={13} />
@@ -864,6 +865,12 @@ export default function App() {
 
                 {fineTuningOpen && (
                   <div className="fine-tuning-body">
+                    <Fader
+                      label="Steelpan / Metal Drum"
+                      value={params.malletMix}
+                      display={`${Math.round(params.malletMix * 100)}%`}
+                      onChange={(v) => patchParam('malletMix', v)}
+                    />
                     <Fader
                       label="Sub-Harmonic Bass"
                       value={params.subMix}

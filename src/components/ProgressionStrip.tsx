@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Lock, RefreshCw, Unlock } from 'lucide-react';
 import type { PlannedChordStep } from '../audio/types';
 
@@ -27,18 +27,22 @@ export function ProgressionStrip({
   onToggleEvolveKeys,
   onRegenerate,
 }: ProgressionStripProps) {
-  const [progressPct, setProgressPct] = useState(0);
+  const barRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
     if (!autoComposing || !stepStartedAt || stepDurationMs <= 0) {
-      setProgressPct(0);
+      el.style.width = '100%';
+      el.style.opacity = '0.35';
       return;
     }
+    el.style.opacity = '1';
     let rafId = 0;
     const tick = () => {
       const elapsed = performance.now() - stepStartedAt;
       const pct = Math.max(0, Math.min(100, (elapsed / stepDurationMs) * 100));
-      setProgressPct(pct);
+      el.style.width = `${pct.toFixed(1)}%`;
       if (pct < 100) {
         rafId = requestAnimationFrame(tick);
       }
@@ -107,8 +111,9 @@ export function ProgressionStrip({
                 {isCurrent && (
                   <div className="prog-bar-track" aria-hidden="true">
                     <div
+                      ref={barRef}
                       className="prog-bar-fill"
-                      style={{ width: `${autoComposing ? progressPct : 100}%`, opacity: autoComposing ? 1 : 0.35 }}
+                      style={{ width: autoComposing ? '0%' : '100%', opacity: autoComposing ? 1 : 0.35 }}
                     />
                   </div>
                 )}

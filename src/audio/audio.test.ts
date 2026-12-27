@@ -10,6 +10,7 @@ import {
   SCALES,
   voiceLeadChord,
 } from './harmony';
+import { buildSteelpanPartials } from './mallet';
 import { ARTIST_PRESETS, interpolateArtistSpace } from './presets';
 import { SPACE_SPECS } from './reverb';
 import { CELLO_ZONES, computeStringLayerWeights, PIANO_ZONES, selectNearestZone, VIOLA_ZONES } from './samples';
@@ -21,6 +22,12 @@ import {
   synthesizePaulStretchCloud,
 } from './shimmer';
 import { encodeWavPCM16 } from './wav';
+import {
+  buildWorkletProcessorCode,
+  makeFixedTapeCurve,
+  makeSoftCeilingCurve,
+  WORKLET_PROCESSOR_NAME,
+} from './worklet';
 
 describe('Soundworld Space interpolation (8 generalized archetypes)', () => {
   it('reproduces all 8 archetype landmark values accurately when sitting directly on a preset', () => {
@@ -234,5 +241,46 @@ describe('Reverb space specs & WAV encoder', () => {
     expect(sig).toBe('RIFF');
     expect(view.getUint16(22, true)).toBe(2);
     expect(view.getUint32(24, true)).toBe(44100);
+  });
+});
+
+describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
+  it('bounds soft-ceiling limiter strictly below ±0.95 with smooth monotonic continuity', () => {
+    const curve = makeSoftCeilingCurve(2048);
+    let maxJump = 0;
+    for (let i = 0; i < curve.length; i++) {
+      expect(Number.isFinite(curve[i])).toBe(true);
+      expect(Math.abs(curve[i])).toBeLessThanOrEqual(0.95);
+      if (i > 0) {
+        expect(curve[i]).toBeGreaterThanOrEqual(curve[i - 1]);
+        maxJump = Math.max(maxJump, Math.abs(curve[i] - curve[i - 1]));
+      }
+    }
+    // Smooth curve with zero step discontinuities
+    expect(maxJump).toBeLessThan(0.01);
+    // Linear near zero (no distortion on quiet passages)
+    const mid = Math.floor(curve.length / 2);
+    expect(Math.abs(curve[mid])).toBeLessThan(0.002);
+  });
+
+  it('produces a smooth fixed odd-symmetric tape saturation curve and valid AudioWorklet code', () => {
+    const tape = makeFixedTapeCurve(1024);
+    expect(tape[0]).toBeCloseTo(-1, 2);
+    expect(tape[tape.length - 1]).toBeCloseTo(1, 2);
+    const code = buildWorkletProcessorCode();
+    expect(code).toContain(WORKLET_PROCESSOR_NAME);
+    expect(code).toContain('extends AudioWorkletProcessor');
+    // Verify valid JS syntax by parsing with Function constructor (never executes registerProcessor)
+    expect(() => new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', code)).not.toThrow();
+  });
+
+  it('generates tuned Solaris steelpan partials with beat-detuned octave pair and skirt modes', () => {
+    const partials = buildSteelpanPartials(0.65, 0.75);
+    expect(partials.length).toBeGreaterThanOrEqual(6);
+    const octaves = partials.filter((p) => p.ratio === 2.0);
+    expect(octaves).toHaveLength(2);
+    expect(octaves[0].detuneCents * octaves[1].detuneCents).toBeLessThan(0); // opposite detuning for liquid ring
+    const horizon = ARTIST_PRESETS.find((p) => p.id === 'glass-horizon')!;
+    expect(horizon.params.malletMix).toBeGreaterThan(0.6);
   });
 });

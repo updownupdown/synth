@@ -19,6 +19,8 @@ export interface SynthParams {
   // Voices (0..1)
   droneMix: number;
   pianoMix: number;
+  /** Solaris-style hammered steelpan / metallic mallet resonance (0..1). */
+  malletMix: number;
   subMix: number;
   airMix: number;
 
