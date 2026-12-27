@@ -34,3 +34,12 @@ Live URL (once pushed & deployed): https://updownupdown.github.io/synth/
    - Explicit phrase structure (`Sparse → Lower Strings → Motif → Soaring Register → Dissolve`) and a slow editable chord-sequence strip so users can compose and loop custom 4- or 8-bar progressions (MIDI file export too!).
 5. **Reference Track Spectral Analysis (local-only, never bundled):**
    - Optional client-side drag-and-drop analyzer where the user can drop their own local audio file and measure RT60 decay, spectral tilt, loudness contour, and stereo width to dial in presets accurately — zero copyrighted audio ever uploaded or committed.
+
+## Key Decisions & QA Notes (from v1)
+
+- **Acoustic realism ceiling:** Pure Web Audio gets **~85–95%** of the magic on *Stars of the Lid / Adam Wiltzie* drones, dark vaults, and analog tape glue; **~75–85%** on ensemble string swells and felt-piano warmth; **~60%** on close-miked solo strings or hyper-intimate upright wood/key-bed foley (which is why v2 focuses on small CC0/CC-BY hybrid micro-samples).
+- **Reticle/landmark geometry:** `.landmark` is a `12×12` button centered directly at `(x, y)` with `.landmark-labels` positioned absolutely below it (`top: 19px`) so the glowing reticle cleanly frames the dot without crossing text.
+- **Keyboard transposition edge guard:** `blackKeysWithPos` skips sharps where `whiteIdx <= 0` or `whiteIdx >= whiteKeys.length` so transposing to keys like `E♭ Lydian` never clips a trailing black key off the right edge.
+- **Right-rail scrolling:** `railScrollRef` resets `scrollTop = 0` on `Sound` ↔ `Notes` tab switches.
+- **Visual check:** Confirmed clean at `1280×712` with zero JS runtime errors. A dedicated mobile (`390×844`) visual pass is recommended early in v2.
+
