@@ -1,5 +1,7 @@
 export type ReverbSpace = 'room' | 'hall' | 'cathedral' | 'infinite';
 
+export type EngineSource = 'hybrid' | 'synth';
+
 export type ScaleKey =
   | 'Bb_minor'
   | 'A_minor'
@@ -11,6 +13,9 @@ export type ScaleKey =
   | 'Fs_minor';
 
 export interface SynthParams {
+  /** Active voice source: Hybrid CC0 Micro-Samples + Synth bus, or Pure Web Audio Synthesis. */
+  source: EngineSource;
+
   // Voices (0..1)
   droneMix: number;
   pianoMix: number;
@@ -36,11 +41,13 @@ export interface SynthParams {
   felt: number;
   /** Subtle mechanical hammer thump / wood presence (0..1). */
   hammer: number;
+  /** Close-miked mechanical key-bed, damper release & pedal foley (0..1). */
+  foley: number;
 
   // Space, Shimmer & Analog Tape
   reverbSpace: ReverbSpace;
   reverbMix: number;
-  /** Octave-up shimmer halo fed into the reverb tail (0..1). */
+  /** Granular pitch-shifted octave/fifth shimmer fed into the reverb tail (0..1). */
   shimmer: number;
   /** Vintage tape wow & flutter pitch sag (0..1). */
   tapeWow: number;
@@ -51,6 +58,10 @@ export interface SynthParams {
 
   // Harmony & Generative Pacing
   scaleKey: ScaleKey;
+  /** When true (default), harmony organically modulates through related keys over time. */
+  evolveKeys: boolean;
+  /** Optional subset of chord indices (0..7) permitted in auto-evolution; empty = all chords allowed. */
+  allowedChords: number[];
   /** Average chord duration in seconds (3.2..18). */
   pace: number;
   /** 0..1 tendency to leave quiet breathing room / sparse voicings. */
@@ -63,13 +74,15 @@ export interface ArtistPreset {
   id: string;
   name: string;
   short: string;
-  /** Normalized 2D coordinates on the Artist Space X–Y pad (0..1). */
+  /** Normalized 2D coordinates on the Soundworld X–Y pad (0..1). */
   x: number;
   y: number;
   accent: string;
   subtitle: string;
+  /** Subtle musical lineage references credited in the Notes tab. */
+  lineage: string;
   blueprint: string;
-  confidence: 'Highest' | 'High' | 'Hybrid Next';
+  confidence: 'Highest' | 'High' | 'Hybrid Live';
   productionNotes: string;
   harmonicNotes: string;
   params: SynthParams;
@@ -87,14 +100,30 @@ export interface SavedPatch {
 export interface ChordDef {
   id: string;
   roman: string;
+  symbol: string;
   label: string;
+  theoryRole: string;
   midi: number[];
+}
+
+export interface PlannedChordStep {
+  uid: string;
+  scaleKey: ScaleKey;
+  scaleLabel: string;
+  chordIndex: number;
+  roman: string;
+  symbol: string;
+  label: string;
+  theoryRole: string;
+  midi: number[];
+  isSilence: boolean;
+  isModulation: boolean;
 }
 
 export interface VoiceAdapterInfo {
   id: string;
   name: string;
-  kind: 'synthesis' | 'hybrid-sample-planned';
+  kind: 'synthesis' | 'hybrid-sample-live' | 'hybrid-sample-planned';
   license: string;
   notes: string;
 }

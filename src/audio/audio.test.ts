@@ -1,32 +1,54 @@
 import { describe, expect, it } from 'vitest';
-import { buildKeyboardNotes, chooseNextChordIndex, midiToFreq, midiToNoteName, SCALES, voiceLeadChord } from './harmony';
+import { computeKeyFoleyParams } from './foley';
+import {
+  buildKeyboardNotes,
+  buildProgressionQueue,
+  chooseNextChordIndex,
+  midiToFreq,
+  midiToNoteName,
+  RELATED_KEYS,
+  SCALES,
+  voiceLeadChord,
+} from './harmony';
 import { ARTIST_PRESETS, interpolateArtistSpace } from './presets';
 import { SPACE_SPECS } from './reverb';
+import { CELLO_ZONES, computeStringLayerWeights, PIANO_ZONES, selectNearestZone, VIOLA_ZONES } from './samples';
+import {
+  createHannWindow,
+  fftRadix2,
+  planShimmerGrain,
+  StereoRingBuffer,
+  synthesizePaulStretchCloud,
+} from './shimmer';
 import { encodeWavPCM16 } from './wav';
 
-describe('Artist Space interpolation', () => {
-  it('reproduces landmark preset values accurately when sitting directly on a preset', () => {
+describe('Soundworld Space interpolation (8 generalized archetypes)', () => {
+  it('reproduces all 8 archetype landmark values accurately when sitting directly on a preset', () => {
+    expect(ARTIST_PRESETS).toHaveLength(8);
     for (const p of ARTIST_PRESETS) {
       const res = interpolateArtistSpace(p.x, p.y);
       expect(res.nearest.id).toBe(p.id);
       expect(res.params.droneMix).toBeCloseTo(p.params.droneMix, 2);
       expect(res.params.pianoMix).toBeCloseTo(p.params.pianoMix, 2);
+      expect(res.params.foley).toBeCloseTo(p.params.foley, 2);
       expect(res.params.reverbSpace).toBe(p.params.reverbSpace);
     }
   });
 
-  it('smoothly blends parameters in the spaces between artists', () => {
-    const sotl = ARTIST_PRESETS.find((p) => p.id === 'stars-of-the-lid')!;
-    const beving = ARTIST_PRESETS.find((p) => p.id === 'joep-beving')!;
-    const mid = interpolateArtistSpace((sotl.x + beving.x) / 2, (sotl.y + beving.y) / 2);
-    expect(mid.params.droneMix).toBeGreaterThan(beving.params.droneMix);
-    expect(mid.params.droneMix).toBeLessThan(sotl.params.droneMix);
+  it('smoothly blends parameters in the spaces between archetypes', () => {
+    const vault = ARTIST_PRESETS.find((p) => p.id === 'glacial-vault')!;
+    const felt = ARTIST_PRESETS.find((p) => p.id === 'intimate-felt')!;
+    const mid = interpolateArtistSpace((vault.x + felt.x) / 2, (vault.y + felt.y) / 2);
+    expect(mid.params.droneMix).toBeGreaterThan(felt.params.droneMix);
+    expect(mid.params.droneMix).toBeLessThan(vault.params.droneMix);
+    expect(mid.params.foley).toBeGreaterThan(vault.params.foley);
+    expect(mid.params.foley).toBeLessThan(felt.params.foley);
     const weightSum = mid.weights.reduce((s, w) => s + w.weight, 0);
     expect(weightSum).toBeCloseTo(1, 5);
   });
 });
 
-describe('Neo-classical harmony & voice-leading', () => {
+describe('Neo-classical harmony, key evolution & lookahead progression planner', () => {
   it('converts MIDI to frequencies and note names accurately', () => {
     expect(midiToFreq(69)).toBeCloseTo(440, 4);
     expect(midiToNoteName(60)).toBe('C4');
@@ -38,17 +60,155 @@ describe('Neo-classical harmony & voice-leading', () => {
     const c0 = bb.chords[0].midi;
     const c1 = bb.chords[1].midi;
     const led = voiceLeadChord(c0, c1);
-    expect(led[0]).toBe(c1[0]); // keeps bass root anchored
+    expect(led[0]).toBe(c1[0]);
     expect(led.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('generates valid chord indices and keyboard layouts', () => {
+  it('generates valid chord indices, keyboard layouts, and chord symbols', () => {
     const idx = chooseNextChordIndex(0, 2, 0.2, () => 0.1);
     expect(idx).toBeGreaterThanOrEqual(0);
     expect(idx).toBeLessThan(8);
+    expect(SCALES.D_dorian.chords[0].symbol).toBe('Dm(add9)');
     const keys = buildKeyboardNotes(48, 18);
     expect(keys).toHaveLength(18);
     expect(keys[0].name).toBe('C3');
+  });
+
+  it('evolves across closely related keys when evolveKeys is enabled', () => {
+    const queue = buildProgressionQueue('D_dorian', 8, {
+      droneBias: 0.4,
+      silence: 0,
+      evolveKeys: true,
+      allowedChords: [],
+      modulateEvery: 4,
+      rng: () => 0.2,
+    });
+    expect(queue).toHaveLength(8);
+    expect(queue[0].scaleKey).toBe('D_dorian');
+    expect(queue[4].isModulation).toBe(true);
+    expect(RELATED_KEYS.D_dorian).toContain(queue[4].scaleKey);
+  });
+
+  it('stays locked to one key and obeys allowedChords when restricted', () => {
+    const allowed = [0, 3, 6];
+    const queue = buildProgressionQueue('A_minor', 10, {
+      droneBias: 0.6,
+      silence: 0,
+      evolveKeys: false,
+      allowedChords: allowed,
+      modulateEvery: 3,
+      rng: () => 0.5,
+    });
+    for (const step of queue) {
+      expect(step.scaleKey).toBe('A_minor');
+      expect(step.isModulation).toBe(false);
+      expect(allowed).toContain(step.chordIndex);
+    }
+  });
+});
+
+describe('Hybrid CC0 micro-sample zone selection & string formant crossfading', () => {
+  it('picks nearest sample zone and computes exact equal-temperament playback rate', () => {
+    const exact = selectNearestZone(PIANO_ZONES, 69);
+    expect(exact.zone.midi).toBe(69);
+    expect(exact.playbackRate).toBeCloseTo(1.0, 6);
+
+    const up2 = selectNearestZone(PIANO_ZONES, 71);
+    expect(up2.zone.midi).toBe(69);
+    expect(up2.semitoneOffset).toBe(2);
+    expect(up2.playbackRate).toBeCloseTo(Math.pow(2, 2 / 12), 5);
+
+    // Ensure every playable note across C2..C6 stays within ±4 semitones of a bundled piano zone
+    for (let m = 36; m <= 84; m++) {
+      const sel = selectNearestZone(PIANO_ZONES, m);
+      expect(Math.abs(sel.semitoneOffset)).toBeLessThanOrEqual(4);
+    }
+    expect(CELLO_ZONES.every((z) => z.loopStart !== undefined && z.loopEnd !== undefined)).toBe(true);
+    expect(VIOLA_ZONES.every((z) => z.loopStart !== undefined && z.loopEnd !== undefined)).toBe(true);
+  });
+
+  it('crossfades cello and viola sections with equal-power gain normalization', () => {
+    const darkLow = computeStringLayerWeights(40, 0.1);
+    const brightHigh = computeStringLayerWeights(68, 0.9);
+    expect(darkLow.cello).toBeGreaterThan(darkLow.viola);
+    expect(brightHigh.viola).toBeGreaterThan(brightHigh.cello);
+    expect(Math.hypot(darkLow.cello, darkLow.viola)).toBeCloseTo(1, 5);
+    expect(Math.hypot(brightHigh.cello, brightHigh.viola)).toBeCloseTo(1, 5);
+  });
+});
+
+describe('Granular shimmer, FFT PaulStretch cloud freeze & mechanical foley', () => {
+  it('performs accurate radix-2 FFT -> IFFT roundtrip and symmetric Hann window', () => {
+    const win = createHannWindow(64);
+    expect(win[0]).toBeCloseTo(0, 6);
+    expect(win[63]).toBeCloseTo(0, 6);
+    expect(win[31]).toBeGreaterThan(0.99);
+
+    const re = new Float32Array([0.5, -0.25, 0.75, 0.1, -0.6, 0.3, 0.2, -0.4]);
+    const orig = Float32Array.from(re);
+    const im = new Float32Array(8);
+    fftRadix2(re, im, false);
+    fftRadix2(re, im, true);
+    for (let i = 0; i < orig.length; i++) {
+      expect(re[i]).toBeCloseTo(orig[i], 5);
+      expect(im[i]).toBeCloseTo(0, 5);
+    }
+  });
+
+  it('synthesizes a decorrelated stereo PaulStretch cloud from captured audio', () => {
+    const N = 2048;
+    const inL = new Float32Array(N);
+    const inR = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const s = Math.sin((2 * Math.PI * 220 * i) / 44100) * 0.5;
+      inL[i] = s;
+      inR[i] = s;
+    }
+    let seed = 42;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0xffffffff;
+    };
+    const cloud = synthesizePaulStretchCloud(inL, inR, {
+      windowSize: 512,
+      outputSamples: 4096,
+      shimmerMix: 0.3,
+      rng,
+    });
+    expect(cloud.left).toHaveLength(4096);
+    expect(cloud.right).toHaveLength(4096);
+    expect(cloud.rms).toBeGreaterThan(0.01);
+    // Independent L/R phase randomization yields stereo decorrelation even from mono input
+    let diffSum = 0;
+    for (let i = 0; i < 4096; i++) {
+      diffSum += Math.abs(cloud.left[i] - cloud.right[i]);
+    }
+    expect(diffSum / 4096).toBeGreaterThan(0.01);
+  });
+
+  it('captures chronological snapshots in StereoRingBuffer and plans musical shimmer grains', () => {
+    const ring = new StereoRingBuffer(2048);
+    const a = new Float32Array(1200).fill(0.25);
+    const b = new Float32Array(1200).fill(0.5);
+    ring.push(a, a);
+    ring.push(b, b);
+    const snap = ring.snapshot(100, 0);
+    expect(snap.left[99]).toBeCloseTo(0.5, 5);
+    expect(snap.rms).toBeCloseTo(0.5, 4);
+
+    const g = planShimmerGrain(44100, 0.5, () => 0.4);
+    expect(g.rate).toBeGreaterThan(1.4);
+    expect(g.rate).toBeLessThan(2.05);
+    expect(Math.abs(g.pan)).toBeLessThanOrEqual(0.8);
+  });
+
+  it('computes register-mapped mechanical key-bed foley resonance and stereo pan', () => {
+    const low = computeKeyFoleyParams(36, 0.7, 0.8);
+    const high = computeKeyFoleyParams(76, 0.7, 0.8);
+    expect(low.pan).toBeLessThan(0);
+    expect(high.pan).toBeGreaterThan(0);
+    expect(high.bodyHz).toBeGreaterThan(low.bodyHz);
+    expect(low.gain).toBeGreaterThan(0);
   });
 });
 

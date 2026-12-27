@@ -7,6 +7,7 @@ interface ArtistSpacePadProps {
   weights: Array<{ id: string; short: string; weight: number }>;
   nearestName: string;
   activeChordRoman: string;
+  activeChordSymbol: string;
   activeChordLabel: string;
   analyser: AnalyserNode | null;
   onChange: (x: number, y: number) => void;
@@ -19,6 +20,7 @@ export function ArtistSpacePad({
   weights,
   nearestName,
   activeChordRoman,
+  activeChordSymbol,
   activeChordLabel,
   analyser,
   onChange,
@@ -167,8 +169,8 @@ export function ArtistSpacePad({
       <canvas ref={canvasRef} className="pad-canvas" />
 
       {/* Axis labels */}
-      <span className="pad-axis-label pad-axis-top">Airy / Cathedral</span>
-      <span className="pad-axis-label pad-axis-bottom">Subterranean / Close</span>
+      <span className="pad-axis-label pad-axis-top">Airy / Vast</span>
+      <span className="pad-axis-label pad-axis-bottom">Close / Dark</span>
       <span className="pad-axis-label pad-axis-left">Drone</span>
       <span className="pad-axis-label pad-axis-right">Keys</span>
 
@@ -181,7 +183,12 @@ export function ArtistSpacePad({
       {/* Active chord readout */}
       {activeChordRoman && (
         <div className="pad-chord-readout">
-          <div className="chord-roman">{activeChordRoman}</div>
+          <div className="chord-roman">
+            {activeChordRoman}
+            {activeChordSymbol && activeChordSymbol !== 'Silence' ? (
+              <span className="chord-symbol-inline mono"> · {activeChordSymbol}</span>
+            ) : null}
+          </div>
           <div className="chord-name">{activeChordLabel}</div>
         </div>
       )}

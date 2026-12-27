@@ -1,0 +1,219 @@
+/**
+ * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader.
+ *
+ * All bundled samples are strictly CC0-1.0 (Public Domain):
+ *  - Upright Piano ("Knight Upright Piano", Player mic vl1 pianissimo + Pedal/Release foley):
+ *    Versilian Community Sample Library (VCSL, sgossner/VCSL), recorded by Simon Dalzell (Ivy Audio)
+ *  - Chamber Cello & Viola Sections (susvib soft v1, seamless equal-power interior loops):
+ *    Versilian Studios Chamber Orchestra 2 Community Edition (VSCO-2-CE, sgossner/VSCO-2-CE)
+ *
+ * Framework-free and unit-testable in Node via Vitest.
+ */
+
+export interface SampleZone {
+  id: string;
+  file: string;
+  midi: number;
+  loopStart?: number;
+  loopEnd?: number;
+}
+
+export interface FoleyManifest {
+  pedalOn: string[];
+  pedalOff: string[];
+  release: string[];
+}
+
+export const PIANO_ZONES: SampleZone[] = [
+  { id: 'piano_a1', file: 'piano_a1.mp3', midi: 33 },
+  { id: 'piano_ds2', file: 'piano_ds2.mp3', midi: 39 },
+  { id: 'piano_a2', file: 'piano_a2.mp3', midi: 45 },
+  { id: 'piano_ds3', file: 'piano_ds3.mp3', midi: 51 },
+  { id: 'piano_a3', file: 'piano_a3.mp3', midi: 57 },
+  { id: 'piano_ds4', file: 'piano_ds4.mp3', midi: 63 },
+  { id: 'piano_a4', file: 'piano_a4.mp3', midi: 69 },
+  { id: 'piano_ds5', file: 'piano_ds5.mp3', midi: 75 },
+  { id: 'piano_a5', file: 'piano_a5.mp3', midi: 81 },
+];
+
+export const CELLO_ZONES: SampleZone[] = [
+  { id: 'cello_c2', file: 'cello_c2.mp3', midi: 36, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'cello_g2', file: 'cello_g2.mp3', midi: 43, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'cello_d3', file: 'cello_d3.mp3', midi: 50, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'cello_a3', file: 'cello_a3.mp3', midi: 57, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'cello_e4', file: 'cello_e4.mp3', midi: 64, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'cello_b4', file: 'cello_b4.mp3', midi: 71, loopStart: 0.7, loopEnd: 3.15 },
+];
+
+export const VIOLA_ZONES: SampleZone[] = [
+  { id: 'viola_c3', file: 'viola_c3.mp3', midi: 48, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'viola_g3', file: 'viola_g3.mp3', midi: 55, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'viola_d4', file: 'viola_d4.mp3', midi: 62, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'viola_a4', file: 'viola_a4.mp3', midi: 69, loopStart: 0.7, loopEnd: 3.15 },
+  { id: 'viola_e5', file: 'viola_e5.mp3', midi: 76, loopStart: 0.7, loopEnd: 3.15 },
+];
+
+export const FOLEY_FILES: FoleyManifest = {
+  pedalOn: ['foley_ped_on_1.mp3', 'foley_ped_on_2.mp3'],
+  pedalOff: ['foley_ped_off_1.mp3', 'foley_ped_off_2.mp3'],
+  release: ['foley_rel_1.mp3', 'foley_rel_2.mp3'],
+};
+
+export interface ZoneSelection {
+  zone: SampleZone;
+  playbackRate: number;
+  semitoneOffset: number;
+}
+
+/**
+ * Picks the nearest multisampled zone for `targetMidi` and computes exact equal-temperament playbackRate.
+ * Minimizes pitch-shifting artifacts across the entire keyboard range.
+ */
+export function selectNearestZone(zones: SampleZone[], targetMidi: number): ZoneSelection {
+  if (zones.length === 0) {
+    throw new Error('Sample zone list must not be empty');
+  }
+  let best = zones[0];
+  let bestDist = Math.abs(targetMidi - best.midi);
+  for (let i = 1; i < zones.length; i++) {
+    const d = Math.abs(targetMidi - zones[i].midi);
+    if (d < bestDist) {
+      best = zones[i];
+      bestDist = d;
+    }
+  }
+  const semitoneOffset = targetMidi - best.midi;
+  const playbackRate = Math.pow(2, semitoneOffset / 12);
+  return { zone: best, playbackRate, semitoneOffset };
+}
+
+/**
+ * Computes smooth crossfade weights between the Chamber Cello Section and Viola Section
+ * based on both MIDI register and the user's Formant control (0 = dark cello, 1 = airy viola/violin).
+ */
+export function computeStringLayerWeights(midi: number, formant: number): { cello: number; viola: number } {
+  const fm = Math.max(0, Math.min(1, formant));
+  // Register bias: below C3 (48) stays strongly cello; above E4 (64) opens toward viola
+  const regBias = Math.max(0, Math.min(1, (midi - 46) / 22));
+  const viola = Math.max(0, Math.min(1, fm * 0.65 + regBias * 0.55 - 0.12));
+  const cello = Math.max(0, Math.min(1, 1 - viola * 0.78));
+  // Equal-power normalization so total loudness stays constant during morphs
+  const norm = Math.hypot(cello, viola) || 1;
+  return {
+    cello: cello / norm,
+    viola: viola / norm,
+  };
+}
+
+export type SampleLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+export interface SampleBankState {
+  status: SampleLoadStatus;
+  loaded: number;
+  total: number;
+}
+
+/**
+ * Lazy-loading, fault-tolerant Web Audio buffer cache for our CC0-1.0 micro-sample pack.
+ * Never throws or blocks playback — voices fall back gracefully to pure synthesis until decoded.
+ */
+export class SampleBank {
+  private buffers = new Map<string, AudioBuffer>();
+  private loadingPromise: Promise<void> | null = null;
+  private status: SampleLoadStatus = 'idle';
+  private loadedCount = 0;
+  private readonly allFiles: string[];
+  private readonly baseUrl: string;
+  onProgress?: (state: SampleBankState) => void;
+
+  constructor(baseUrl = './') {
+    this.baseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    const files = new Set<string>();
+    for (const z of PIANO_ZONES) files.add(z.file);
+    for (const z of CELLO_ZONES) files.add(z.file);
+    for (const z of VIOLA_ZONES) files.add(z.file);
+    for (const f of FOLEY_FILES.pedalOn) files.add(f);
+    for (const f of FOLEY_FILES.pedalOff) files.add(f);
+    for (const f of FOLEY_FILES.release) files.add(f);
+    this.allFiles = Array.from(files);
+  }
+
+  getState(): SampleBankState {
+    return {
+      status: this.status,
+      loaded: this.loadedCount,
+      total: this.allFiles.length,
+    };
+  }
+
+  getBuffer(file: string): AudioBuffer | null {
+    return this.buffers.get(file) ?? null;
+  }
+
+  hasAnyPiano(): boolean {
+    return PIANO_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyStrings(): boolean {
+    return CELLO_ZONES.some((z) => this.buffers.has(z.file)) || VIOLA_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  /** Resolves the best already-decoded zone for immediate glitch-free playback during progressive load. */
+  getNearestLoadedZone(zones: SampleZone[], targetMidi: number): { selection: ZoneSelection; buffer: AudioBuffer } | null {
+    const available = zones.filter((z) => this.buffers.has(z.file));
+    if (available.length === 0) return null;
+    const selection = selectNearestZone(available, targetMidi);
+    const buffer = this.buffers.get(selection.zone.file);
+    return buffer ? { selection, buffer } : null;
+  }
+
+  pickFoley(kind: keyof FoleyManifest): AudioBuffer | null {
+    const list = FOLEY_FILES[kind].filter((f) => this.buffers.has(f));
+    if (list.length === 0) return null;
+    const file = list[Math.floor(Math.random() * list.length)];
+    return this.buffers.get(file) ?? null;
+  }
+
+  async preload(ctx: AudioContext): Promise<void> {
+    if (this.status === 'ready') return;
+    if (this.loadingPromise) return this.loadingPromise;
+
+    this.status = 'loading';
+    this.emit();
+
+    const loadOne = async (file: string) => {
+      try {
+        const res = await fetch(`${this.baseUrl}samples/${file}`);
+        if (!res.ok) return;
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr);
+        this.buffers.set(file, decoded);
+        this.loadedCount = this.buffers.size;
+        this.emit();
+      } catch {
+        // Ignore individual decode/network issues; synthesis fallback covers any missing zone
+      }
+    };
+
+    // Load with modest concurrency so mobile browsers decode smoothly without audio dropouts
+    this.loadingPromise = (async () => {
+      const concurrency = 4;
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < this.allFiles.length) {
+          const idx = cursor++;
+          await loadOne(this.allFiles[idx]);
+        }
+      };
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      this.status = this.buffers.size > 0 ? 'ready' : 'error';
+      this.emit();
+    })();
+
+    return this.loadingPromise;
+  }
+
+  private emit(): void {
+    this.onProgress?.(this.getState());
+  }
+}
