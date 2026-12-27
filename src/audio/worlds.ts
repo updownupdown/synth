@@ -24,8 +24,8 @@ export const DRY_VOICES: DryVoiceMeta[] = [
   { key: 'pianoMix', label: 'Felt Piano', short: 'Piano', color: '#e6d5b8', hint: 'Close felt upright' },
   { key: 'malletMix', label: 'Solaris Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Steelpan, bowed vibe & glass' },
   { key: 'clarinetMix', label: 'Tape Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy woodwind choir' },
-  { key: 'pluckMix', label: 'Muted Pluck', short: 'Pluck', color: '#d99270', hint: 'Soft acoustic harp/guitar' },
-  { key: 'subMix', label: 'Sub Tape', short: 'Sub', color: '#8c9fc4', hint: 'Deep cello & tape weight' },
+  { key: 'pluckMix', label: 'Electric Guitar', short: 'Guitar', color: '#d99270', hint: 'Clean studio guitar, chorus & swells' },
+  { key: 'subMix', label: 'Sub & Organ', short: 'Sub', color: '#8c9fc4', hint: 'Deep cello, tape & pipe organ pedal' },
 ];
 
 export interface ToneMoodSpec {
@@ -324,17 +324,17 @@ export const WORLDS: WorldDef[] = [
     name: 'Sunlit Memory',
     short: 'Sunlit',
     accent: '#d99270',
-    subtitle: 'Muted acoustic pluck, warm tape keys & golden haze',
-    lineage: 'Helios · Western Skies Motel · Balmorhea · Goldmund',
-    blueprint: 'Warm-filtered acoustic harp/guitar plucks + nostalgic felt piano + gentle tape wobble & sunlit shimmer.',
+    subtitle: 'Clean chorus electric guitar, volume swells & warm tape keys',
+    lineage: 'Helios · Hammock · Western Skies Motel · Goldmund',
+    blueprint: 'Clean hollow-body electric guitar through stereo modulated chorus & volume swells + nostalgic felt piano + warm tape haze.',
     defaultTone: 'bittersweet',
     defaultScale: 'D_dorian',
     neighbors: ['midnight-felt', 'orbital-steelpan', 'cathedral-strings'],
     recipes: [
       {
         id: 'morning-pluck',
-        name: 'Morning Pluck',
-        tagline: 'Soft acoustic pluck & hazy felt upright',
+        name: 'Morning Guitar',
+        tagline: 'Warm fingerpicked clean electric guitar, chorus swells & hazy felt upright',
         params: makeParams({
           droneMix: 0.34, pianoMix: 0.72, malletMix: 0.14, clarinetMix: 0.08, pluckMix: 0.84, subMix: 0.32,
           attack: 2.0, release: 5.4, brightness: 0.44, detune: 9, formant: 0.5, felt: 0.36, foley: 0.46,
@@ -526,48 +526,48 @@ export function buildSessionMetaArc(
   return out;
 }
 
-/** Studio CC0-1.0 320kbps sample attributions and DSP modules shown in the Notes tab. */
+/** Studio 320kbps sample attributions (CC0-1.0 & CC-BY 3.0) and DSP modules. */
 export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   {
     id: 'hybrid-felt',
     name: 'Knight Felt Upright Piano',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian VCSL (Simon Dalzell / Ivy Audio)',
-    notes: '9 close player-mic pianissimo zones (320kbps CBR stereo) shaped through dynamic felt damping, rippling arpeggio phrasing, and mechanical key-bed/pedal foley.',
+    notes: '9 close player-mic pianissimo zones (320kbps stereo) with dynamic felt damping, human rubato phrasing, and mechanical key-bed/pedal foley.',
   },
   {
     id: 'hybrid-strings',
     name: 'Chamber Cello, Viola, French Horn & Pipe Organ',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '11 cello & viola zones, 5 orchestral French horn sustains, and 6 quiet church pipe organ pedal/manual zones (320kbps stereo) played via click-free staggered crossfades.',
+    notes: '11 cello & viola zones, 5 orchestral French horn sustains, and 6 quiet church pipe organ zones (320kbps stereo) played via click-free staggered crossfades.',
   },
   {
     id: 'hybrid-clarinet',
     name: 'Concert Clarinet & Vocal-Formant Choir',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE + Formant Choir DSP',
-    notes: '5 soft long-sustain concert clarinet zones paired with velvety parallel vowel-formant choir swells for Bing & Ruth, Max Richter, and Riven textures.',
+    notes: '5 long-sustain concert clarinet zones paired with velvety parallel vowel-formant choir swells for Bing & Ruth, Max Richter, and Riven.',
   },
   {
     id: 'hybrid-steelpan-vibe',
-    name: 'Solaris Steelpan, Marimba, Hand Chimes & Bowed Glass',
+    name: 'Real Acoustic Steel Drums, Marimba, Chimes & Glass',
     kind: 'hybrid-sample-live',
-    license: 'CC0-1.0 Versilian VCSL Marimba, Chimes, Bowed Vibe & Wine Glasses + Steelpan DSP',
-    notes: 'Warm woody-metallic steelpan + 6 Outrigger Marimba zones + 4 Hand Chimes + 5 Bowed Vibraphone + 4 Bowed Wine Glasses (320kbps stereo) driven by a liquid stereo-echo pulse.',
+    license: 'CC-BY 3.0 FluidR3_GM (Frank Wen) + CC0-1.0 Versilian VCSL',
+    notes: '7 real recorded acoustic steel drum zones paired with 6 Outrigger Marimba, 4 Hand Chimes, 5 Bowed Vibraphone, and 4 Bowed Wine Glass zones (320kbps stereo).',
   },
   {
-    id: 'hybrid-harp-pluck',
-    name: 'Muted Concert Harp / Acoustic Pluck',
+    id: 'hybrid-eguitar',
+    name: 'Clean Ambient Electric Guitar & Concert Harp',
     kind: 'hybrid-sample-live',
-    license: 'CC0-1.0 · Versilian Studios VSCO-2-CE',
-    notes: '5 studio concert harp zones (320kbps stereo, full decays) warm-filtered through tape saturation & rhythmic echo for Helios / Balmorhea textures.',
+    license: 'CC0-1.0 · Karoryfer Samples (Emilyguitar) & VSCO-2-CE',
+    notes: '7 clean studio electric guitar zones routed through modulated stereo chorus & dark tape echo for Helios and Hammock volume-swell textures.',
   },
   {
     id: 'worklet-dsp',
-    name: 'AudioWorklet Granular Shimmer & PaulStretch Freeze',
+    name: 'Zero-Crackle Audio-Thread Shimmer & Analog Space',
     kind: 'synthesis',
-    license: 'Zero-Crackle Audio-Thread DSP & Radix-2 FFT (MIT)',
-    notes: 'Off-main-thread 4-grain +12st/+7st shimmer, pop-free dual-convolver reverb crossfading, brickwall ±0.94 soft-ceiling limiter, 1s silent pause gate, and FFT PaulStretch freeze.',
+    license: 'AudioWorklet Granular Shimmer & Dual-Convolver DSP (MIT)',
+    notes: 'Off-main-thread 4-grain shimmer, pop-free dual-convolver reverb crossfading, smooth cancelAndHold voice ramps, brickwall ±0.94 limiter, and 1s silent pause.',
   },
 ];

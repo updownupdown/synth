@@ -231,30 +231,22 @@ export function planNextProgressionStep(
   const chord = scale.chords[chordIndex % scale.chords.length];
   const voiced = voiceLeadChord(prev ? prev.midi : null, chord.midi);
 
-  const isSilence =
-    !isModulation && stepIndex > 1 && prev !== null && !prev.isSilence && rng() < opts.silence * 0.22;
+  // Never cut out playback unexpectedly with silent steps; breathing happens organically in phrasing
+  const isSilence = false;
 
   return {
     uid: `step-${stepUidCounter++}-${stepIndex}`,
     scaleKey: nextScaleKey,
     scaleLabel: scale.label,
     chordIndex,
-    roman: isSilence ? '—' : chord.roman,
-    symbol: isSilence ? 'Breath' : chord.symbol,
-    feeling: isSilence ? 'Pause & Air' : isModulation ? 'New Horizon' : chord.feeling,
-    pull: isSilence
-      ? 'Tail dissolves'
-      : isModulation
-        ? `Shifts to ${scale.label}`
-        : chord.pull,
-    dir: isSilence ? '⋯' : isModulation ? '✦' : chord.dir,
-    elevation: isSilence ? 36 : chord.elevation,
-    label: isSilence ? 'Breathing room' : chord.label,
-    theoryRole: isSilence
-      ? 'Rest / Decay tail'
-      : isModulation
-        ? `Modulate → ${scale.label}`
-        : chord.theoryRole,
+    roman: chord.roman,
+    symbol: chord.symbol,
+    feeling: isModulation ? 'New Horizon' : chord.feeling,
+    pull: isModulation ? `Shifts to ${scale.label}` : chord.pull,
+    dir: isModulation ? '✦' : chord.dir,
+    elevation: chord.elevation,
+    label: chord.label,
+    theoryRole: isModulation ? `Modulate → ${scale.label}` : chord.theoryRole,
     midi: voiced,
     isSilence,
     isModulation,

@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  composeStepPerformance,
+  createPhraseMotif,
+  selectPhrasingGrammar,
+} from './composer';
 import { computeKeyFoleyParams } from './foley';
 import {
   buildKeyboardNotes,
@@ -19,6 +24,7 @@ import {
   CHIME_ZONES,
   CLARINET_ZONES,
   computeStringLayerWeights,
+  EGUITAR_ZONES,
   GLASS_ZONES,
   HARP_ZONES,
   HORN_ZONES,
@@ -27,6 +33,7 @@ import {
   PIANO_ZONES,
   SampleBank,
   selectNearestZone,
+  STEELPAN_ZONES,
   VIOLA_ZONES,
 } from './samples';
 import {
@@ -310,8 +317,8 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
   });
 });
 
-describe('Session -> Album Worlds -> Movements & 66-file 320kbps CC0 studio pack (v5)', () => {
-  it('defines 6 cohesive Album Worlds, 6 color-coded Instrument Voices, and 66 verified CC0 zones', () => {
+describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6)', () => {
+  it('defines 6 cohesive Album Worlds, 6 color-coded Instrument Voices, and 80 verified zones', () => {
     expect(WORLDS).toHaveLength(6);
     expect(DRY_VOICES).toHaveLength(6);
     expect(TONE_MOODS).toHaveLength(6);
@@ -327,16 +334,20 @@ describe('Session -> Album Worlds -> Movements & 66-file 320kbps CC0 studio pack
     expect(ORGAN_ZONES).toHaveLength(6);
     expect(MARIMBA_ZONES).toHaveLength(6);
     expect(CHIME_ZONES).toHaveLength(4);
-    // Verify DFT-confirmed MIDI pitches for Harp, Horn, Organ, Marimba, Glass, and Hand Chimes
+    expect(STEELPAN_ZONES).toHaveLength(7);
+    expect(EGUITAR_ZONES).toHaveLength(7);
+    // Verify DFT-confirmed MIDI pitches for all acoustic sample zones
     expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
     expect(HORN_ZONES.map((z) => z.midi)).toEqual([36, 43, 50, 57, 60]);
     expect(ORGAN_ZONES.map((z) => z.midi)).toEqual([36, 42, 48, 54, 66, 78]);
     expect(MARIMBA_ZONES.map((z) => z.midi)).toEqual([48, 55, 65, 72, 79, 83]);
     expect(GLASS_ZONES.map((z) => z.midi)).toEqual([75, 78, 82, 86]);
     expect(CHIME_ZONES.map((z) => z.midi)).toEqual([60, 66, 72, 78]);
+    expect(STEELPAN_ZONES.map((z) => z.midi)).toEqual([55, 60, 64, 69, 72, 76, 81]);
+    expect(EGUITAR_ZONES.map((z) => z.midi)).toEqual([40, 45, 48, 51, 57, 60, 69]);
 
     const bank = new SampleBank('./');
-    expect(bank.getState().total).toBe(66);
+    expect(bank.getState().total).toBe(80);
   });
 
   it('plans Session Meta-Arc respecting stay, nearby, and journey drift scopes', () => {
@@ -366,23 +377,90 @@ describe('Session -> Album Worlds -> Movements & 66-file 320kbps CC0 studio pack
     expect(locked.reverbMix).toBeCloseTo(felt.reverbMix, 3);
   });
 
-  it('populates plain-English emotional feeling and elevation on every planned step', () => {
-    const q = buildProgressionQueue('Bb_minor', 6, {
+  it('never inserts unexpected silent Pause & Air dropouts and populates plain-English feeling', () => {
+    const q = buildProgressionQueue('Bb_minor', 12, {
       droneBias: 0.4,
-      silence: 0,
+      silence: 1.0, // Even at max legacy silence param, never drop playback unexpectedly
       evolveKeys: true,
       allowedChords: [],
       toneMood: 'melancholic',
       modulateEvery: 3,
-      rng: () => 0.3,
+      rng: () => 0.01,
     });
     for (const s of q) {
+      expect(s.isSilence).toBe(false);
       expect(s.feeling.length).toBeGreaterThan(2);
       expect(s.symbol.length).toBeGreaterThan(1);
       expect(s.elevation).toBeGreaterThanOrEqual(0);
       expect(s.elevation).toBeLessThanOrEqual(100);
     }
-    // ToneMood melancholic keeps modulations inside Bb/F/C minor palette
     expect(['Bb_minor', 'F_minor', 'C_minor']).toContain(q[3].scaleKey);
+  });
+
+  it('selects organic human phrasing grammars and eliminates mechanical rolls in glacial worlds', () => {
+    const subPedal = getWorldById('shadowed-vault').recipes[0].params; // Subterranean Pedal
+    expect(selectPhrasingGrammar(subPedal)).toBe('glacial');
+    const zeroGrav = getWorldById('orbital-steelpan').recipes[1].params; // Zero-Gravity Haze
+    expect(selectPhrasingGrammar(zeroGrav)).toBe('glacial');
+    const motif = createPhraseMotif(() => 0.2);
+    const glacialEvents = composeStepPerformance(
+      'glacial',
+      [38, 50, 57, 62],
+      SCALES.D_dorian,
+      subPedal,
+      motif,
+      0,
+      9000,
+      () => 0.4
+    );
+    // Pure glacial drone world emits zero piano/pluck/steelpan arpeggio rolls!
+    expect(glacialEvents.filter((e) => e.voice === 'piano' || e.voice === 'pluck' || e.voice === 'mallet')).toHaveLength(0);
+
+    // Solaris First Sleep selects solaris-cell and schedules steelpan + interlocking low bass pulse
+    const firstSleep = getWorldById('orbital-steelpan').recipes[0].params;
+    expect(selectPhrasingGrammar(firstSleep)).toBe('solaris-cell');
+    const solarisEvents = composeStepPerformance(
+      'solaris-cell',
+      [48, 55, 58, 62],
+      SCALES.C_minor,
+      firstSleep,
+      motif,
+      1,
+      8000,
+      () => 0.5
+    );
+    expect(solarisEvents.filter((e) => e.voice === 'mallet').length).toBeGreaterThan(8);
+
+    // Sunlit Memory Morning Pluck selects ambient-guitar and includes Hammock-style volume swells
+    const morningPluck = getWorldById('sunlit-memory').recipes[0].params;
+    expect(selectPhrasingGrammar(morningPluck)).toBe('ambient-guitar');
+    const guitarEvents = composeStepPerformance(
+      'ambient-guitar',
+      [45, 52, 57, 60],
+      SCALES.A_minor,
+      morningPluck,
+      motif,
+      0,
+      7200,
+      () => 0.5
+    );
+    expect(guitarEvents.some((e) => e.voice === 'pluck' && e.swelled === true)).toBe(true);
+    expect(guitarEvents.some((e) => e.voice === 'pluck' && !e.swelled)).toBe(true);
+
+    // Midnight Felt Piano uses lyrical-piano with open 2-note left-hand + rubato melody (not 4-note chord rolls)
+    const feltUpright = getWorldById('midnight-felt').recipes[0].params;
+    expect(selectPhrasingGrammar(feltUpright)).toBe('lyrical-piano');
+    const pianoEvents = composeStepPerformance(
+      'lyrical-piano',
+      [46, 53, 58, 61],
+      SCALES.Bb_minor,
+      feltUpright,
+      motif,
+      0,
+      7600,
+      () => 0.5
+    );
+    expect(pianoEvents.filter((e) => e.voice === 'piano').length).toBeGreaterThanOrEqual(4);
+    expect(pianoEvents.filter((e) => e.voice === 'piano').length).toBeLessThanOrEqual(7);
   });
 });

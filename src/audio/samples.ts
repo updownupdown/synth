@@ -1,18 +1,17 @@
 /**
- * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader (v5 320kbps Studio Pack).
+ * Hybrid CC0-1.0 / CC-BY-3.0 Studio Sample Manifest, Zone Mapper & Async Loader (v6 320kbps Pack).
  *
- * All 66 bundled samples are strictly CC0-1.0 (Public Domain), 320kbps CBR 44.1kHz stereo,
- * 28–30Hz subsonic high-passed, DC-cleaned, fuller natural decays, and DFT pitch-verified:
- *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (Simon Dalzell / Ivy Audio)
- *  - Chamber Cello & Viola Sections (susvib v1): Versilian Studios VSCO-2-CE
- *  - Orchestral French Horn (MOHorn sus v1): Versilian Studios VSCO-2-CE
- *  - Quiet Pipe Organ (Pedal & Manual 3): Versilian Studios VSCO-2-CE
- *  - Concert Clarinet (susLong v1): Versilian Studios VSCO-2-CE
- *  - Soft/Medium Marimba (Outrigger): Versilian VCSL
- *  - Bowed Vibraphone (Main): Versilian VCSL
- *  - Bowed Wine Glasses (Slow sustains): Versilian VCSL
- *  - Hand Chimes (Main sustains): Versilian VCSL
- *  - Concert Harp (mf): Versilian Studios VSCO-2-CE
+ * All 80 bundled samples are strictly permissive (CC0-1.0 Public Domain + CC-BY 3.0 Steel Drums),
+ * 320kbps CBR 44.1kHz stereo, 28–32Hz subsonic high-passed, peak-balanced, and DFT pitch-verified:
+ *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (CC0-1.0)
+ *  - Chamber Cello & Viola Sections (susvib v1): Versilian Studios VSCO-2-CE (CC0-1.0)
+ *  - Orchestral French Horn (MOHorn sus v1): Versilian Studios VSCO-2-CE (CC0-1.0)
+ *  - Quiet Pipe Organ (Pedal & Manual 3): Versilian Studios VSCO-2-CE (CC0-1.0)
+ *  - Concert Clarinet (susLong v1): Versilian Studios VSCO-2-CE (CC0-1.0)
+ *  - Clean Studio Electric Guitar (Emilyguitar soft): Karoryfer Samples (CC0-1.0)
+ *  - Real Acoustic Steel Drums: FluidR3_GM by Frank Wen (CC-BY 3.0)
+ *  - Soft/Medium Marimba, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes: Versilian VCSL (CC0-1.0)
+ *  - Concert Harp (mf): Versilian Studios VSCO-2-CE (CC0-1.0)
  *
  * Framework-free and unit-testable in Node via Vitest.
  */
@@ -87,7 +86,18 @@ export const CLARINET_ZONES: SampleZone[] = [
   { id: 'clar_as5', file: 'clar_as5.mp3', midi: 82, loopStart: 0.55, loopEnd: 4.1 },
 ];
 
-/** Exact DFT-verified MIDI notes for VCSL Outrigger Marimba (warm First Sleep wooden mallet body). */
+/** Real recorded Acoustic Steel Drums (FluidR3_GM, CC-BY 3.0 Frank Wen — Solaris First Sleep & Don't Blow It!). */
+export const STEELPAN_ZONES: SampleZone[] = [
+  { id: 'steel_g3', file: 'steel_g3.mp3', midi: 55 },
+  { id: 'steel_c4', file: 'steel_c4.mp3', midi: 60 },
+  { id: 'steel_e4', file: 'steel_e4.mp3', midi: 64 },
+  { id: 'steel_a4', file: 'steel_a4.mp3', midi: 69 },
+  { id: 'steel_c5', file: 'steel_c5.mp3', midi: 72 },
+  { id: 'steel_e5', file: 'steel_e5.mp3', midi: 76 },
+  { id: 'steel_a5', file: 'steel_a5.mp3', midi: 81 },
+];
+
+/** Exact DFT-verified MIDI notes for VCSL Outrigger Marimba (warm woody pulse under Solaris steelpan). */
 export const MARIMBA_ZONES: SampleZone[] = [
   { id: 'marimba_c2', file: 'marimba_c2.mp3', midi: 48 },
   { id: 'marimba_g2', file: 'marimba_g2.mp3', midi: 55 },
@@ -95,6 +105,17 @@ export const MARIMBA_ZONES: SampleZone[] = [
   { id: 'marimba_c4', file: 'marimba_c4.mp3', midi: 72 },
   { id: 'marimba_g4', file: 'marimba_g4.mp3', midi: 79 },
   { id: 'marimba_b4', file: 'marimba_b4.mp3', midi: 83 },
+];
+
+/** Clean Studio Electric Guitar (Karoryfer Emilyguitar, CC0-1.0 — Helios & Hammock!). */
+export const EGUITAR_ZONES: SampleZone[] = [
+  { id: 'eguitar_e2', file: 'eguitar_e2.mp3', midi: 40 },
+  { id: 'eguitar_a2', file: 'eguitar_a2.mp3', midi: 45 },
+  { id: 'eguitar_c3', file: 'eguitar_c3.mp3', midi: 48 },
+  { id: 'eguitar_eb3', file: 'eguitar_eb3.mp3', midi: 51 },
+  { id: 'eguitar_a3', file: 'eguitar_a3.mp3', midi: 57 },
+  { id: 'eguitar_c4', file: 'eguitar_c4.mp3', midi: 60 },
+  { id: 'eguitar_a4', file: 'eguitar_a4.mp3', midi: 69 },
 ];
 
 export const BOWED_VIBE_ZONES: SampleZone[] = [
@@ -188,7 +209,7 @@ export interface SampleBankState {
 }
 
 /**
- * Lazy-loading, fault-tolerant Web Audio buffer cache for all 66 CC0-1.0 320kbps studio samples.
+ * Lazy-loading, fault-tolerant Web Audio buffer cache for all 80 permissive 320kbps studio samples.
  * Never throws or blocks playback — synthesis fallbacks cover any zone before decode completes.
  */
 export class SampleBank {
@@ -209,7 +230,9 @@ export class SampleBank {
     for (const z of HORN_ZONES) files.add(z.file);
     for (const z of ORGAN_ZONES) files.add(z.file);
     for (const z of CLARINET_ZONES) files.add(z.file);
+    for (const z of STEELPAN_ZONES) files.add(z.file);
     for (const z of MARIMBA_ZONES) files.add(z.file);
+    for (const z of EGUITAR_ZONES) files.add(z.file);
     for (const z of BOWED_VIBE_ZONES) files.add(z.file);
     for (const z of GLASS_ZONES) files.add(z.file);
     for (const z of CHIME_ZONES) files.add(z.file);
@@ -252,8 +275,16 @@ export class SampleBank {
     return CLARINET_ZONES.some((z) => this.buffers.has(z.file));
   }
 
+  hasAnySteelpan(): boolean {
+    return STEELPAN_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
   hasAnyMarimba(): boolean {
     return MARIMBA_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyEGuitar(): boolean {
+    return EGUITAR_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyBowedVibe(): boolean {
