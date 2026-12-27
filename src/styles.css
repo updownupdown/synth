@@ -1288,3 +1288,511 @@ input[type='range'].fader {
     height: 62px;
   }
 }
+
+/* ================= V3: SESSION META-ARC & ALBUM WORLDS ================= */
+.world-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.meta-arc-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+}
+
+.meta-arc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.meta-arc-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta-duration {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.meta-arc-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-seg {
+  display: inline-flex;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.mini-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10px;
+  padding: 2.5px 7px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.mini-seg-btn:hover {
+  color: var(--text);
+}
+
+.mini-seg-btn.active {
+  background: var(--surface-active);
+  color: var(--accent-bright);
+}
+
+.meta-chapters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.meta-chapters::-webkit-scrollbar {
+  display: none;
+}
+
+.meta-chapter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.meta-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 5px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.meta-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.meta-chip.current {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.meta-chip-name {
+  font-weight: 500;
+}
+
+.meta-chip-min {
+  font-size: 9.5px;
+  color: var(--text-dim);
+}
+
+.meta-chip-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  opacity: 0.85;
+  transition: width 400ms linear;
+}
+
+.world-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.world-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.world-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: radial-gradient(circle at 18% 15%, rgba(236, 230, 218, 0.03), transparent 65%), var(--bg-panel);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 80ms ease;
+}
+
+.world-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.world-card.active {
+  background: linear-gradient(160deg, rgba(212, 169, 106, 0.09) 0%, var(--bg-elevated) 65%);
+  box-shadow: inset 0 0 0 1px rgba(236, 230, 218, 0.04);
+}
+
+.world-card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.world-card-name {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.15;
+}
+
+.world-card-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.world-voice-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3px;
+  padding-top: 2px;
+}
+
+.voice-pip-track {
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(236, 230, 218, 0.07);
+  overflow: hidden;
+  display: block;
+}
+
+.voice-pip-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 300ms ease;
+}
+
+/* Active World Recipes + Living Horizon Waveform */
+.recipe-bar {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-pad);
+  padding: 7px 11px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.recipe-wave-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+
+.recipe-bar-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recipe-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.recipe-world-label {
+  font-size: 12.5px;
+  margin-right: 2px;
+}
+
+.recipe-pill {
+  padding: 3.5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(18, 19, 24, 0.85);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.recipe-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.recipe-pill.active {
+  border-color: var(--accent);
+  background: var(--surface-active);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.recipe-pill.next-target {
+  border-style: dashed;
+  border-color: rgba(140, 178, 196, 0.55);
+  color: var(--mist);
+}
+
+.recipe-status {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+/* ================= V3: EMOTIONAL ELEVATION CURVE & TONE BAR ================= */
+.arc-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 11px 6px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.arc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.arc-tone-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tone-pill {
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.tone-pill:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.tone-pill.active {
+  border-color: var(--accent);
+  background: var(--surface-active);
+  color: var(--accent-bright);
+  font-weight: 500;
+}
+
+.arc-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.arc-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.arc-svg-wrap::-webkit-scrollbar {
+  display: none;
+}
+
+.arc-svg {
+  width: 100%;
+  min-width: 520px;
+  height: 112px;
+  display: block;
+}
+
+.arc-node {
+  cursor: pointer;
+}
+
+.arc-label-primary {
+  fill: var(--text-muted);
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  paint-order: stroke;
+  stroke: var(--bg-panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  transition: fill 120ms ease;
+}
+
+.arc-label-primary.now {
+  fill: var(--text);
+  font-weight: 600;
+}
+
+.arc-node:hover .arc-label-primary {
+  fill: var(--accent-bright);
+}
+
+.arc-label-sub {
+  fill: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.arc-label-sub.mod {
+  fill: var(--mist);
+}
+
+.arc-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(236, 230, 218, 0.06);
+}
+
+.arc-progress-fill {
+  height: 100%;
+  transition: width 90ms linear;
+}
+
+/* Plain-English primary chord pad title + quiet symbol sub-label */
+.chord-pad-feeling {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.15;
+}
+
+/* ================= V3: 6-AXIS COLOR-CODED RADAR + SLIDERS ================= */
+.radar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.radar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.radar-svg {
+  width: 100%;
+  max-width: 230px;
+  height: auto;
+  margin: 0 auto;
+  display: block;
+}
+
+.dry-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.voice-label-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .world-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .world-card {
+    padding: 7px 8px;
+    gap: 4px;
+  }
+  .world-card-name {
+    font-size: 13px;
+  }
+  .world-card-sub {
+    font-size: 10px;
+    -webkit-line-clamp: 1;
+  }
+  .meta-arc-bar {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .meta-duration {
+    display: none;
+  }
+  .recipe-bar {
+    padding: 6px 8px;
+  }
+  .recipe-status {
+    display: none;
+  }
+  .arc-panel {
+    padding: 6px 8px 5px;
+  }
+  .arc-svg {
+    height: 98px;
+  }
+  .chord-pad-feeling {
+    font-size: 11px;
+  }
+}

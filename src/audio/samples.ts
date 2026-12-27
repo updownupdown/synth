@@ -1,11 +1,13 @@
 /**
- * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader.
+ * Hybrid CC0-1.0 Micro-Sample Manifest, Zone Mapper & Async Loader (v3 Studio Pack).
  *
- * All bundled samples are strictly CC0-1.0 (Public Domain):
- *  - Upright Piano ("Knight Upright Piano", Player mic vl1 pianissimo + Pedal/Release foley):
- *    Versilian Community Sample Library (VCSL, sgossner/VCSL), recorded by Simon Dalzell (Ivy Audio)
- *  - Chamber Cello & Viola Sections (susvib soft v1, seamless equal-power interior loops):
- *    Versilian Studios Chamber Orchestra 2 Community Edition (VSCO-2-CE, sgossner/VSCO-2-CE)
+ * All 41 bundled samples are strictly CC0-1.0 (Public Domain), 128kbps 44.1kHz stereo,
+ * 30Hz subsonic high-passed, DC-cleaned, and DFT pitch-verified:
+ *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (Simon Dalzell / Ivy Audio)
+ *  - Chamber Cello & Viola Sections (susvib v1): Versilian Studios VSCO-2-CE
+ *  - Concert Clarinet (susLong v1): Versilian Studios VSCO-2-CE
+ *  - Bowed Vibraphone (Main): Versilian VCSL
+ *  - Concert Harp (mf): Versilian Studios VSCO-2-CE
  *
  * Framework-free and unit-testable in Node via Vitest.
  */
@@ -53,6 +55,31 @@ export const VIOLA_ZONES: SampleZone[] = [
   { id: 'viola_e5', file: 'viola_e5.mp3', midi: 76, loopStart: 0.7, loopEnd: 3.15 },
 ];
 
+export const CLARINET_ZONES: SampleZone[] = [
+  { id: 'clar_d3', file: 'clar_d3.mp3', midi: 50, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'clar_as3', file: 'clar_as3.mp3', midi: 58, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'clar_f4', file: 'clar_f4.mp3', midi: 65, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'clar_d5', file: 'clar_d5.mp3', midi: 74, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'clar_as5', file: 'clar_as5.mp3', midi: 82, loopStart: 0.55, loopEnd: 3.1 },
+];
+
+export const BOWED_VIBE_ZONES: SampleZone[] = [
+  { id: 'bvibe_a3', file: 'bvibe_a3.mp3', midi: 57, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'bvibe_e4', file: 'bvibe_e4.mp3', midi: 64, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'bvibe_g4', file: 'bvibe_g4.mp3', midi: 67, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'bvibe_d5', file: 'bvibe_d5.mp3', midi: 74, loopStart: 0.55, loopEnd: 3.1 },
+  { id: 'bvibe_a5', file: 'bvibe_a5.mp3', midi: 81, loopStart: 0.55, loopEnd: 3.1 },
+];
+
+/** Exact DFT-verified scientific-pitch MIDI notes for VSCO-2-CE Concert Harp. */
+export const HARP_ZONES: SampleZone[] = [
+  { id: 'harp_d3', file: 'harp_d3.mp3', midi: 38 },
+  { id: 'harp_c4', file: 'harp_c4.mp3', midi: 48 },
+  { id: 'harp_e4', file: 'harp_e4.mp3', midi: 52 },
+  { id: 'harp_d5', file: 'harp_d5.mp3', midi: 62 },
+  { id: 'harp_c6', file: 'harp_c6.mp3', midi: 72 },
+];
+
 export const FOLEY_FILES: FoleyManifest = {
   pedalOn: ['foley_ped_on_1.mp3', 'foley_ped_on_2.mp3'],
   pedalOff: ['foley_ped_off_1.mp3', 'foley_ped_off_2.mp3'],
@@ -67,7 +94,6 @@ export interface ZoneSelection {
 
 /**
  * Picks the nearest multisampled zone for `targetMidi` and computes exact equal-temperament playbackRate.
- * Minimizes pitch-shifting artifacts across the entire keyboard range.
  */
 export function selectNearestZone(zones: SampleZone[], targetMidi: number): ZoneSelection {
   if (zones.length === 0) {
@@ -88,16 +114,14 @@ export function selectNearestZone(zones: SampleZone[], targetMidi: number): Zone
 }
 
 /**
- * Computes smooth crossfade weights between the Chamber Cello Section and Viola Section
- * based on both MIDI register and the user's Formant control (0 = dark cello, 1 = airy viola/violin).
+ * Computes smooth crossfade weights between Chamber Cello Section and Viola Section
+ * based on both MIDI register and Formant control (0 = dark cello, 1 = airy viola/violin).
  */
 export function computeStringLayerWeights(midi: number, formant: number): { cello: number; viola: number } {
   const fm = Math.max(0, Math.min(1, formant));
-  // Register bias: below C3 (48) stays strongly cello; above E4 (64) opens toward viola
   const regBias = Math.max(0, Math.min(1, (midi - 46) / 22));
   const viola = Math.max(0, Math.min(1, fm * 0.65 + regBias * 0.55 - 0.12));
   const cello = Math.max(0, Math.min(1, 1 - viola * 0.78));
-  // Equal-power normalization so total loudness stays constant during morphs
   const norm = Math.hypot(cello, viola) || 1;
   return {
     cello: cello / norm,
@@ -114,8 +138,8 @@ export interface SampleBankState {
 }
 
 /**
- * Lazy-loading, fault-tolerant Web Audio buffer cache for our CC0-1.0 micro-sample pack.
- * Never throws or blocks playback — voices fall back gracefully to pure synthesis until decoded.
+ * Lazy-loading, fault-tolerant Web Audio buffer cache for all 41 CC0-1.0 studio samples.
+ * Never throws or blocks playback — synthesis fallbacks cover any zone before decode completes.
  */
 export class SampleBank {
   private buffers = new Map<string, AudioBuffer>();
@@ -132,6 +156,9 @@ export class SampleBank {
     for (const z of PIANO_ZONES) files.add(z.file);
     for (const z of CELLO_ZONES) files.add(z.file);
     for (const z of VIOLA_ZONES) files.add(z.file);
+    for (const z of CLARINET_ZONES) files.add(z.file);
+    for (const z of BOWED_VIBE_ZONES) files.add(z.file);
+    for (const z of HARP_ZONES) files.add(z.file);
     for (const f of FOLEY_FILES.pedalOn) files.add(f);
     for (const f of FOLEY_FILES.pedalOff) files.add(f);
     for (const f of FOLEY_FILES.release) files.add(f);
@@ -158,7 +185,18 @@ export class SampleBank {
     return CELLO_ZONES.some((z) => this.buffers.has(z.file)) || VIOLA_ZONES.some((z) => this.buffers.has(z.file));
   }
 
-  /** Resolves the best already-decoded zone for immediate glitch-free playback during progressive load. */
+  hasAnyClarinet(): boolean {
+    return CLARINET_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyBowedVibe(): boolean {
+    return BOWED_VIBE_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyHarp(): boolean {
+    return HARP_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
   getNearestLoadedZone(zones: SampleZone[], targetMidi: number): { selection: ZoneSelection; buffer: AudioBuffer } | null {
     const available = zones.filter((z) => this.buffers.has(z.file));
     if (available.length === 0) return null;
@@ -182,22 +220,32 @@ export class SampleBank {
     this.emit();
 
     const loadOne = async (file: string) => {
-      try {
-        const res = await fetch(`${this.baseUrl}samples/${file}`);
-        if (!res.ok) return;
-        const arr = await res.arrayBuffer();
-        const decoded = await ctx.decodeAudioData(arr);
-        this.buffers.set(file, decoded);
-        this.loadedCount = this.buffers.size;
-        this.emit();
-      } catch {
-        // Ignore individual decode/network issues; synthesis fallback covers any missing zone
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(`${this.baseUrl}samples/${file}`);
+          if (!res.ok) {
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 250));
+              continue;
+            }
+            return;
+          }
+          const arr = await res.arrayBuffer();
+          const decoded = await ctx.decodeAudioData(arr);
+          this.buffers.set(file, decoded);
+          this.loadedCount = this.buffers.size;
+          this.emit();
+          return;
+        } catch {
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 250));
+          }
+        }
       }
     };
 
-    // Load with modest concurrency so mobile browsers decode smoothly without audio dropouts
     this.loadingPromise = (async () => {
-      const concurrency = 4;
+      const concurrency = 3;
       let cursor = 0;
       const worker = async () => {
         while (cursor < this.allFiles.length) {

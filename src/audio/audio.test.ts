@@ -13,7 +13,16 @@ import {
 import { buildSteelpanPartials } from './mallet';
 import { ARTIST_PRESETS, interpolateArtistSpace } from './presets';
 import { SPACE_SPECS } from './reverb';
-import { CELLO_ZONES, computeStringLayerWeights, PIANO_ZONES, selectNearestZone, VIOLA_ZONES } from './samples';
+import {
+  BOWED_VIBE_ZONES,
+  CELLO_ZONES,
+  CLARINET_ZONES,
+  computeStringLayerWeights,
+  HARP_ZONES,
+  PIANO_ZONES,
+  selectNearestZone,
+  VIOLA_ZONES,
+} from './samples';
 import {
   createHannWindow,
   fftRadix2,
@@ -22,6 +31,14 @@ import {
   synthesizePaulStretchCloud,
 } from './shimmer';
 import { encodeWavPCM16 } from './wav';
+import {
+  blendSynthParams,
+  buildSessionMetaArc,
+  DRY_VOICES,
+  getWorldById,
+  TONE_MOODS,
+  WORLDS,
+} from './worlds';
 import {
   buildWorkletProcessorCode,
   makeFixedTapeCurve,
@@ -282,5 +299,69 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
     expect(octaves[0].detuneCents * octaves[1].detuneCents).toBeLessThan(0); // opposite detuning for liquid ring
     const horizon = ARTIST_PRESETS.find((p) => p.id === 'glass-horizon')!;
     expect(horizon.params.malletMix).toBeGreaterThan(0.6);
+  });
+});
+
+describe('Session -> Album Worlds -> Recipes & new CC0 studio zones (v3)', () => {
+  it('defines 6 cohesive Album Worlds, 6 color-coded Dry Voices, and 6 Emotional Tones', () => {
+    expect(WORLDS).toHaveLength(6);
+    expect(DRY_VOICES).toHaveLength(6);
+    expect(TONE_MOODS).toHaveLength(6);
+    for (const w of WORLDS) {
+      expect(w.recipes).toHaveLength(3);
+      expect(w.neighbors.length).toBeGreaterThanOrEqual(2);
+    }
+    expect(CLARINET_ZONES).toHaveLength(5);
+    expect(BOWED_VIBE_ZONES).toHaveLength(5);
+    expect(HARP_ZONES).toHaveLength(5);
+    // Verify DFT-confirmed Concert Harp MIDI pitches (scientific C4=60)
+    expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
+  });
+
+  it('plans Session Meta-Arc respecting stay, nearby, and journey drift scopes', () => {
+    const stay = buildSessionMetaArc('cathedral-strings', 'stay', 4, () => 0.2);
+    expect(stay.every((c) => c.worldId === 'cathedral-strings')).toBe(true);
+
+    const nearby = buildSessionMetaArc('cathedral-strings', 'nearby', 5, () => 0.1);
+    expect(nearby).toHaveLength(5);
+    const startWorld = getWorldById('cathedral-strings');
+    expect(startWorld.neighbors).toContain(nearby[1].worldId);
+
+    const journey = buildSessionMetaArc('orbital-steelpan', 'journey', 5, () => 0.4);
+    expect(journey[1].worldId).not.toBe('orbital-steelpan');
+  });
+
+  it('smoothly cosine-blends wet & dry parameters between Recipes and honors lockDryVoices', () => {
+    const solaris = getWorldById('orbital-steelpan').recipes[0].params;
+    const felt = getWorldById('midnight-felt').recipes[0].params;
+
+    const mid = blendSynthParams(solaris, felt, 0.5);
+    expect(mid.malletMix).toBeCloseTo((solaris.malletMix + felt.malletMix) / 2, 3);
+    expect(mid.pianoMix).toBeCloseTo((solaris.pianoMix + felt.pianoMix) / 2, 3);
+
+    const locked = blendSynthParams(solaris, felt, 1.0, { lockDryVoices: true });
+    expect(locked.malletMix).toBe(solaris.malletMix);
+    expect(locked.pianoMix).toBe(solaris.pianoMix);
+    expect(locked.reverbMix).toBeCloseTo(felt.reverbMix, 3);
+  });
+
+  it('populates plain-English emotional feeling and elevation on every planned step', () => {
+    const q = buildProgressionQueue('Bb_minor', 6, {
+      droneBias: 0.4,
+      silence: 0,
+      evolveKeys: true,
+      allowedChords: [],
+      toneMood: 'melancholic',
+      modulateEvery: 3,
+      rng: () => 0.3,
+    });
+    for (const s of q) {
+      expect(s.feeling.length).toBeGreaterThan(2);
+      expect(s.symbol.length).toBeGreaterThan(1);
+      expect(s.elevation).toBeGreaterThanOrEqual(0);
+      expect(s.elevation).toBeLessThanOrEqual(100);
+    }
+    // ToneMood melancholic keeps modulations inside Bb/F/C minor palette
+    expect(['Bb_minor', 'F_minor', 'C_minor']).toContain(q[3].scaleKey);
   });
 });

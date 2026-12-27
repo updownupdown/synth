@@ -2,6 +2,16 @@ export type ReverbSpace = 'room' | 'hall' | 'cathedral' | 'infinite';
 
 export type EngineSource = 'hybrid' | 'synth';
 
+export type ToneMood =
+  | 'auto'
+  | 'melancholic'
+  | 'bittersweet'
+  | 'weightless'
+  | 'shadowed'
+  | 'nostalgic';
+
+export type SessionScope = 'stay' | 'nearby' | 'journey';
+
 export type ScaleKey =
   | 'Bb_minor'
   | 'A_minor'
@@ -12,16 +22,32 @@ export type ScaleKey =
   | 'G_aeolian'
   | 'Fs_minor';
 
+export type VoiceKey =
+  | 'droneMix'
+  | 'pianoMix'
+  | 'malletMix'
+  | 'clarinetMix'
+  | 'pluckMix'
+  | 'subMix';
+
 export interface SynthParams {
   /** Active voice source: Hybrid CC0 Micro-Samples + Synth bus, or Pure Web Audio Synthesis. */
   source: EngineSource;
 
-  // Voices (0..1)
+  // Dry Ingredients — 6 Color-Coded Voices (0..1)
+  /** Bowed Chamber Strings (Cello & Viola) / Formant Drone. */
   droneMix: number;
+  /** Close-miked Felt Upright Piano. */
   pianoMix: number;
-  /** Solaris-style hammered steelpan / metallic mallet resonance (0..1). */
+  /** Solaris Hammered Steelpan + Bowed Vibraphone metallic resonance. */
   malletMix: number;
+  /** Breathy Concert Clarinet / Tape Reed Choir (Bing & Ruth). */
+  clarinetMix: number;
+  /** Muted Acoustic Harp / Guitar Pluck (Helios / Balmorhea). */
+  pluckMix: number;
+  /** Sub-Harmonic Bass & Deep Tape Weight. */
   subMix: number;
+  /** Room Air / Tape Floor (0..1). */
   airMix: number;
 
   // Bowed Drone / String Ensemble Shaping
@@ -46,10 +72,10 @@ export interface SynthParams {
   /** Close-miked mechanical key-bed, damper release & pedal foley (0..1). */
   foley: number;
 
-  // Space, Shimmer & Analog Tape
+  // Wet Ingredients — Space, Shimmer & Analog Tape
   reverbSpace: ReverbSpace;
   reverbMix: number;
-  /** Granular pitch-shifted octave/fifth shimmer fed into the reverb tail (0..1). */
+  /** AudioWorklet granular pitch-shifted octave/fifth shimmer fed into the reverb tail (0..1). */
   shimmer: number;
   /** Vintage tape wow & flutter pitch sag (0..1). */
   tapeWow: number;
@@ -58,7 +84,8 @@ export interface SynthParams {
   /** Soft tape saturation warmth (0..1). */
   warmth: number;
 
-  // Harmony & Generative Pacing
+  // Harmony, Tone & Evolution
+  toneMood: ToneMood;
   scaleKey: ScaleKey;
   /** When true (default), harmony organically modulates through related keys over time. */
   evolveKeys: boolean;
@@ -72,16 +99,49 @@ export interface SynthParams {
   master: number;
 }
 
+export interface RecipeDef {
+  id: string;
+  name: string;
+  tagline: string;
+  /** Recipe overrides merged into the active world's base sound. */
+  params: SynthParams;
+}
+
+export interface WorldDef {
+  id: string;
+  name: string;
+  short: string;
+  accent: string;
+  subtitle: string;
+  lineage: string;
+  blueprint: string;
+  defaultTone: Exclude<ToneMood, 'auto'>;
+  defaultScale: ScaleKey;
+  /** Adjacent / tangential worlds the Session naturally drifts toward. */
+  neighbors: string[];
+  /** 3 internal movement recipes ("tracks" inside the album world). */
+  recipes: RecipeDef[];
+}
+
+export interface SessionArcChapter {
+  uid: string;
+  worldId: string;
+  worldName: string;
+  worldShort: string;
+  accent: string;
+  metaPhase: string;
+  durationMin: number;
+  tone: Exclude<ToneMood, 'auto'>;
+}
+
 export interface ArtistPreset {
   id: string;
   name: string;
   short: string;
-  /** Normalized 2D coordinates on the Soundworld X–Y pad (0..1). */
   x: number;
   y: number;
   accent: string;
   subtitle: string;
-  /** Subtle musical lineage references credited in the Notes tab. */
   lineage: string;
   blueprint: string;
   confidence: 'Highest' | 'High' | 'Hybrid Live';
@@ -93,8 +153,9 @@ export interface ArtistPreset {
 export interface SavedPatch {
   id: string;
   name: string;
-  x: number;
-  y: number;
+  worldId?: string;
+  x?: number;
+  y?: number;
   params: SynthParams;
   savedAt: number;
 }
@@ -103,6 +164,14 @@ export interface ChordDef {
   id: string;
   roman: string;
   symbol: string;
+  /** Plain-English emotional title (primary UI label). */
+  feeling: string;
+  /** Plain-English harmonic pull (secondary hint). */
+  pull: string;
+  /** Visual direction indicator (◎, ↗, ↘, ⟶, ✦). */
+  dir: string;
+  /** Emotional lift / openness height (0..100) for the Elevation Curve graph. */
+  elevation: number;
   label: string;
   theoryRole: string;
   midi: number[];
@@ -115,6 +184,10 @@ export interface PlannedChordStep {
   chordIndex: number;
   roman: string;
   symbol: string;
+  feeling: string;
+  pull: string;
+  dir: string;
+  elevation: number;
   label: string;
   theoryRole: string;
   midi: number[];

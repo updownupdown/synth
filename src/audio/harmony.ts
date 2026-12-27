@@ -1,4 +1,5 @@
-import type { ChordDef, PlannedChordStep, ScaleKey } from './types';
+import type { ChordDef, PlannedChordStep, ScaleKey, ToneMood } from './types';
+import { TONE_MOODS } from './worlds';
 
 export interface ScaleSpec {
   id: ScaleKey;
@@ -29,7 +30,6 @@ function noteAt(root: number, semitones: number): string {
 }
 
 function buildMinorPalette(root: number, id: ScaleKey, label: string): ScaleSpec {
-  // Natural minor (Aeolian) with evocative neo-classical voicings (add9, sus2, maj7)
   const r = (semi: number) => noteAt(root, semi);
   return {
     id,
@@ -37,14 +37,14 @@ function buildMinorPalette(root: number, id: ScaleKey, label: string): ScaleSpec
     rootMidi: root,
     intervals: [0, 2, 3, 5, 7, 8, 10],
     chords: [
-      { id: 'i', roman: 'i', symbol: `${r(0)}m(add9)`, label: 'Tonic home', theoryRole: 'Tonic anchor', midi: [root - 12, root, root + 7, root + 14, root + 15] },
-      { id: 'VI', roman: '♭VI', symbol: `${r(8)}maj9`, label: 'Lydian lift', theoryRole: 'Submediant bloom', midi: [root - 4, root + 8, root + 12, root + 15, root + 19] },
-      { id: 'III', roman: '♭III', symbol: `${r(3)}add9`, label: 'Open horizon', theoryRole: 'Relative major', midi: [root - 9, root + 3, root + 10, root + 14, root + 19] },
-      { id: 'VII', roman: '♭VII', symbol: `${r(10)}sus`, label: 'Soft drift', theoryRole: 'Subtonic glide', midi: [root - 2, root + 5, root + 10, root + 14, root + 17] },
-      { id: 'iv', roman: 'iv', symbol: `${r(5)}m7`, label: 'Deep sorrow', theoryRole: 'Subdominant pull', midi: [root - 7, root + 5, root + 8, root + 12, root + 15] },
-      { id: 'v', roman: 'v', symbol: `${r(7)}m7`, label: 'Quiet shadow', theoryRole: 'Modal dominant', midi: [root - 5, root + 2, root + 7, root + 10, root + 14] },
-      { id: 'sus2', roman: 'i(sus2)', symbol: `${r(0)}sus2`, label: 'Still air', theoryRole: 'Open fifth pedal', midi: [root - 12, root - 5, root + 2, root + 7, root + 12] },
-      { id: 'maj7', roman: '♭VI(M7)', symbol: `${r(8)}maj7`, label: 'Vault bloom', theoryRole: 'Deceptive color', midi: [root - 4, root + 3, root + 7, root + 12, root + 14] },
+      { id: 'i', roman: 'i', symbol: `${r(0)}m(add9)`, feeling: 'Grounded Home', pull: 'Still anchor', dir: '◎', elevation: 28, label: 'Tonic home', theoryRole: 'Tonic anchor', midi: [root - 12, root, root + 7, root + 14, root + 15] },
+      { id: 'VI', roman: '♭VI', symbol: `${r(8)}maj9`, feeling: 'Warm Opening', pull: 'Lifts softly', dir: '↗', elevation: 64, label: 'Lydian lift', theoryRole: 'Submediant bloom', midi: [root - 4, root + 8, root + 12, root + 15, root + 19] },
+      { id: 'III', roman: '♭III', symbol: `${r(3)}add9`, feeling: 'Open Horizon', pull: 'Bittersweet glow', dir: '↗', elevation: 78, label: 'Open horizon', theoryRole: 'Relative major', midi: [root - 9, root + 3, root + 10, root + 14, root + 19] },
+      { id: 'VII', roman: '♭VII', symbol: `${r(10)}sus`, feeling: 'Suspended Drift', pull: 'Floats gently', dir: '⟶', elevation: 54, label: 'Soft drift', theoryRole: 'Subtonic glide', midi: [root - 2, root + 5, root + 10, root + 14, root + 17] },
+      { id: 'iv', roman: 'iv', symbol: `${r(5)}m7`, feeling: 'Tender Ache', pull: 'Pulls inward', dir: '↘', elevation: 40, label: 'Deep sorrow', theoryRole: 'Subdominant pull', midi: [root - 7, root + 5, root + 8, root + 12, root + 15] },
+      { id: 'v', roman: 'v', symbol: `${r(7)}m7`, feeling: 'Quiet Shadow', pull: 'Soft dusk turn', dir: '↘', elevation: 34, label: 'Quiet shadow', theoryRole: 'Modal dominant', midi: [root - 5, root + 2, root + 7, root + 10, root + 14] },
+      { id: 'sus2', roman: 'i(sus2)', symbol: `${r(0)}sus2`, feeling: 'Still Air', pull: 'Open fifth rest', dir: '◎', elevation: 46, label: 'Still air', theoryRole: 'Open fifth pedal', midi: [root - 12, root - 5, root + 2, root + 7, root + 12] },
+      { id: 'maj7', roman: '♭VI(M7)', symbol: `${r(8)}maj7`, feeling: 'Vault Bloom', pull: 'Luminous sigh', dir: '↗', elevation: 72, label: 'Vault bloom', theoryRole: 'Deceptive color', midi: [root - 4, root + 3, root + 7, root + 12, root + 14] },
     ],
   };
 }
@@ -57,14 +57,14 @@ function buildDorianPalette(root: number, id: ScaleKey, label: string): ScaleSpe
     rootMidi: root,
     intervals: [0, 2, 3, 5, 7, 9, 10],
     chords: [
-      { id: 'i', roman: 'i', symbol: `${r(0)}m(add9)`, label: 'Dorian home', theoryRole: 'Tonic anchor', midi: [root - 12, root, root + 7, root + 14, root + 15] },
-      { id: 'IV', roman: 'IV', symbol: `${r(5)}maj`, label: 'Warm light', theoryRole: 'Dorian ♮6 lift', midi: [root - 7, root + 5, root + 9, root + 12, root + 16] },
-      { id: 'VII', roman: '♭VII', symbol: `${r(10)}add9`, label: 'Soft breath', theoryRole: 'Subtonic release', midi: [root - 2, root + 5, root + 10, root + 14, root + 17] },
-      { id: 'III', roman: '♭III', symbol: `${r(3)}maj7`, label: 'Wide sky', theoryRole: 'Relative major', midi: [root - 9, root + 3, root + 10, root + 14, root + 19] },
-      { id: 'v', roman: 'v', symbol: `${r(7)}m7`, label: 'Dusk pedal', theoryRole: 'Gentle dominant', midi: [root - 5, root + 2, root + 7, root + 10, root + 14] },
-      { id: 'ii', roman: 'ii', symbol: `${r(2)}m7`, label: 'Gentle ache', theoryRole: 'Supertonic step', midi: [root - 10, root + 2, root + 5, root + 9, root + 12] },
-      { id: 'sus4', roman: 'i(sus4)', symbol: `${r(0)}sus4`, label: 'Hanging note', theoryRole: 'Suspended pedal', midi: [root - 12, root - 5, root + 5, root + 7, root + 14] },
-      { id: 'IVadd9', roman: 'IV(9)', symbol: `${r(5)}add9`, label: 'Amber glow', theoryRole: 'Bright cadence', midi: [root - 7, root, root + 5, root + 9, root + 14] },
+      { id: 'i', roman: 'i', symbol: `${r(0)}m(add9)`, feeling: 'Quiet Home', pull: 'Warm resting place', dir: '◎', elevation: 32, label: 'Dorian home', theoryRole: 'Tonic anchor', midi: [root - 12, root, root + 7, root + 14, root + 15] },
+      { id: 'IV', roman: 'IV', symbol: `${r(5)}maj`, feeling: 'Sunlit Lift', pull: 'Unexpected warmth', dir: '↗', elevation: 74, label: 'Warm light', theoryRole: 'Dorian ♮6 lift', midi: [root - 7, root + 5, root + 9, root + 12, root + 16] },
+      { id: 'VII', roman: '♭VII', symbol: `${r(10)}add9`, feeling: 'Soft Breath', pull: 'Exhales gently', dir: '↘', elevation: 54, label: 'Soft breath', theoryRole: 'Subtonic release', midi: [root - 2, root + 5, root + 10, root + 14, root + 17] },
+      { id: 'III', roman: '♭III', symbol: `${r(3)}maj7`, feeling: 'Wide Sky', pull: 'Expansive light', dir: '↗', elevation: 82, label: 'Wide sky', theoryRole: 'Relative major', midi: [root - 9, root + 3, root + 10, root + 14, root + 19] },
+      { id: 'v', roman: 'v', symbol: `${r(7)}m7`, feeling: 'Dusk Pedal', pull: 'Settles softly', dir: '↘', elevation: 38, label: 'Dusk pedal', theoryRole: 'Gentle dominant', midi: [root - 5, root + 2, root + 7, root + 10, root + 14] },
+      { id: 'ii', roman: 'ii', symbol: `${r(2)}m7`, feeling: 'Gentle Ache', pull: 'Nostalgic tug', dir: '↘', elevation: 44, label: 'Gentle ache', theoryRole: 'Supertonic step', midi: [root - 10, root + 2, root + 5, root + 9, root + 12] },
+      { id: 'sus4', roman: 'i(sus4)', symbol: `${r(0)}sus4`, feeling: 'Hanging Note', pull: 'Holds breath', dir: '⟶', elevation: 58, label: 'Hanging note', theoryRole: 'Suspended pedal', midi: [root - 12, root - 5, root + 5, root + 7, root + 14] },
+      { id: 'IVadd9', roman: 'IV(9)', symbol: `${r(5)}add9`, feeling: 'Amber Glow', pull: 'Warm radiance', dir: '↗', elevation: 78, label: 'Amber glow', theoryRole: 'Bright cadence', midi: [root - 7, root, root + 5, root + 9, root + 14] },
     ],
   };
 }
@@ -77,14 +77,14 @@ function buildLydianPalette(root: number, id: ScaleKey, label: string): ScaleSpe
     rootMidi: root,
     intervals: [0, 2, 4, 6, 7, 9, 11],
     chords: [
-      { id: 'I', roman: 'I(M7)', symbol: `${r(0)}maj7`, label: 'Lydian cloud', theoryRole: 'Radiant tonic', midi: [root - 12, root, root + 7, root + 11, root + 16] },
-      { id: 'II', roman: 'II', symbol: `${r(2)}add9`, label: 'Lifted sky', theoryRole: 'Lydian ♯4 lift', midi: [root - 10, root + 2, root + 6, root + 9, root + 14] },
-      { id: 'vi', roman: 'vi(9)', symbol: `${r(9)}m9`, label: 'Tender drift', theoryRole: 'Relative minor', midi: [root - 3, root + 4, root + 9, root + 11, root + 16] },
-      { id: 'iii', roman: 'iii(7)', symbol: `${r(4)}m7`, label: 'Weightless', theoryRole: 'Mediant float', midi: [root - 8, root + 4, root + 7, root + 11, root + 14] },
-      { id: 'V', roman: 'V(add9)', symbol: `${r(7)}add9`, label: 'Silver glow', theoryRole: 'Open dominant', midi: [root - 5, root + 2, root + 7, root + 9, root + 14] },
-      { id: 'I5', roman: 'I(5)', symbol: `${r(0)}5`, label: 'Pure drone', theoryRole: 'Fifth anchor', midi: [root - 12, root - 5, root, root + 7, root + 12] },
-      { id: 'IVdim', roman: '♯iv(ø)', symbol: `${r(6)}ø7`, label: 'Mist veil', theoryRole: 'Crystalline tension', midi: [root - 6, root + 6, root + 9, root + 12, root + 16] },
-      { id: 'Isus2', roman: 'I(sus2)', symbol: `${r(0)}sus2`, label: 'Quiet open', theoryRole: 'Suspended rest', midi: [root - 12, root + 2, root + 7, root + 11, root + 14] },
+      { id: 'I', roman: 'I(M7)', symbol: `${r(0)}maj7`, feeling: 'Zero Gravity', pull: 'Luminous cloud', dir: '◎', elevation: 62, label: 'Lydian cloud', theoryRole: 'Radiant tonic', midi: [root - 12, root, root + 7, root + 11, root + 16] },
+      { id: 'II', roman: 'II', symbol: `${r(2)}add9`, feeling: 'Orbital Lift', pull: 'Wondrous float', dir: '↗', elevation: 88, label: 'Lifted sky', theoryRole: 'Lydian ♯4 lift', midi: [root - 10, root + 2, root + 6, root + 9, root + 14] },
+      { id: 'vi', roman: 'vi(9)', symbol: `${r(9)}m9`, feeling: 'Distant Memory', pull: 'Soft minor shadow', dir: '↘', elevation: 44, label: 'Tender drift', theoryRole: 'Relative minor', midi: [root - 3, root + 4, root + 9, root + 11, root + 16] },
+      { id: 'iii', roman: 'iii(7)', symbol: `${r(4)}m7`, feeling: 'Weightless', pull: 'Gentle suspension', dir: '⟶', elevation: 58, label: 'Weightless', theoryRole: 'Mediant float', midi: [root - 8, root + 4, root + 7, root + 11, root + 14] },
+      { id: 'V', roman: 'V(add9)', symbol: `${r(7)}add9`, feeling: 'Silver Mist', pull: 'Open sky', dir: '↗', elevation: 76, label: 'Silver glow', theoryRole: 'Open dominant', midi: [root - 5, root + 2, root + 7, root + 9, root + 14] },
+      { id: 'I5', roman: 'I(5)', symbol: `${r(0)}5`, feeling: 'Pure Stillness', pull: 'Infinite drone', dir: '◎', elevation: 52, label: 'Pure drone', theoryRole: 'Fifth anchor', midi: [root - 12, root - 5, root, root + 7, root + 12] },
+      { id: 'IVdim', roman: '♯iv(ø)', symbol: `${r(6)}ø7`, feeling: 'Mist Veil', pull: 'Glass tension', dir: '⟶', elevation: 68, label: 'Mist veil', theoryRole: 'Crystalline tension', midi: [root - 6, root + 6, root + 9, root + 12, root + 16] },
+      { id: 'Isus2', roman: 'I(sus2)', symbol: `${r(0)}sus2`, feeling: 'Quiet Open', pull: 'Weightless rest', dir: '◎', elevation: 64, label: 'Quiet open', theoryRole: 'Suspended rest', midi: [root - 12, root + 2, root + 7, root + 11, root + 14] },
     ],
   };
 }
@@ -102,10 +102,7 @@ export const SCALES: Record<ScaleKey, ScaleSpec> = {
 
 export const SCALE_LIST: ScaleSpec[] = Object.values(SCALES);
 
-/**
- * Circle-of-fifths & modal pivot neighbors (sharing 5–6 common tones)
- * so automatic key evolution feels seamless and cinematic rather than abrupt.
- */
+/** Circle-of-fifths & modal pivot neighbors sharing 5–6 common tones for seamless key evolution. */
 export const RELATED_KEYS: Record<ScaleKey, ScaleKey[]> = {
   D_dorian: ['A_minor', 'G_aeolian', 'C_minor', 'Eb_lydian'],
   A_minor: ['D_dorian', 'Fs_minor', 'G_aeolian', 'C_minor'],
@@ -117,11 +114,7 @@ export const RELATED_KEYS: Record<ScaleKey, ScaleKey[]> = {
   Fs_minor: ['A_minor', 'D_dorian', 'Bb_minor', 'G_aeolian'],
 };
 
-/**
- * Smooth neo-classical voice leading:
- * Keeps the lowest bass note anchored cleanly, while shifting upper chord tones
- * by octaves to minimize total semitone leap from the previous voicing.
- */
+/** Smooth neo-classical voice leading minimizing upper-voice semitone leaps. */
 export function voiceLeadChord(prevNotes: number[] | null, nextTarget: number[]): number[] {
   if (!prevNotes || prevNotes.length === 0) return [...nextTarget];
 
@@ -134,7 +127,6 @@ export function voiceLeadChord(prevNotes: number[] | null, nextTarget: number[])
     const pitchClass = ((sortedTarget[i] % 12) + 12) % 12;
     const ref = prevUpper[Math.min(i - 1, prevUpper.length - 1)] ?? sortedTarget[i];
 
-    // Search closest octave candidate inside warm register [48..81] (C3..A5)
     let bestNote = sortedTarget[i];
     let bestDist = Infinity;
     for (let oct = 3; oct <= 6; oct++) {
@@ -167,7 +159,6 @@ export function chooseNextChordIndex(
 
   if (valid.length === 1) return valid[0];
 
-  // Structured 4-chord ground-bass cycle when closer to Chamber / Keys
   const cycle = [0, 1, 2, 3, 0, 4, 1, 5];
   if (droneBias < 0.55) {
     const candidate = cycle[step % cycle.length];
@@ -175,8 +166,7 @@ export function chooseNextChordIndex(
     const alt = valid.filter((c) => c !== currentIdx);
     return alt[Math.floor(rng() * alt.length)];
   }
-  // Glacial drone: linger gently on tonic/fifth/suspended colors, but still progress
-  if (valid.includes(currentIdx) && rng() < 0.22) return currentIdx;
+  if (valid.includes(currentIdx) && rng() < 0.2) return currentIdx;
   const preferred = [0, 6, 1, 2, 7, 3].filter((c) => valid.includes(c));
   const pool = preferred.length > 0 ? preferred : valid;
   const nonRepeat = pool.filter((c) => c !== currentIdx);
@@ -189,7 +179,7 @@ export interface ProgressionPlanOptions {
   silence: number;
   evolveKeys: boolean;
   allowedChords: number[];
-  /** Number of steps between smooth key modulations when evolveKeys is true (default 5..7). */
+  toneMood?: ToneMood;
   modulateEvery?: number;
   rng?: () => number;
 }
@@ -197,10 +187,8 @@ export interface ProgressionPlanOptions {
 let stepUidCounter = 1;
 
 /**
- * Generates the next planned harmonic step given the previous step, supporting:
- * - Organic circle-of-fifths / modal key evolution (when `evolveKeys` is true)
- * - Optional user chord-degree restrictions (`allowedChords`)
- * - Smooth voice-leading preview so UI can visualize the harmonic journey ahead of time
+ * Generates the next planned harmonic step with plain-English emotional labels as primary
+ * and chord symbols / theory roles cleanly attached as sub-labels.
  */
 export function planNextProgressionStep(
   prev: PlannedChordStep | null,
@@ -210,23 +198,29 @@ export function planNextProgressionStep(
 ): PlannedChordStep {
   const rng = opts.rng ?? Math.random;
   const modInterval = opts.modulateEvery ?? 6;
+  const toneMood = opts.toneMood ?? 'auto';
 
   let nextScaleKey: ScaleKey = prev ? prev.scaleKey : fallbackScaleKey;
   let isModulation = false;
 
-  // Modulate smoothly to a closely related key every ~6 steps when key evolution is unlocked
   if (prev && opts.evolveKeys && stepIndex > 0 && stepIndex % modInterval === 0) {
-    const neighbors = RELATED_KEYS[prev.scaleKey];
-    if (neighbors && neighbors.length > 0) {
-      nextScaleKey = neighbors[Math.floor(rng() * neighbors.length)];
+    const neighbors = RELATED_KEYS[prev.scaleKey] ?? [];
+    const toneSpec = TONE_MOODS.find((t) => t.id === toneMood);
+    // Prefer keys matching the chosen Emotional Tone when a specific mood is selected
+    let pool = neighbors;
+    if (toneMood !== 'auto' && toneSpec) {
+      const moodFiltered = toneSpec.preferredScales.filter((k) => k !== prev.scaleKey);
+      if (moodFiltered.length > 0) pool = moodFiltered;
+    }
+    if (pool.length > 0) {
+      nextScaleKey = pool[Math.floor(rng() * pool.length)];
       isModulation = nextScaleKey !== prev.scaleKey;
     }
   }
 
   const scale = SCALES[nextScaleKey];
-
-  // Choose chord index (when modulating into a new key, land cleanly on tonic or a permitted anchor)
   const validAllowed = opts.allowedChords.filter((i) => i >= 0 && i < scale.chords.length);
+
   let chordIndex: number;
   if (!prev || isModulation) {
     chordIndex = validAllowed.length > 0 ? validAllowed[0] : 0;
@@ -237,8 +231,8 @@ export function planNextProgressionStep(
   const chord = scale.chords[chordIndex % scale.chords.length];
   const voiced = voiceLeadChord(prev ? prev.midi : null, chord.midi);
 
-  // Occasional quiet breathing room (never on first step or modulation landing)
-  const isSilence = !isModulation && stepIndex > 1 && prev !== null && !prev.isSilence && rng() < opts.silence * 0.22;
+  const isSilence =
+    !isModulation && stepIndex > 1 && prev !== null && !prev.isSilence && rng() < opts.silence * 0.22;
 
   return {
     uid: `step-${stepUidCounter++}-${stepIndex}`,
@@ -246,7 +240,15 @@ export function planNextProgressionStep(
     scaleLabel: scale.label,
     chordIndex,
     roman: isSilence ? '—' : chord.roman,
-    symbol: isSilence ? 'Silence' : chord.symbol,
+    symbol: isSilence ? 'Breath' : chord.symbol,
+    feeling: isSilence ? 'Pause & Air' : isModulation ? 'New Horizon' : chord.feeling,
+    pull: isSilence
+      ? 'Tail dissolves'
+      : isModulation
+        ? `Shifts to ${scale.label}`
+        : chord.pull,
+    dir: isSilence ? '⋯' : isModulation ? '✦' : chord.dir,
+    elevation: isSilence ? 36 : chord.elevation,
     label: isSilence ? 'Breathing room' : chord.label,
     theoryRole: isSilence
       ? 'Rest / Decay tail'
@@ -277,7 +279,7 @@ export function buildProgressionQueue(
   return out;
 }
 
-/** Picks a sparse melodic felt-piano note belonging to the current chord or scale upper register. */
+/** Picks a sparse melodic note belonging to the current chord or scale upper register. */
 export function pickMelodicNote(chordNotes: number[], scale: ScaleSpec, rng: () => number = Math.random): number {
   if (rng() < 0.65 && chordNotes.length >= 2) {
     const pick = chordNotes[1 + Math.floor(rng() * (chordNotes.length - 1))];

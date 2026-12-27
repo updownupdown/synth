@@ -1,30 +1,29 @@
-# synth — Ambient & Chamber Soundworld Instrument
+# synth — Evolving Ambient & Chamber Soundworlds
 
-A phone-first, offline-capable Web Audio PWA for evolving ambient drones, close-miked felt upright piano, sustained chamber strings, analog tape space, and real-time harmonic exploration.
+A phone-first, offline-capable Web Audio PWA for continuous evolving ambient sessions, close-miked felt upright piano, sustained chamber strings, Solaris steelpan, tape-delayed clarinet, muted acoustic plucks, and zero-crackle analog space.
 
 Live app: **[updownupdown.github.io/synth](https://updownupdown.github.io/synth/)**
 
-## Highlights (v2)
+## Highlights (v3)
 
-- **Hybrid CC0 Micro-Sample + Synthesis Engine (`Hybrid Samples` / `Pure Synth` A/B)** — ~955 KB curated **CC0-1.0** sample pack routed through our analog tape, echo, and vault reverb bus:
-  - Close player-perspective pianissimo **Knight Upright Piano** (*Versilian VCSL*, Simon Dalzell / Ivy Audio) shaped through dynamic felt damping
-  - Seamlessly crossfade-looped **Chamber Cello & Viola Sections** (*Versilian Studios VSCO-2-CE*) morphed by register and Body/Formant control
-  - **Mechanical Key-Bed & Pedal Foley** blending real Knight Upright pedal/release recordings with procedural felt & wood resonance
-- **True Granular Shimmer & PaulStretch Cloud Freeze** — real-time `+12st` / `+7st` Hann-windowed granular shimmer fed into the convolution vault, plus a pure TypeScript radix-2 FFT phase-randomized **PaulStretch Freeze** that turns any played piano note or string chord into an endless stereo cloud.
-- **2D Soundworld X–Y Pad (8 Generalized Archetypes)** — smooth inverse-distance interpolation across *Glacial Vault*, *Glass Horizon*, *Chamber Elegy*, *Obsidian Mist*, *Cathedral Chamber*, *Warm Tape Keys*, *Subterranean Tape*, and *Intimate Felt*.
-- **Evolving Harmony & Live Visual Progression Timeline** — by default, chords and keys smoothly evolve across closely related modes (with optional **Lock Key** and **Restrict Chords** controls). The live **Harmonic Arc** strip previews upcoming chords with Roman numerals, chord symbols (`Dm(add9)`, `B♭maj9`), music-theory functions, key-modulation bridges, and click-to-jump playback.
-- **Streamlined 8 Core Sliders + Fine Tuning Drawer** — quick tactile control over the essentials (`Strings & Drone`, `Felt Piano`, `Brightness`, `Space Mix`, `Granular Shimmer`, `Tape Drift`, `Progression Pace`, `Master`), with deeper sound-design parameters tucked into an expandable **Fine Tuning** drawer.
-- **Live Stereo WAV Recording** — capture sessions directly to a 16-bit stereo `.wav` file.
+- **Session → Album Worlds → Wet+Dry Recipes** — Continuous multi-hour listening sessions (`Stay` / `Nearby` / `Journey` drift scopes, `1× / 4× / 12×` speed) that linger inside one cohesive Album World (*Cathedral Strings*, *Orbital Steelpan*, *Midnight Felt*, *Tape Clarinet*, *Sunlit Memory*, *Shadowed Vault*), smoothly evolving through its internal Recipes over minutes before organically shifting to a neighboring World.
+- **6 Color-Coded Dry Voices (41 Studio CC0-1.0 Samples, `2.16 MB`, `128kbps`)** — DC-cleaned, 30Hz subsonic high-passed, DFT pitch-verified:
+  - **Bowed Strings** (*VSCO-2-CE* Cello & Viola Sections, click-free staggered crossfade)
+  - **Felt Piano** (*Versilian VCSL* Knight Upright Piano `Player_vl1` + real pedal/release & procedural key-bed foley)
+  - **Solaris Steelpan** (Physically-modeled hammered steelpan droplets + *VCSL* Bowed Vibraphone sustain)
+  - **Tape Clarinet** (*VSCO-2-CE* Concert Clarinet `susLong v1`)
+  - **Muted Pluck** (*VSCO-2-CE* Concert Harp warm-filtered through tape)
+  - **Sub Tape** (Deep analog sub-harmonic weight)
+- **Emotional Elevation Curve & Voice-Leading Strands** — Pick an Emotional Tone (`Auto`, `Deep Melancholy`, `Bittersweet Glow`, `Weightless Orbital`, `Shadowed Mystery`, `Warm Blanket`) and follow upcoming harmony via plain-English feelings (`Grounded Home`, `Warm Opening`, `Tender Ache`, `New Horizon`) with chord symbols (`Dm(add9)`, `B♭maj9`) as quiet sub-labels.
+- **Zero-Crackle Audio-Thread DSP** — Off-main-thread `AudioWorkletNode` granular `+12st`/`+7st` shimmer & stereo capture, pop-free dual-convolver reverb crossfade, fixed tape WaveShaper with smooth drive gains, FFT **PaulStretch Cloud Freeze**, brickwall `±0.94` soft-ceiling limiter, and live stereo `.wav` recording.
 
-Zero copyrighted recordings are used or shipped. All bundled audio samples are strictly **CC0-1.0 (Public Domain)** and credited in the app's **Notes** tab.
+Zero copyrighted recordings are bundled. All audio samples are strictly **CC0-1.0 (Public Domain)** and credited in the app's **Notes** tab.
 
 ## Develop
 
 ```sh
 npm install
 npm run dev     # local dev server
-npm test        # unit tests (interpolation, key evolution, sample zones, FFT PaulStretch, foley, WAV)
+npm test        # unit tests (worlds, session drift, harmony, sample zones, FFT PaulStretch, anti-crackle DSP)
 npm run build   # type-check and production build to dist/
 ```
-
-Every push to `main` runs tests, builds, and deploys to GitHub Pages via `.github/workflows/deploy.yml`.
