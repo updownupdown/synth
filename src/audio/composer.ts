@@ -23,11 +23,13 @@ export type PhrasingGrammar =
 
 export interface ScheduledNoteEvent {
   timeMs: number;
-  voice: 'piano' | 'mallet' | 'pluck' | 'clarinet' | 'chime';
+  voice: 'piano' | 'mallet' | 'pluck' | 'clarinet' | 'chime' | 'pulse';
   midi: number;
   velocity: number;
   /** Optional swell-in flag (e.g., Hammock volume-pedal electric guitar swell). */
   swelled?: boolean;
+  /** Optional starting MIDI pitch for expressive slide/bend guitar glides (Helios). */
+  bendFromMidi?: number;
 }
 
 export interface MotifMemory {
@@ -222,77 +224,80 @@ export function composeStepPerformance(
   }
 
   if (grammar === 'ambient-guitar') {
-    // Warm Clean Electric Guitar (Helios / Hammock) — fingerpicked syncopated cell + volume swells!
+    // Warm Clean Electric Guitar (Helios / Hammock) — continuous flowing bed + singing slide/swelled melody!
     const bass = rootMidi < 40 ? rootMidi + 12 : rootMidi;
     const mid1 = at(1) < 48 ? at(1) + 12 : at(1);
     const mid2 = at(2) < 52 ? at(2) + 12 : at(2);
     const high = scaleStepFrom(mid2, motif.intervals[stepIndex % motif.intervals.length], scale);
 
-    // Gentle Hammock-style volume-swelled guitar chord cloud on arrival & peak steps
-    if (stepIndex === 0 || stepIndex === 3 || params.reverbMix > 0.64) {
-      events.push({ timeMs: 80, voice: 'pluck', midi: mid1, velocity: 0.46 * phraseIntensity, swelled: true });
-      events.push({ timeMs: 360, voice: 'pluck', midi: mid2, velocity: 0.42 * phraseIntensity, swelled: true });
+    // Pure Hammock volume-pedal cloud mode when reverbMix is very high and droneMix is strong
+    if (params.reverbMix >= 0.78 && params.droneMix >= 0.55) {
+      events.push({ timeMs: 120, voice: 'pluck', midi: mid1, velocity: 0.58 * phraseIntensity, swelled: true });
+      events.push({ timeMs: Math.round(chordMs * 0.28), voice: 'pluck', midi: mid2, velocity: 0.54 * phraseIntensity, swelled: true });
+      events.push({ timeMs: Math.round(chordMs * 0.58), voice: 'pluck', midi: Math.min(72, high), velocity: 0.48 * phraseIntensity, swelled: true });
+      return events;
     }
 
-    // Relaxed human fingerpicking pattern (NOT a mechanical loop — varies between steps!)
-    const pattern =
-      stepIndex % 2 === 0
-        ? [
-            { dt: 0.02, m: bass, v: 0.56 },
-            { dt: 0.18, m: mid2, v: 0.42 },
-            { dt: 0.34, m: high, v: 0.48 },
-            { dt: 0.52, m: mid1, v: 0.38 },
-            { dt: 0.72, m: mid2, v: 0.44 },
-          ]
-        : [
-            { dt: 0.04, m: bass, v: 0.52 },
-            { dt: 0.24, m: mid1, v: 0.4 },
-            { dt: 0.46, m: high, v: 0.5 },
-            { dt: 0.68, m: scaleStepFrom(high, -1, scale), v: 0.36 },
-          ];
-
-    for (const p of pattern) {
-      const t = Math.round(chordMs * p.dt + (rng() - 0.5) * 45);
-      if (t >= 0 && t < chordMs - 300) {
+    // Flowing Helios-style warm eighth-note guitar accompaniment
+    const stepMs = Math.max(320, Math.min(410, params.pace * 56));
+    const arp = [bass, mid2, mid1, mid2, bass, mid1, mid2, mid1];
+    let t = 50;
+    let slot = 0;
+    while (t < chordMs - 260) {
+      if (slot % 8 !== 7) {
         events.push({
-          timeMs: t,
+          timeMs: Math.round(t + (rng() - 0.5) * 18),
           voice: 'pluck',
-          midi: Math.min(72, Math.max(40, p.m)),
-          velocity: p.v * phraseIntensity,
+          midi: Math.min(72, Math.max(40, arp[slot % arp.length])),
+          velocity: (slot % 4 === 0 ? 0.46 : 0.34) * phraseIntensity,
+          swelled: false,
         });
       }
+      t += stepMs;
+      slot++;
     }
 
-    // Soft felt piano echo on odd steps if piano is in the mix
-    if (params.pianoMix >= 0.3 && stepIndex % 2 === 1) {
+    // Expressive singing slide/swelled electric guitar lead phrases floating on top
+    const lead1 = Math.min(72, Math.max(54, high));
+    const lead2 = Math.min(72, Math.max(54, scaleStepFrom(high, stepIndex % 2 === 0 ? 1 : -1, scale)));
+    events.push({
+      timeMs: Math.round(chordMs * 0.14),
+      voice: 'pluck',
+      midi: lead1,
+      velocity: 0.62 * phraseIntensity,
+      swelled: true,
+      bendFromMidi: lead1 - 2,
+    });
+    if (chordMs >= 4600) {
       events.push({
-        timeMs: Math.round(chordMs * 0.58),
-        voice: 'piano',
-        midi: high,
-        velocity: 0.34 * phraseIntensity,
+        timeMs: Math.round(chordMs * 0.56),
+        voice: 'pluck',
+        midi: lead2,
+        velocity: 0.54 * phraseIntensity,
+        swelled: true,
       });
     }
     return events;
   }
 
   if (grammar === 'rippling-felt') {
-    // Joep Beving "Impermanence" — soft, continuous breathing felt-piano ripples
-    const bass = rootMidi < 43 ? rootMidi + 12 : rootMidi;
-    const arp = [bass, at(1) + 12, at(2) + 12, at(3) + 12, at(2) + 12, at(1) + 12].map((m) =>
-      m > 76 ? m - 12 : m < 45 ? m + 12 : m
+    // Joep Beving "Impermanence" — soft, continuous liquid felt-piano ripples (~170ms) + held bass
+    const bass = rootMidi < 40 ? rootMidi + 12 : rootMidi;
+    events.push({ timeMs: 25, voice: 'piano', midi: bass, velocity: 0.56 * phraseIntensity });
+    const arp = [at(1) + 12, at(2) + 12, at(3) + 12, at(2) + 12, at(3) + 12, at(1) + 12].map((m) =>
+      m > 74 ? m - 12 : m < 50 ? m + 12 : m
     );
-    const stepMs = Math.max(230, Math.min(310, params.pace * 48));
-    let t = 90;
+    const stepMs = Math.max(162, Math.min(205, params.pace * 32));
+    let t = 80;
     let idx = 0;
-    while (t < chordMs - 340) {
-      // Gentle breathing wave in velocity (human wrist motion)
-      const wave = 0.7 + 0.3 * Math.sin((idx / 6) * Math.PI);
+    while (t < chordMs - 160) {
+      const wave = 0.72 + 0.28 * Math.sin((idx / 6) * Math.PI);
       const isDownbeat = idx % 6 === 0;
       events.push({
-        timeMs: Math.round(t + (rng() - 0.5) * 20),
+        timeMs: Math.round(t + (rng() - 0.5) * 12),
         voice: 'piano',
         midi: arp[idx % arp.length],
-        velocity: (isDownbeat ? 0.52 : 0.34) * wave * phraseIntensity,
+        velocity: (isDownbeat ? 0.44 : 0.32) * wave * phraseIntensity,
       });
       t += stepMs;
       idx++;

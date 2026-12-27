@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Lock, RefreshCw, Sparkles } from 'lucide-react';
+import { BookOpen, Compass, Disc3, Lock, RefreshCw, Sparkles, X } from 'lucide-react';
+import { getSongStudyById, SONG_STUDIES } from '../audio/studies';
+import { explainChordTheory } from '../audio/theory';
 import type {
   PlannedChordStep,
   SessionArcChapter,
@@ -19,9 +21,10 @@ interface LivingStageProps {
   instrumentDrift: boolean;
   driftSpeed: number;
   sessionArc: SessionArcChapter[];
+  activeStudyId: string | null;
+  manualOverrides: string[];
   params: SynthParams;
   progression: PlannedChordStep[];
-  phraseStepIndex: number;
   activeScaleLabel: string;
   autoComposing: boolean;
   stepStartedAt: number;
@@ -30,6 +33,7 @@ interface LivingStageProps {
   getVoiceLevels: () => Record<VoiceKey, number>;
   onSelectWorld: (worldId: string, recipeIdx?: number) => void;
   onSelectRecipe: (recipeIdx: number) => void;
+  onSelectStudy: (studyId: string | null) => void;
   onJumpChapter: (index: number) => void;
   onChangeScope: (scope: SessionScope) => void;
   onChangeDriftSpeed: (mult: number) => void;
@@ -40,7 +44,7 @@ interface LivingStageProps {
   onToggleInstrumentDrift: () => void;
 }
 
-/** Crisp custom minimalist SVG icons for each of the 6 instrument voices. */
+/** Crisp minimalist SVG icons for each of the 6 instrument voices. */
 function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
   switch (voice) {
     case 'droneMix':
@@ -97,7 +101,15 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
   }
 }
 
-/** Evaluates smooth cubic Bezier curve Y at an arbitrary X across `pts`. */
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16) || 216;
+  const g = parseInt(clean.slice(2, 4), 16) || 175;
+  const b = parseInt(clean.slice(4, 6), 16) || 114;
+  return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+}
+
+/** Smooth hermite S-curve interpolation across sorted control points. */
 function sampleCurveY(pts: Array<{ x: number; y: number }>, x: number): number {
   if (pts.length === 0) return 100;
   if (x <= pts[0].x) return pts[0].y;
@@ -108,28 +120,11 @@ function sampleCurveY(pts: Array<{ x: number; y: number }>, x: number): number {
     if (x >= p0.x && x <= p1.x) {
       const span = Math.max(0.0001, p1.x - p0.x);
       const t = (x - p0.x) / span;
-      // Smooth hermite S-curve matches horizontal-tangent cubic Bezier closely and is O(1) exact in X!
       const s = t * t * (3 - 2 * t);
       return p0.y + (p1.y - p0.y) * s;
     }
   }
   return pts[pts.length - 1].y;
-}
-
-function evalSegment(p0: { x: number; y: number }, p1: { x: number; y: number }, t: number) {
-  const u = Math.max(0, Math.min(1, t));
-  const x = p0.x + (p1.x - p0.x) * u;
-  const s = u * u * (3 - 2 * u);
-  const y = p0.y + (p1.y - p0.y) * s;
-  return { x, y };
-}
-
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16) || 216;
-  const g = parseInt(clean.slice(2, 4), 16) || 175;
-  const b = parseInt(clean.slice(4, 6), 16) || 114;
-  return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
 }
 
 export function LivingStage({
@@ -142,9 +137,10 @@ export function LivingStage({
   instrumentDrift,
   driftSpeed,
   sessionArc,
+  activeStudyId,
+  manualOverrides,
   params,
   progression,
-  phraseStepIndex,
   activeScaleLabel,
   autoComposing,
   stepStartedAt,
@@ -153,6 +149,7 @@ export function LivingStage({
   getVoiceLevels,
   onSelectWorld,
   onSelectRecipe,
+  onSelectStudy,
   onJumpChapter,
   onChangeScope,
   onChangeDriftSpeed,
@@ -162,13 +159,16 @@ export function LivingStage({
   onChangeVoice,
   onToggleInstrumentDrift,
 }: LivingStageProps) {
-  const [worldsExpanded, setWorldsExpanded] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState<'studies' | 'worlds'>('studies');
+  const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
 
-  const stageWrapRef = useRef<HTMLDivElement | null>(null);
   const curveBoxRef = useRef<HTMLDivElement | null>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const curveCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const nodeGroupRefs = useRef<Array<SVGGElement | null>>([]);
+  const nowDotRef = useRef<SVGGElement | null>(null);
+
   const voiceGlowRefs = useRef<Record<VoiceKey, HTMLDivElement | null>>({
     droneMix: null,
     pianoMix: null,
@@ -186,8 +186,29 @@ export function LivingStage({
     subMix: null,
   });
 
-  // Measure actual full-width curve container so canvas + SVG nodes match 1:1 edge-to-edge (zero left void!)
-  const [curveSize, setCurveSize] = useState({ width: 780, height: 220 });
+  // Track the chord that just passed off the left edge so the scrolling curve extends smoothly past NOW!
+  const prevStepRef = useRef<PlannedChordStep | null>(null);
+  const lastHeadUidRef = useRef<string | null>(null);
+  const steps = progression.slice(0, 6);
+  const currentHead = steps[0] ?? null;
+  if (currentHead && lastHeadUidRef.current && lastHeadUidRef.current !== currentHead.uid) {
+    // Head just shifted forward; keep previous head for silky left-edge continuity
+  }
+  useEffect(() => {
+    if (!currentHead) return;
+    if (lastHeadUidRef.current && lastHeadUidRef.current !== currentHead.uid) {
+      setInspectedIdx(null);
+    }
+    return () => {
+      if (currentHead) {
+        prevStepRef.current = currentHead;
+        lastHeadUidRef.current = currentHead.uid;
+      }
+    };
+  }, [currentHead]);
+
+  // Measure actual full-width curve container 1:1
+  const [curveSize, setCurveSize] = useState({ width: 780, height: 196 });
   useEffect(() => {
     const el = curveBoxRef.current;
     if (!el) return;
@@ -195,8 +216,8 @@ export function LivingStage({
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         setCurveSize({
-          width: Math.max(540, Math.round(rect.width)),
-          height: Math.max(185, Math.round(rect.height)),
+          width: Math.max(320, Math.round(rect.width)),
+          height: Math.max(176, Math.round(rect.height)),
         });
       }
     };
@@ -207,114 +228,55 @@ export function LivingStage({
   }, []);
 
   const activeWorld = getWorldById(activeWorldId);
+  const activeStudy = activeStudyId ? getSongStudyById(activeStudyId) : null;
+  const stageAccent = activeStudy ? activeStudy.accent : activeWorld.accent;
   const activeRecipe = activeWorld.recipes[activeRecipeIdx % activeWorld.recipes.length];
   const targetRecipe = activeWorld.recipes[targetRecipeIdx % activeWorld.recipes.length];
   const totalSessionMin = sessionArc.reduce((sum, c) => sum + c.durationMin, 0);
 
-  const steps = progression.slice(0, 6);
-  const activeIdx = Math.max(0, Math.min(Math.max(0, steps.length - 1), phraseStepIndex));
-  const currentStep = steps[activeIdx];
-
   const W = curveSize.width;
   const H = curveSize.height;
-  const padLeft = 86; // Room for fixed Y-axis scale labels ("Open" / "Deep")
-  const padRight = 56;
-  const topY = 48;
-  const botY = H - 46;
+  const isCompact = W < 520;
+  // Current chord dot is ALWAYS anchored clearly near the left edge; upcoming chords glide smoothly leftward!
+  const nowX = isCompact ? 82 : 118;
+  const visibleSlots = isCompact ? 3.2 : 4.6;
+  const stepSpacing = (W - nowX - 36) / visibleSlots;
+  const topY = 44;
+  const botY = H - 36;
 
-  // Fixed Y-axis mapping: elevation 0 (Deep / Grounded) -> botY, elevation 100 (Open / Bright) -> topY
-  // Only smoothly glides when a brand-new 6-step phrase loads — NEVER recalibrates between steps!
-  const targetYs = steps.map((s) => botY - (s.elevation / 100) * (botY - topY));
-  const [smoothYs, setSmoothYs] = useState<number[]>(targetYs);
-  const smoothYsRef = useRef<number[]>(targetYs);
-  const targetYsRef = useRef<number[]>(targetYs);
-  targetYsRef.current = targetYs;
+  const elevToY = (elev: number) => botY - (Math.max(0, Math.min(100, elev)) / 100) * (botY - topY);
 
-  const phraseSig = `${W}:${H}:${steps.map((s) => `${s.uid}:${s.elevation}`).join('|')}`;
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      const cur = smoothYsRef.current;
-      const tgt = targetYsRef.current;
-      let changed = cur.length !== tgt.length;
-      const next = tgt.map((ty, i) => {
-        const cy = cur[i] ?? ty;
-        const diff = ty - cy;
-        if (Math.abs(diff) > 0.35) {
-          changed = true;
-          return cy + diff * 0.16;
-        }
-        return ty;
-      });
-      smoothYsRef.current = next;
-      if (changed) {
-        setSmoothYs(next);
-        raf = requestAnimationFrame(tick);
-      }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [phraseSig]);
-
-  const points = steps.map((s, i) => {
-    const x =
-      steps.length <= 1
-        ? (padLeft + W - padRight) / 2
-        : padLeft + (i / (steps.length - 1)) * (W - padLeft - padRight);
-    const y = smoothYs[i] ?? botY - (s.elevation / 100) * (botY - topY);
-    return { x, y, step: s };
-  });
-
-  const pointsRef = useRef(points);
-  pointsRef.current = points;
-
-  // On narrow phone screens where the 6-step curve scrolls horizontally, gently keep the active step in view
-  useEffect(() => {
-    const wrap = curveBoxRef.current;
-    const activePt = pointsRef.current[activeIdx];
-    if (!wrap || !activePt) return;
-    if (wrap.scrollWidth > wrap.clientWidth + 8) {
-      const targetLeft = Math.max(
-        0,
-        Math.min(wrap.scrollWidth - wrap.clientWidth, activePt.x - wrap.clientWidth * 0.5)
-      );
-      wrap.scrollTo({ left: targetLeft, behavior: 'smooth' });
-    }
-  }, [activeIdx, W]);
+  // Refs for zero-re-render 60fps animation loop
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
   const paramsRef = useRef(params);
   paramsRef.current = params;
-  const accentRef = useRef(activeWorld.accent);
-  accentRef.current = activeWorld.accent;
+  const accentRef = useRef(stageAccent);
+  accentRef.current = stageAccent;
   const autoRef = useRef(autoComposing);
   autoRef.current = autoComposing;
-  const activeIdxRef = useRef(activeIdx);
-  activeIdxRef.current = activeIdx;
-  const sizeRef = useRef(curveSize);
-  sizeRef.current = curveSize;
+  const geomRef = useRef({ W, H, nowX, stepSpacing, topY, botY });
+  geomRef.current = { W, H, nowX, stepSpacing, topY, botY };
 
-  // Unified 60fps animation loop:
-  // 1) Rich multi-instrument ambient color aura behind the whole stage
-  // 2) Unified vibrating Tone Curve (live audio waveform rides DIRECTLY along the Tone Curve!)
-  // 3) Glowing travelling playhead walking left -> right across fixed steps 0..5
-  // 4) Live pulsing instrument halos + activity meters in the bottom dock
   useEffect(() => {
     let raf = 0;
     const timeBuf = new Uint8Array(256);
     let phase = 0;
+    let smoothRms = 0; // Heavily smoothed macro musical swell trend (calm, zero jitter!)
 
     const frame = () => {
-      phase += 0.015;
+      phase += 0.01;
       const levels = getVoiceLevels();
 
-      // 1. Live Instrument Dock halos & activity shimmer
+      // 1. Live Instrument Dock halos & activity bars
       for (const v of DRY_VOICES) {
         const live = levels[v.key] ?? 0;
         const mix = paramsRef.current[v.key];
-        const energy = Math.min(1, Math.max(mix * 0.25, live));
+        const energy = Math.min(1, Math.max(mix * 0.22, live));
         const glowEl = voiceGlowRefs.current[v.key];
         if (glowEl) {
-          glowEl.style.opacity = (0.18 + energy * 0.82).toFixed(3);
-          glowEl.style.transform = `scale(${(0.92 + live * 0.34).toFixed(3)})`;
+          glowEl.style.opacity = (0.16 + energy * 0.84).toFixed(3);
+          glowEl.style.transform = `scale(${(0.92 + live * 0.3).toFixed(3)})`;
         }
         const meterEl = voiceMeterRefs.current[v.key];
         if (meterEl) {
@@ -324,39 +286,25 @@ export function LivingStage({
         }
       }
 
-      // 2. Step progress & smooth left-to-right playhead along active segment (idx -> idx+1)
+      // 2. Compute smooth conveyor scroll progress (0 -> 1 over chord duration)
       let stepT = 0;
       if (autoRef.current && stepStartedAt > 0 && stepDurationMs > 0) {
         stepT = Math.max(0, Math.min(1, (performance.now() - stepStartedAt) / stepDurationMs));
       }
-      if (progressBarRef.current) {
-        progressBarRef.current.style.width = `${(stepT * 100).toFixed(2)}%`;
-      }
 
-      const pts = pointsRef.current;
-      const idx = Math.max(0, Math.min(pts.length - 1, activeIdxRef.current));
-      let playhead: { x: number; y: number } = pts[idx] ? { x: pts[idx].x, y: pts[idx].y } : { x: padLeft, y: 110 };
-      if (pts.length >= 2 && autoRef.current) {
-        if (idx < pts.length - 1) {
-          playhead = evalSegment(pts[idx], pts[idx + 1], stepT);
-        } else {
-          // On final step (5), gently breathe in place before fresh phrase starts
-          playhead = { x: pts[idx].x, y: pts[idx].y };
-        }
-      }
-
-      // Measure live audio waveform & RMS once per frame
-      let rms = 0;
+      // Measure slow, calm macro RMS trend (no fast jittery sine shaking!)
+      let instRms = 0;
       if (analyser) {
         analyser.getByteTimeDomainData(timeBuf);
         for (let i = 0; i < timeBuf.length; i++) {
           const v = (timeBuf[i] - 128) / 128;
-          rms += v * v;
+          instRms += v * v;
         }
-        rms = Math.sqrt(rms / timeBuf.length);
+        instRms = Math.sqrt(instRms / timeBuf.length);
       }
+      smoothRms += (instRms - smoothRms) * 0.06;
 
-      // Identify top 3 active instruments for rich atmospheric color washes
+      // Top active instruments for rich, calm ambient washes
       const sorted = [...DRY_VOICES].sort(
         (a, b) =>
           (levels[b.key] + paramsRef.current[b.key] * 0.55) -
@@ -364,12 +312,10 @@ export function LivingStage({
       );
       const lead = sorted[0];
       const second = sorted[1];
-      const third = sorted[2];
-      const leadEnergy = Math.max(0.28, levels[lead.key] ?? 0, paramsRef.current[lead.key] * 0.45);
-      const secEnergy = Math.max(0.2, levels[second.key] ?? 0, paramsRef.current[second.key] * 0.35);
-      const thirdEnergy = Math.max(0.14, levels[third.key] ?? 0, paramsRef.current[third.key] * 0.25);
+      const leadEnergy = Math.max(0.24, levels[lead.key] ?? 0, paramsRef.current[lead.key] * 0.42);
+      const secEnergy = Math.max(0.18, levels[second.key] ?? 0, paramsRef.current[second.key] * 0.32);
 
-      // 3. Stage atmospheric color backdrop (richer, brighter nocturnal glow!)
+      // 3. Calm atmospheric color backdrop
       const bgCanvas = bgCanvasRef.current;
       if (bgCanvas) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -385,46 +331,71 @@ export function LivingStage({
           if (ctx) {
             ctx.save();
             ctx.scale(dpr, dpr);
-            const w = rect.width;
-            const h = rect.height;
-            ctx.clearRect(0, 0, w, h);
+            const bw = rect.width;
+            const bh = rect.height;
+            ctx.clearRect(0, 0, bw, bh);
 
-            const cx1 = w * (0.24 + Math.sin(phase * 0.55) * 0.08);
-            const cy1 = h * (0.42 + Math.cos(phase * 0.42) * 0.08);
-            const g1 = ctx.createRadialGradient(cx1, cy1, 10, cx1, cy1, w * 0.56);
-            g1.addColorStop(0, hexToRgba(lead.color, 0.16 + leadEnergy * 0.2));
-            g1.addColorStop(0.6, hexToRgba(lead.color, 0.05 + leadEnergy * 0.07));
+            const cx1 = bw * (0.2 + Math.sin(phase * 0.4) * 0.05);
+            const cy1 = bh * (0.42 + Math.cos(phase * 0.35) * 0.06);
+            const g1 = ctx.createRadialGradient(cx1, cy1, 10, cx1, cy1, bw * 0.54);
+            g1.addColorStop(0, hexToRgba(lead.color, 0.14 + leadEnergy * 0.18));
+            g1.addColorStop(0.6, hexToRgba(lead.color, 0.04 + leadEnergy * 0.05));
             g1.addColorStop(1, 'transparent');
             ctx.fillStyle = g1;
-            ctx.fillRect(0, 0, w, h);
+            ctx.fillRect(0, 0, bw, bh);
 
-            const cx2 = w * (0.76 + Math.cos(phase * 0.48) * 0.07);
-            const cy2 = h * (0.54 + Math.sin(phase * 0.38) * 0.09);
-            const g2 = ctx.createRadialGradient(cx2, cy2, 10, cx2, cy2, w * 0.52);
-            g2.addColorStop(0, hexToRgba(second.color, 0.14 + secEnergy * 0.18));
-            g2.addColorStop(0.65, hexToRgba(second.color, 0.04 + secEnergy * 0.05));
+            const cx2 = bw * (0.78 + Math.cos(phase * 0.35) * 0.05);
+            const cy2 = bh * (0.55 + Math.sin(phase * 0.3) * 0.06);
+            const g2 = ctx.createRadialGradient(cx2, cy2, 10, cx2, cy2, bw * 0.48);
+            g2.addColorStop(0, hexToRgba(second.color, 0.12 + secEnergy * 0.15));
             g2.addColorStop(1, 'transparent');
             ctx.fillStyle = g2;
-            ctx.fillRect(0, 0, w, h);
-
-            const cx3 = w * (0.5 + Math.sin(phase * 0.32) * 0.15);
-            const cy3 = h * 0.78;
-            const g3 = ctx.createRadialGradient(cx3, cy3, 8, cx3, cy3, w * 0.42);
-            g3.addColorStop(0, hexToRgba(third.color, 0.09 + thirdEnergy * 0.12));
-            g3.addColorStop(1, 'transparent');
-            ctx.fillStyle = g3;
-            ctx.fillRect(0, 0, w, h);
-
+            ctx.fillRect(0, 0, bw, bh);
             ctx.restore();
           }
         }
       }
 
-      // 4. Unified Full-Width Vibrating Tone Curve Canvas!
+      // 4. Calm Continuous Left-Anchored Scrolling Harmonic Curve Canvas
+      const { W: w, H: h, nowX: anchorX, stepSpacing: sp, topY: ty, botY: by } = geomRef.current;
+      const stList = stepsRef.current;
+      const scrollPx = autoRef.current ? stepT * sp : 0;
+
+      // Build extended control points: [prevStep (to left of NOW), step0, step1, ..., step5]
+      const ctrlPts: Array<{ x: number; y: number }> = [];
+      const toY = (el: number) => by - (Math.max(0, Math.min(100, el)) / 100) * (by - ty);
+      const prevEl = prevStepRef.current?.elevation ?? stList[0]?.elevation ?? 50;
+      ctrlPts.push({ x: anchorX - sp - scrollPx, y: toY(prevEl) });
+      for (let i = 0; i < stList.length; i++) {
+        ctrlPts.push({ x: anchorX + i * sp - scrollPx, y: toY(stList[i].elevation) });
+      }
+      if (stList.length > 0) {
+        const lastEl = stList[stList.length - 1].elevation;
+        ctrlPts.push({ x: anchorX + stList.length * sp - scrollPx, y: toY(lastEl) });
+      }
+
+      // Move clickable SVG node groups smoothly leftward in lockstep with the canvas!
+      for (let i = 0; i < stList.length; i++) {
+        const gEl = nodeGroupRefs.current[i];
+        if (gEl) {
+          const nx = anchorX + i * sp - scrollPx;
+          const ny = toY(stList[i].elevation);
+          gEl.setAttribute('transform', `translate(${nx.toFixed(1)}, ${ny.toFixed(1)})`);
+          // Gently fade nodes out as they pass far past the NOW anchor on the left
+          const fade = nx < anchorX - 24 ? Math.max(0, 1 - (anchorX - 24 - nx) / (sp * 0.65)) : 1;
+          gEl.style.opacity = fade.toFixed(3);
+        }
+      }
+
+      // Position the fixed-left NOW orb cleanly on the exact curve height at `anchorX`!
+      const nowY = sampleCurveY(ctrlPts, anchorX);
+      if (nowDotRef.current) {
+        nowDotRef.current.setAttribute('transform', `translate(${anchorX.toFixed(1)}, ${nowY.toFixed(1)})`);
+      }
+
       const curveCanvas = curveCanvasRef.current;
-      if (curveCanvas && pts.length >= 2) {
+      if (curveCanvas && ctrlPts.length >= 2) {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const { width: w, height: h } = sizeRef.current;
         const cw = Math.round(w * dpr);
         const ch = Math.round(h * dpr);
         if (curveCanvas.width !== cw || curveCanvas.height !== ch) {
@@ -437,139 +408,106 @@ export function LivingStage({
           ctx.scale(dpr, dpr);
           ctx.clearRect(0, 0, w, h);
 
-          const xStart = pts[0].x;
-          const xEnd = pts[pts.length - 1].x;
-          const spanX = Math.max(1, xEnd - xStart);
-          const floorY = h - 30;
           const accent = accentRef.current;
+          const xLeft = 48;
+          const xRight = w - 12;
+          const floorY = h - 22;
 
-          // Subtle horizontal fixed-scale guide rails so Y-height is crystal clear
-          const guideTop = topY;
-          const guideMid = (topY + botY) / 2;
-          const guideBot = botY;
+          // Fixed Y-axis guide rails (High / Mid / Low)
           ctx.save();
           ctx.setLineDash([3, 6]);
-          ctx.strokeStyle = 'rgba(240, 235, 224, 0.09)';
+          ctx.strokeStyle = 'rgba(240, 235, 224, 0.08)';
           ctx.lineWidth = 1;
-          for (const gy of [guideTop, guideMid, guideBot]) {
+          for (const gy of [ty, (ty + by) / 2, by]) {
             ctx.beginPath();
-            ctx.moveTo(xStart - 10, gy);
-            ctx.lineTo(xEnd + 10, gy);
+            ctx.moveTo(xLeft, gy);
+            ctx.lineTo(xRight, gy);
             ctx.stroke();
           }
           ctx.restore();
 
-          // Travelling luminous spotlight around the playhead right on the curve
-          const spotR = Math.max(110, spanX * 0.22);
-          const spot = ctx.createRadialGradient(playhead.x, playhead.y, 4, playhead.x, playhead.y, spotR);
-          spot.addColorStop(0, hexToRgba(accent, autoRef.current ? 0.34 + Math.min(0.22, rms * 1.4) : 0.16));
-          spot.addColorStop(0.55, hexToRgba(lead.color, autoRef.current ? 0.12 : 0.05));
+          // Vertical luminous "NOW" playhead rail on the left
+          const railGrad = ctx.createLinearGradient(0, ty - 14, 0, floorY);
+          railGrad.addColorStop(0, hexToRgba(accent, 0.04));
+          railGrad.addColorStop(0.5, hexToRgba(accent, 0.42));
+          railGrad.addColorStop(1, hexToRgba(accent, 0.06));
+          ctx.strokeStyle = railGrad;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(anchorX, ty - 14);
+          ctx.lineTo(anchorX, floorY);
+          ctx.stroke();
+
+          // Soft calm glow centered on the NOW orb
+          const glowR = 68 + smoothRms * 120;
+          const spot = ctx.createRadialGradient(anchorX, nowY, 4, anchorX, nowY, glowR);
+          spot.addColorStop(0, hexToRgba(accent, autoRef.current ? 0.34 + Math.min(0.24, smoothRms * 1.6) : 0.16));
           spot.addColorStop(1, 'transparent');
           ctx.fillStyle = spot;
           ctx.fillRect(0, 0, w, h);
 
-          // Sample the Tone Curve densely + superimpose live audio vibration directly along the curve!
-          const sampleCount = 192;
-          const wavePts: Array<{ x: number; baseY: number; vibY: number }> = [];
-          const ampGain = autoRef.current ? 16 + Math.min(34, rms * 165) : 4;
-
-          for (let i = 0; i <= sampleCount; i++) {
-            const frac = i / sampleCount;
-            const x = xStart + frac * spanX;
-            const baseY = sampleCurveY(pts, x);
-
-            // Envelope strongest near the playhead, yet gently alive across the entire curve
-            const distFromHead = Math.abs(x - playhead.x) / Math.max(120, spanX * 0.28);
-            const headFocus = Math.exp(-distFromHead * distFromHead * 0.85);
-            const edgeTaper = Math.sin(frac * Math.PI); // Smoothly pins cleanly to endpoints
-            const env = (0.34 + 0.66 * headFocus) * (0.25 + 0.75 * edgeTaper);
-
-            const bufIdx = Math.min(timeBuf.length - 1, Math.floor(frac * (timeBuf.length - 1)));
-            const rawWave = analyser ? (timeBuf[bufIdx] - 128) / 128 : 0;
-            const boostedWave = Math.tanh(rawWave * 4.2);
-            const gentleBreath =
-              Math.sin(frac * Math.PI * 6 + phase * 2.1) * (autoRef.current ? 0.18 + rms * 1.2 : 0.12);
-            const vibOffset = (boostedWave + gentleBreath) * ampGain * env;
-            wavePts.push({ x, baseY, vibY: baseY + vibOffset });
+          // Sample calm main curve (100% steady — ZERO frantic shaking!)
+          const N = 160;
+          const xs = new Float32Array(N + 1);
+          const ys = new Float32Array(N + 1);
+          for (let i = 0; i <= N; i++) {
+            const x = xLeft + (i / N) * (xRight - xLeft);
+            xs[i] = x;
+            ys[i] = sampleCurveY(ctrlPts, x);
           }
 
-          // Rich gradient area fill beneath the vibrating Tone Curve
-          const areaGrad = ctx.createLinearGradient(0, topY - 10, 0, floorY);
-          areaGrad.addColorStop(0, hexToRgba(accent, 0.36));
-          areaGrad.addColorStop(0.55, hexToRgba(lead.color, 0.16));
-          areaGrad.addColorStop(1, hexToRgba(accent, 0.01));
+          // Smooth translucent gradient fill under the curve
+          const fillGrad = ctx.createLinearGradient(0, ty - 8, 0, floorY);
+          fillGrad.addColorStop(0, hexToRgba(accent, 0.3));
+          fillGrad.addColorStop(0.6, hexToRgba(lead.color, 0.11));
+          fillGrad.addColorStop(1, hexToRgba(accent, 0.01));
 
           ctx.beginPath();
-          ctx.moveTo(wavePts[0].x, wavePts[0].vibY);
-          for (let i = 1; i < wavePts.length; i++) {
-            ctx.lineTo(wavePts[i].x, wavePts[i].vibY);
-          }
-          ctx.lineTo(xEnd, floorY);
-          ctx.lineTo(xStart, floorY);
+          ctx.moveTo(xs[0], ys[0]);
+          for (let i = 1; i <= N; i++) ctx.lineTo(xs[i], ys[i]);
+          ctx.lineTo(xRight, floorY);
+          ctx.lineTo(xLeft, floorY);
           ctx.closePath();
-          ctx.fillStyle = areaGrad;
+          ctx.fillStyle = fillGrad;
           ctx.fill();
 
-          // Calm structural reference curve (subtle hairline showing exact harmonic contour)
-          ctx.beginPath();
-          ctx.moveTo(wavePts[0].x, wavePts[0].baseY);
-          for (let i = 1; i < wavePts.length; i++) {
-            ctx.lineTo(wavePts[i].x, wavePts[i].baseY);
+          // TWO CALM, SLOW-BREATHING SECONDARY HARMONIC RIBBONS (macro swell trends, ZERO jitter!)
+          const swellAmp = autoRef.current ? 4 + Math.min(18, smoothRms * 88) : 2.5;
+          for (const dir of [-1, 1]) {
+            ctx.beginPath();
+            for (let i = 0; i <= N; i++) {
+              const x = xs[i];
+              const frac = i / N;
+              // Slow, graceful harmonic wave that breathes wider near NOW and gently tapers toward horizon
+              const distNow = Math.abs(x - anchorX) / Math.max(140, w * 0.36);
+              const focus = 0.25 + 0.75 * Math.exp(-distNow * distNow * 0.9);
+              const slowWave =
+                Math.sin(frac * Math.PI * 2.5 - phase * (dir === 1 ? 1.1 : 0.85) + (dir === 1 ? 0 : 1.7)) * 0.55 +
+                0.45;
+              const offset = dir * swellAmp * focus * (0.45 + slowWave * 0.75);
+              if (i === 0) ctx.moveTo(x, ys[i] + offset);
+              else ctx.lineTo(x, ys[i] + offset);
+            }
+            ctx.strokeStyle = hexToRgba(dir === 1 ? lead.color : accent, autoRef.current ? 0.34 : 0.16);
+            ctx.lineWidth = 1.35;
+            ctx.stroke();
           }
-          ctx.strokeStyle = hexToRgba(accent, 0.34);
-          ctx.lineWidth = 1.25;
-          ctx.stroke();
 
-          // Soft wide luminous glow aura of the vibrating audio string
+          // STEADY, CRISP MAIN HARMONIC CURVE LINE (zero shaking!)
+          const mainGrad = ctx.createLinearGradient(xLeft, 0, xRight, 0);
+          const nowStop = Math.max(0.05, Math.min(0.45, (anchorX - xLeft) / Math.max(1, xRight - xLeft)));
+          mainGrad.addColorStop(0, hexToRgba(accent, 0.28));
+          mainGrad.addColorStop(nowStop, '#fff8ed');
+          mainGrad.addColorStop(Math.min(1, nowStop + 0.18), hexToRgba(accent, 0.94));
+          mainGrad.addColorStop(1, hexToRgba(accent, 0.52));
+
           ctx.beginPath();
-          ctx.moveTo(wavePts[0].x, wavePts[0].vibY);
-          for (let i = 1; i < wavePts.length; i++) {
-            ctx.lineTo(wavePts[i].x, wavePts[i].vibY);
-          }
-          ctx.strokeStyle = hexToRgba(accent, autoRef.current ? 0.45 : 0.24);
-          ctx.lineWidth = 7;
+          ctx.moveTo(xs[0], ys[0]);
+          for (let i = 1; i <= N; i++) ctx.lineTo(xs[i], ys[i]);
+          ctx.strokeStyle = mainGrad;
+          ctx.lineWidth = 2.4;
           ctx.lineCap = 'round';
           ctx.stroke();
-
-          // Crisp, bright foreground vibrating audio curve (traveled section brighter than upcoming!)
-          const lineGrad = ctx.createLinearGradient(xStart, 0, xEnd, 0);
-          const headStop = Math.max(0.02, Math.min(0.98, (playhead.x - xStart) / spanX));
-          lineGrad.addColorStop(0, hexToRgba(lead.color, 0.78));
-          lineGrad.addColorStop(headStop, '#fff6e8');
-          lineGrad.addColorStop(Math.min(1, headStop + 0.12), hexToRgba(accent, 0.92));
-          lineGrad.addColorStop(1, hexToRgba(accent, 0.58));
-
-          ctx.beginPath();
-          ctx.moveTo(wavePts[0].x, wavePts[0].vibY);
-          for (let i = 1; i < wavePts.length; i++) {
-            ctx.lineTo(wavePts[i].x, wavePts[i].vibY);
-          }
-          ctx.strokeStyle = lineGrad;
-          ctx.lineWidth = 2.5;
-          ctx.lineCap = 'round';
-          ctx.stroke();
-
-          // Glowing live Playhead Orb riding on the vibrating curve
-          const headY =
-            sampleCurveY(pts, playhead.x) +
-            (analyser
-              ? Math.tanh(((timeBuf[Math.floor(headStop * (timeBuf.length - 1))] - 128) / 128) * 3.5) *
-                (autoRef.current ? 10 + rms * 45 : 0)
-              : 0);
-
-          const orbAura = ctx.createRadialGradient(playhead.x, headY, 2, playhead.x, headY, 22);
-          orbAura.addColorStop(0, hexToRgba('#fff7eb', autoRef.current ? 0.9 : 0.5));
-          orbAura.addColorStop(0.45, hexToRgba(accent, autoRef.current ? 0.55 : 0.25));
-          orbAura.addColorStop(1, 'transparent');
-          ctx.fillStyle = orbAura;
-          ctx.beginPath();
-          ctx.arc(playhead.x, headY, 22, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#fff9f0';
-          ctx.beginPath();
-          ctx.arc(playhead.x, headY, autoRef.current ? 5 : 4, 0, Math.PI * 2);
-          ctx.fill();
 
           ctx.restore();
         }
@@ -585,232 +523,204 @@ export function LivingStage({
   const curChapterDur = (sessionArc[0]?.durationMin ?? 15) * 60;
   const chapterPct = Math.min(100, (chapterElapsedSec / Math.max(60, curChapterDur)) * 100);
 
+  // Music theory breakdown for the currently inspected or currently playing chord!
+  const theoryStep = steps[inspectedIdx ?? 0] ?? steps[0] ?? null;
+  const theory = theoryStep ? explainChordTheory(theoryStep.symbol, theoryStep.midi) : null;
+
   return (
     <div className="story-layout">
-      {/* 1. GENEROUS SESSION & SOUNDWORLD BAR (Unified Session sequence + direct World & Preset browser) */}
-      <section className="session-bar" aria-label="Session and soundworlds">
+      {/* 1. CONNECTED SESSION MAP (Full session set on top -> visually connects right down into the active stage below!) */}
+      <section className={`session-bar ${activeStudy ? 'study-active' : ''}`} aria-label="Session overview">
         <div className="session-bar-head">
           <div className="session-title-group">
-            <span className="section-title">Session</span>
-            <span className="meta-duration mono">~{totalSessionMin}m</span>
-            <button
-              type="button"
-              className={`world-switcher-btn ${worldsExpanded ? 'open' : ''}`}
-              onClick={() => setWorldsExpanded((v) => !v)}
-              aria-expanded={worldsExpanded}
-              title="Browse all 6 Soundworlds, artist lineages, and direct presets"
-            >
-              <span className="world-dot" style={{ background: activeWorld.accent }} />
-              <span>All Worlds &amp; Presets</span>
-              {worldsExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-          </div>
-
-          <div className="meta-arc-controls">
-            <div className="mini-seg" role="group" aria-label="Session drift scope">
-              {(
-                [
-                  ['stay', 'Stay'],
-                  ['nearby', 'Nearby'],
-                  ['journey', 'Drift'],
-                ] as Array<[SessionScope, string]>
-              ).map(([sc, label]) => (
+            {activeStudy ? (
+              <>
+                <span className="section-title study-badge">Song Study</span>
+                <span className="study-head-meta">
+                  {activeStudy.title} <span className="muted">· {activeStudy.artist}</span>
+                </span>
                 <button
-                  key={sc}
                   type="button"
-                  className={`mini-seg-btn ${sessionScope === sc ? 'active' : ''}`}
-                  onClick={() => onChangeScope(sc)}
+                  className="prog-mini-btn"
+                  onClick={() => onSelectStudy(null)}
+                  title="Return to evolving Session mode"
                 >
-                  {label}
+                  Back to Session
                 </button>
-              ))}
-            </div>
-
-            <div className="mini-seg" role="group" aria-label="Evolution speed">
-              {[1, 4, 12].map((mult) => (
-                <button
-                  key={mult}
-                  type="button"
-                  className={`mini-seg-btn mono ${driftSpeed === mult ? 'active' : ''}`}
-                  onClick={() => onChangeDriftSpeed(mult)}
-                  title={mult === 1 ? 'Real-time album pacing' : `${mult}× faster evolution`}
-                >
-                  {mult}×
-                </button>
-              ))}
-            </div>
+              </>
+            ) : (
+              <>
+                <span className="section-title">Full Session</span>
+                <span className="meta-duration mono">~{totalSessionMin}m set</span>
+              </>
+            )}
 
             <button
               type="button"
-              className="prog-mini-btn"
-              onClick={onRefreshSession}
-              title="Plan a fresh session sequence"
-              aria-label="Plan a fresh session sequence"
+              className="world-switcher-btn"
+              onClick={() => {
+                setLibraryTab(activeStudy ? 'studies' : 'worlds');
+                setLibraryOpen(true);
+              }}
+              title="Open Library of 8 Album Worlds (24 Presets) & 8 Faithful Song Studies"
             >
-              <RefreshCw size={12} />
+              <Compass size={14} />
+              <span>Library · 8 Worlds &amp; 8 Studies</span>
             </button>
           </div>
-        </div>
 
-        {/* Row A: Planned Linear Session Sequence (Now -> Next -> Later) */}
-        <div className="meta-chapters" aria-label="Upcoming session sequence">
-          {sessionArc.map((chap, idx) => (
-            <div key={chap.uid} className="meta-chapter-wrap">
-              {idx > 0 && <span className="prog-arrow">→</span>}
-              <button
-                type="button"
-                className={`meta-chip ${idx === 0 ? 'current' : ''}`}
-                onClick={() => onJumpChapter(idx)}
-                title={`${chap.worldName} (${chap.metaPhase}, ~${chap.durationMin} min)`}
-              >
-                <span className="world-dot" style={{ background: chap.accent }} />
-                <span className="meta-chip-name">{chap.worldShort}</span>
-                <span className="meta-chip-min mono">{chap.durationMin}m</span>
-                {idx === 0 && (
-                  <span
-                    className="meta-chip-bar"
-                    style={{ width: `${chapterPct}%`, background: chap.accent }}
-                  />
-                )}
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {/* Row B: Always-Accessible 1-Click Soundworld Strip (Dedicated space to jump Worlds immediately) */}
-        <div className="world-quick-strip" role="group" aria-label="Quick switch soundworld">
-          {WORLDS.map((w) => {
-            const isActive = w.id === activeWorldId;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                className={`world-quick-chip ${isActive ? 'active' : ''}`}
-                style={isActive ? { borderColor: w.accent, color: 'var(--text)' } : undefined}
-                onClick={() => onSelectWorld(w.id)}
-                title={`${w.name} — ${w.lineage}`}
-              >
-                <span className="world-dot" style={{ background: w.accent }} />
-                <span>{w.name}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Expanded Rich World & Preset Browser (Replaces the duplicate Notes tab cleanly!) */}
-        {worldsExpanded && (
-          <div className="world-picker-panel" role="region" aria-label="All Soundworlds and Presets">
-            <div className="world-picker-grid rich">
-              {WORLDS.map((w) => {
-                const isActive = w.id === activeWorldId;
-                return (
-                  <article
-                    key={w.id}
-                    className={`world-rich-card ${isActive ? 'active' : ''}`}
-                    style={isActive ? { borderColor: w.accent } : undefined}
+          {!activeStudy && (
+            <div className="meta-arc-controls">
+              <div className="mini-seg" role="group" aria-label="Session drift scope">
+                {(
+                  [
+                    ['stay', 'Stay'],
+                    ['nearby', 'Nearby'],
+                    ['journey', 'Drift'],
+                  ] as Array<[SessionScope, string]>
+                ).map(([sc, label]) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    className={`mini-seg-btn ${sessionScope === sc ? 'active' : ''}`}
+                    onClick={() => onChangeScope(sc)}
                   >
-                    <button
-                      type="button"
-                      className="world-rich-head"
-                      onClick={() => {
-                        onSelectWorld(w.id, 0);
-                        setWorldsExpanded(false);
-                      }}
-                    >
-                      <div className="world-card-top">
-                        <span className="world-dot" style={{ background: w.accent }} />
-                        <span className="world-card-name serif">{w.name}</span>
-                      </div>
-                      <span className="world-rich-lineage mono">{w.lineage}</span>
-                      <p className="world-rich-desc">{w.blueprint}</p>
-                    </button>
-                    <div className="world-rich-recipes">
-                      {w.recipes.map((r, rIdx) => {
-                        const isThisRecipe = isActive && rIdx === activeRecipeIdx;
-                        return (
-                          <button
-                            key={r.id}
-                            type="button"
-                            className={`recipe-pill ${isThisRecipe ? 'active' : ''}`}
-                            onClick={() => {
-                              onSelectWorld(w.id, rIdx);
-                              setWorldsExpanded(false);
-                            }}
-                            title={r.tagline}
-                          >
-                            {r.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </article>
-                );
-              })}
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mini-seg" role="group" aria-label="Evolution speed">
+                {[1, 4, 12].map((mult) => (
+                  <button
+                    key={mult}
+                    type="button"
+                    className={`mini-seg-btn mono ${driftSpeed === mult ? 'active' : ''}`}
+                    onClick={() => onChangeDriftSpeed(mult)}
+                    title={mult === 1 ? 'Real-time album pacing' : `${mult}× faster evolution`}
+                  >
+                    {mult}×
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="prog-mini-btn"
+                onClick={onRefreshSession}
+                title="Plan a fresh session sequence"
+                aria-label="Plan a fresh session sequence"
+              >
+                <RefreshCw size={12} />
+              </button>
             </div>
+          )}
+        </div>
+
+        {/* Full Session Timeline Strip — Active Chapter visibly bridges down into the Living Stage! */}
+        {!activeStudy ? (
+          <div className="meta-chapters" aria-label="Session chapter sequence">
+            {sessionArc.map((chap, idx) => (
+              <div key={chap.uid} className="meta-chapter-wrap">
+                {idx > 0 && <span className="prog-arrow">→</span>}
+                <button
+                  type="button"
+                  className={`meta-chip ${idx === 0 ? 'current' : ''}`}
+                  style={idx === 0 ? { borderColor: chap.accent } : undefined}
+                  onClick={() => onJumpChapter(idx)}
+                  title={`${chap.worldName} (${chap.metaPhase}, ~${chap.durationMin} min)`}
+                >
+                  {idx === 0 && <span className="now-tag mono">NOW</span>}
+                  <span className="world-dot" style={{ background: chap.accent }} />
+                  <span className="meta-chip-name">{chap.worldName}</span>
+                  <span className="meta-chip-min mono">{chap.durationMin}m</span>
+                  {idx === 0 && (
+                    <span
+                      className="meta-chip-bar"
+                      style={{ width: `${chapterPct}%`, background: chap.accent }}
+                    />
+                  )}
+                </button>
+              </div>
+            ))}
           </div>
+        ) : (
+          <p className="study-banner-note">
+            <strong>Fixed reference arrangement</strong> (random phrase generation off) — {activeStudy.howItWorks}
+          </p>
         )}
+
+        {/* Visual bridge connecting the active Session chapter directly down into the large current stage */}
+        <div className="session-connector" aria-hidden="true">
+          <div className="session-connector-stem" style={{ background: stageAccent }} />
+        </div>
       </section>
 
-      {/* 2. HERO LIVING PLAYBACK STAGE (Unified Full-Width Vibrating Tone Curve + Interactive Instrument Dock) */}
-      <section ref={stageWrapRef} className="living-stage" aria-label="Live playback stage">
+      {/* 2. ACTIVE CHAPTER / STUDY STAGE (Continuous Left-Anchored Scrolling Theory Graph + Music Theory Decoder + Working Instrument Sliders) */}
+      <section
+        className="living-stage"
+        style={{ borderTopColor: hexToRgba(stageAccent, 0.45) }}
+        aria-label="Current chapter playback stage"
+      >
         <canvas ref={bgCanvasRef} className="living-stage-canvas" aria-hidden="true" />
 
-        {/* Stage Header: Current World + Movements + Active Scale / Phrase Regenerate */}
+        {/* Stage Header: Current Chapter Title + Movement Pills (or Study info) + Key */}
         <div className="stage-header">
           <div className="stage-identity">
             <div className="stage-world-row">
-              <span className="world-dot-lg" style={{ background: activeWorld.accent }} />
-              <h2 className="stage-world-title serif">{activeWorld.name}</h2>
-              {currentStep && (
-                <span className="stage-now-feeling">
-                  {currentStep.feeling} <span className="mono">{currentStep.symbol}</span>
-                </span>
-              )}
+              <span className="world-dot-lg" style={{ background: stageAccent }} />
+              <h2 className="stage-world-title serif">
+                {activeStudy ? `${activeStudy.title}` : activeWorld.name}
+              </h2>
+              <span className="stage-context-sub">
+                {activeStudy ? `${activeStudy.artist} · ${activeStudy.album}` : 'Current chapter in Session'}
+              </span>
             </div>
 
-            <div className="stage-movements">
-              {activeWorld.recipes.map((r, idx) => {
-                const isCurrent = idx === activeRecipeIdx;
-                const isNext = instrumentDrift && idx === targetRecipeIdx && idx !== activeRecipeIdx;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    className={`recipe-pill ${isCurrent ? 'active' : ''} ${isNext ? 'next-target' : ''}`}
-                    onClick={() => onSelectRecipe(idx)}
-                    title={r.tagline}
-                  >
-                    {r.name}
-                  </button>
-                );
-              })}
-              {instrumentDrift && activeRecipe && targetRecipe && activeRecipe.id !== targetRecipe.id && (
-                <span className="recipe-status mono">
-                  → {targetRecipe.name} {Math.round(recipeProgress * 100)}%
-                </span>
-              )}
-            </div>
+            {!activeStudy && (
+              <div className="stage-movements">
+                {activeWorld.recipes.map((r, idx) => {
+                  const isCurrent = idx === activeRecipeIdx;
+                  const isNext = instrumentDrift && idx === targetRecipeIdx && idx !== activeRecipeIdx;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`recipe-pill ${isCurrent ? 'active' : ''} ${isNext ? 'next-target' : ''}`}
+                      onClick={() => onSelectRecipe(idx)}
+                      title={r.tagline}
+                    >
+                      {r.name}
+                    </button>
+                  );
+                })}
+                {instrumentDrift && activeRecipe && targetRecipe && activeRecipe.id !== targetRecipe.id && (
+                  <span className="recipe-status mono">
+                    → {targetRecipe.name} {Math.round(recipeProgress * 100)}%
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="stage-phrase-meta">
             <span className="prog-key-pill mono">{activeScaleLabel}</span>
-            <span className="phrase-step-badge mono">
-              Phrase {activeIdx + 1}/{steps.length || 6}
-            </span>
-            <button
-              type="button"
-              className="prog-mini-btn"
-              onClick={onRegenerateArc}
-              title="Compose a fresh 6-step harmonic phrase"
-              aria-label="Compose a fresh 6-step harmonic phrase"
-            >
-              <RefreshCw size={12} />
-              <span>New Phrase</span>
-            </button>
+            {!activeStudy && (
+              <button
+                type="button"
+                className="prog-mini-btn"
+                onClick={onRegenerateArc}
+                title="Generate fresh upcoming chords"
+                aria-label="Generate fresh upcoming chords"
+              >
+                <RefreshCw size={12} />
+                <span>New Chords</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Stage Center: Full-Width Unified Vibrating Tone Curve (ZERO left void, ZERO EQ recalibrating!) */}
+        {/* Stage Center: Calm Left-Anchored Continuously Scrolling Chord Curve (Real Music Theory!) */}
         <div className="stage-curve-wrap" ref={curveBoxRef}>
           <div className="stage-curve-inner" style={{ width: `${W}px`, height: `${H}px` }}>
             <canvas
@@ -824,28 +734,41 @@ export function LivingStage({
               height={H}
               viewBox={`0 0 ${W} ${H}`}
               className="stage-curve-overlay"
-              aria-label="Harmonic phrase contour"
+              aria-label="Scrolling chord progression timeline"
             >
-              {/* Fixed Y-axis meaning labels */}
-              <text x="12" y={topY + 4} className="curve-axis-label">
+              {/* Fixed Y-axis pitch/openness labels */}
+              <text x="8" y={topY + 4} className="curve-axis-label">
                 Open
               </text>
-              <text x="12" y={(topY + botY) / 2 + 4} className="curve-axis-label dim">
+              <text x="8" y={(topY + botY) / 2 + 4} className="curve-axis-label dim">
                 Mid
               </text>
-              <text x="12" y={botY + 4} className="curve-axis-label">
+              <text x="8" y={botY + 4} className="curve-axis-label">
                 Deep
               </text>
 
-              {/* Fixed 6-step phrase nodes — stay rock-solid while playhead walks 1 -> 6 */}
-              {points.map((pt, idx) => {
-                const isNow = idx === activeIdx;
-                const isPast = idx < activeIdx;
-                const isMod = pt.step.isModulation;
+              {/* Fixed LEFT "NOW" label above the left anchor line */}
+              <text x={nowX} y={18} textAnchor="middle" className="curve-now-label">
+                NOW
+              </text>
+
+              {/* Smoothly scrolling chord nodes (gliding continuously right -> left into NOW!) */}
+              {steps.map((st, idx) => {
+                const isNow = idx === 0;
+                const isMod = st.isModulation;
+                const isInspected = inspectedIdx === idx;
+                const initX = nowX + idx * stepSpacing;
+                const initY = elevToY(st.elevation);
                 return (
                   <g
-                    key={pt.step.uid}
+                    key={st.uid}
+                    ref={(el) => {
+                      nodeGroupRefs.current[idx] = el;
+                    }}
+                    transform={`translate(${initX.toFixed(1)}, ${initY.toFixed(1)})`}
                     className="arc-node"
+                    onMouseEnter={() => setInspectedIdx(idx)}
+                    onMouseLeave={() => setInspectedIdx(null)}
                     onClick={() => onJumpStep(idx)}
                     role="button"
                     tabIndex={0}
@@ -856,72 +779,108 @@ export function LivingStage({
                       }
                     }}
                   >
-                    {/* Generous invisible hit area for effortless click/tap */}
-                    <circle cx={pt.x} cy={pt.y} r={22} fill="transparent" />
-
-                    {isNow && (
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={15}
-                        fill={activeWorld.accent}
-                        fillOpacity={autoComposing ? 0.28 : 0.16}
-                      />
-                    )}
+                    <circle cx={0} cy={0} r={22} fill="transparent" />
                     <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isNow ? 6.5 : 4.5}
-                      fill={isNow ? '#fff7eb' : isPast ? activeWorld.accent : '#14161c'}
-                      stroke={isMod ? '#96bed0' : activeWorld.accent}
-                      strokeWidth={isNow ? 2.4 : 1.8}
+                      cx={0}
+                      cy={0}
+                      r={isNow || isInspected ? 6 : 4.5}
+                      fill={isNow ? '#fff7eb' : '#14161c'}
+                      stroke={isMod ? '#96bed0' : stageAccent}
+                      strokeWidth={isNow || isInspected ? 2.4 : 1.8}
                     />
+                    {/* Real Music Theory Chord Symbol as Primary Label (e.g. Fadd9, Cm9, Ebmaj7) */}
                     <text
-                      x={pt.x}
-                      y={Math.max(20, pt.y - 17)}
+                      x={0}
+                      y={-15}
                       textAnchor="middle"
-                      className={`arc-label-primary ${isNow ? 'now' : isPast ? 'past' : ''}`}
+                      className={`curve-chord-symbol ${isNow ? 'now' : ''}`}
                     >
-                      {pt.step.feeling}
+                      {st.symbol}
                     </text>
-                    <text
-                      x={pt.x}
-                      y={H - 10}
-                      textAnchor="middle"
-                      className={`arc-label-sub ${isMod ? 'mod' : isNow ? 'now' : ''}`}
-                    >
-                      {isMod ? `→ ${pt.step.scaleLabel}` : pt.step.symbol}
-                    </text>
+                    {isMod && (
+                      <text x={0} y={20} textAnchor="middle" className="arc-label-sub mod">
+                        → {st.scaleLabel}
+                      </text>
+                    )}
                   </g>
                 );
               })}
+
+              {/* Fixed LEFT NOW indicator orb riding smoothly along the exact curve height at `nowX` */}
+              {steps.length > 0 && (
+                <g
+                  ref={nowDotRef}
+                  transform={`translate(${nowX.toFixed(1)}, ${elevToY(steps[0].elevation).toFixed(1)})`}
+                  style={{ pointerEvents: 'none' }}
+                >
+                  <circle r="13" fill={stageAccent} fillOpacity={autoComposing ? 0.24 : 0.14} />
+                  <circle r="5" fill="#fffaf0" stroke={stageAccent} strokeWidth="2" />
+                </g>
+              )}
             </svg>
           </div>
         </div>
 
-        {/* Stage Bottom: Unified Interactive Live Instrument Dock (Single control surface — no right-rail duplication!) */}
+        {/* Plain-English Music Theory Decoder Strip (Explains what `add9`, `m`, `maj7`, `ø7`, `sus` mean & why they feel that way!) */}
+        {theory && (
+          <div className="theory-strip" aria-live="polite">
+            <div className="theory-strip-head">
+              <span className="theory-symbol mono" style={{ color: stageAccent }}>
+                {theory.symbol}
+              </span>
+              <span className="theory-quality">{theory.qualityName}</span>
+              {theory.notes.length > 0 && (
+                <span className="theory-notes mono">Notes: {theory.notes.join(' · ')}</span>
+              )}
+              {inspectedIdx !== null && inspectedIdx > 0 && (
+                <span className="theory-preview-tag mono">Upcoming · click to jump</span>
+              )}
+            </div>
+            <div className="theory-tokens">
+              {theory.tokens.map((tk, i) => (
+                <span key={i} className="theory-token">
+                  <strong className="mono">{tk.part}</strong> = {tk.meaning}
+                </span>
+              ))}
+            </div>
+            <p className="theory-why">
+              <BookOpen size={13} className="theory-icon" />
+              <span>{theory.whyItSounds}</span>
+            </p>
+          </div>
+        )}
+
+        {/* Stage Bottom: Interactive 6-Instrument Dock (Instant 50ms response + NEVER snapped back by Auto Drift!) */}
         <div className="stage-ensemble-section">
           <div className="ensemble-head">
             <span className="section-title">Instruments</span>
-            <button
-              type="button"
-              className={`prog-mini-btn ${instrumentDrift ? 'active' : ''}`}
-              onClick={onToggleInstrumentDrift}
-              title="Let instrument balance evolve organically over time, or lock to your mix"
-            >
-              {instrumentDrift ? <Sparkles size={12} /> : <Lock size={12} />}
-              <span>{instrumentDrift ? 'Auto Drift' : 'Mix Locked'}</span>
-            </button>
+            <div className="ensemble-head-right">
+              {manualOverrides.length > 0 && !activeStudy && (
+                <span className="override-hint">Custom mix active</span>
+              )}
+              {!activeStudy && (
+                <button
+                  type="button"
+                  className={`prog-mini-btn ${instrumentDrift ? 'active' : ''}`}
+                  onClick={onToggleInstrumentDrift}
+                  title="Let untouched instruments evolve organically across movements, or lock your mix"
+                >
+                  {instrumentDrift ? <Sparkles size={12} /> : <Lock size={12} />}
+                  <span>{instrumentDrift ? 'Auto Drift' : 'Mix Locked'}</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="stage-ensemble" role="group" aria-label="Interactive instrument mix">
             {DRY_VOICES.map((v) => {
               const val = params[v.key];
               const isPresent = val >= 0.06;
+              const isCustom = manualOverrides.includes(v.key);
               return (
                 <div
                   key={v.key}
-                  className={`ensemble-card ${isPresent ? 'present' : 'quiet'}`}
+                  className={`ensemble-card ${isPresent ? 'present' : 'quiet'} ${isCustom ? 'customized' : ''}`}
                   title={`${v.label} (${Math.round(val * 100)}%) — ${v.hint}`}
                 >
                   <div className="ensemble-card-row">
@@ -931,7 +890,7 @@ export function LivingStage({
                           voiceGlowRefs.current[v.key] = el;
                         }}
                         className="ensemble-halo"
-                        style={{ background: v.color, opacity: 0.18 }}
+                        style={{ background: v.color, opacity: 0.16 }}
                       />
                       <VoiceIcon voice={v.key} color={isPresent ? v.color : '#8a857b'} />
                     </div>
@@ -941,7 +900,6 @@ export function LivingStage({
                     </div>
                   </div>
 
-                  {/* Direct tactile slider + live pulsing activity shimmer bar */}
                   <div className="ensemble-slider-wrap">
                     <div className="ensemble-live-track" aria-hidden="true">
                       <div
@@ -969,15 +927,142 @@ export function LivingStage({
             })}
           </div>
         </div>
-
-        <div className="arc-progress-track">
-          <div
-            ref={progressBarRef}
-            className="arc-progress-fill"
-            style={{ width: '0%', background: activeWorld.accent }}
-          />
-        </div>
       </section>
+
+      {/* 3. CLEAN LIBRARY MODAL OVERLAY (8 Faithful Song Studies + 8 Album Worlds / 24 Presets — ZERO duplication!) */}
+      {libraryOpen && (
+        <div
+          className="library-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Soundworlds and Song Studies Library"
+          onClick={() => setLibraryOpen(false)}
+        >
+          <div className="library-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="library-head">
+              <div className="library-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={libraryTab === 'studies'}
+                  className={`library-tab ${libraryTab === 'studies' ? 'active' : ''}`}
+                  onClick={() => setLibraryTab('studies')}
+                >
+                  <Disc3 size={14} />
+                  <span>Song Studies ({SONG_STUDIES.length})</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={libraryTab === 'worlds'}
+                  className={`library-tab ${libraryTab === 'worlds' ? 'active' : ''}`}
+                  onClick={() => setLibraryTab('worlds')}
+                >
+                  <Compass size={14} />
+                  <span>Album Worlds ({WORLDS.length})</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setLibraryOpen(false)}
+                aria-label="Close library"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="library-body">
+              {libraryTab === 'studies' ? (
+                <>
+                  <p className="helper">
+                    Handcrafted arrangements inspired directly by your reference tracks. Random phrase generation is turned <strong>off</strong> so you can judge raw sound, tone, and groove directly.
+                  </p>
+                  <div className="library-grid">
+                    {SONG_STUDIES.map((st) => {
+                      const isActive = activeStudyId === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          className={`library-card ${isActive ? 'active' : ''}`}
+                          style={isActive ? { borderColor: st.accent } : undefined}
+                          onClick={() => {
+                            onSelectStudy(st.id);
+                            setLibraryOpen(false);
+                          }}
+                        >
+                          <div className="world-card-top">
+                            <span className="world-dot" style={{ background: st.accent }} />
+                            <span className="world-card-name serif">{st.title}</span>
+                          </div>
+                          <span className="world-rich-lineage mono">
+                            {st.artist} · {st.album} ({st.bpm} BPM)
+                          </span>
+                          <p className="world-rich-desc">{st.summary}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="helper">
+                    8 evolving Album Soundworlds (24 presets). Pick any World or jump directly into one of its 3 internal movements for continuous Session listening.
+                  </p>
+                  <div className="library-grid">
+                    {WORLDS.map((w) => {
+                      const isActive = !activeStudyId && w.id === activeWorldId;
+                      return (
+                        <article
+                          key={w.id}
+                          className={`world-rich-card ${isActive ? 'active' : ''}`}
+                          style={isActive ? { borderColor: w.accent } : undefined}
+                        >
+                          <button
+                            type="button"
+                            className="world-rich-head"
+                            onClick={() => {
+                              onSelectWorld(w.id, 0);
+                              setLibraryOpen(false);
+                            }}
+                          >
+                            <div className="world-card-top">
+                              <span className="world-dot" style={{ background: w.accent }} />
+                              <span className="world-card-name serif">{w.name}</span>
+                            </div>
+                            <span className="world-rich-lineage mono">{w.lineage}</span>
+                            <p className="world-rich-desc">{w.blueprint}</p>
+                          </button>
+                          <div className="world-rich-recipes">
+                            {w.recipes.map((r, rIdx) => {
+                              const isThisRecipe = isActive && rIdx === activeRecipeIdx;
+                              return (
+                                <button
+                                  key={r.id}
+                                  type="button"
+                                  className={`recipe-pill ${isThisRecipe ? 'active' : ''}`}
+                                  onClick={() => {
+                                    onSelectWorld(w.id, rIdx);
+                                    setLibraryOpen(false);
+                                  }}
+                                  title={r.tagline}
+                                >
+                                  {r.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

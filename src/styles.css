@@ -1778,12 +1778,294 @@ input[type='range'].ensemble-range {
   cursor: pointer;
 }
 
+.fader-hint {
+  font-size: 12px;
+  color: var(--text-dim);
+  line-height: 1.3;
+  margin-top: 1px;
+}
+
+.session-bar.study-active {
+  border-color: rgba(127, 200, 214, 0.32);
+}
+
+.study-badge {
+  color: var(--accent-bright);
+}
+
+.study-head-meta {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.study-head-meta .muted {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.study-banner-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.now-tag {
+  font-size: 12px;
+  color: var(--accent-bright);
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+/* Visual bridge linking Full Session chapter down into Active Stage */
+.session-connector {
+  position: absolute;
+  left: 34px;
+  bottom: -11px;
+  width: 24px;
+  height: 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.session-connector-stem {
+  width: 2px;
+  height: 12px;
+  border-radius: 999px;
+  opacity: 0.72;
+}
+
+.stage-context-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.curve-now-label {
+  fill: var(--accent-bright);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.curve-chord-symbol {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  paint-order: stroke;
+  stroke: var(--bg-pad);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  transition: fill 200ms ease;
+}
+
+.curve-chord-symbol.now {
+  fill: var(--text);
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.arc-node:hover .curve-chord-symbol {
+  fill: var(--accent-bright);
+}
+
+/* Plain-English Music Theory Decoder Strip */
+.theory-strip {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(15, 16, 21, 0.82);
+  backdrop-filter: blur(8px);
+}
+
+.theory-strip-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.theory-symbol {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.theory-quality {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.theory-notes {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.theory-preview-tag {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--mist);
+}
+
+.theory-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.theory-token {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(236, 230, 218, 0.045);
+  border: 1px solid rgba(236, 230, 218, 0.07);
+}
+
+.theory-token strong {
+  color: var(--text);
+}
+
+.theory-why {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.38;
+}
+
+.theory-icon {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.ensemble-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.override-hint {
+  font-size: 12px;
+  color: var(--accent-bright);
+}
+
+.ensemble-card.customized {
+  border-color: rgba(216, 175, 114, 0.36);
+}
+
+/* Clean Library Modal Overlay (8 Song Studies + 8 Album Worlds) */
+.library-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(6, 7, 10, 0.76);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.library-modal {
+  width: min(920px, 96vw);
+  max-height: min(82vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 15px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.library-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.library-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.library-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 200ms ease, background 200ms ease, color 200ms ease;
+}
+
+.library-tab.active {
+  border-color: var(--accent);
+  background: var(--surface-active);
+  color: var(--text);
+}
+
+.library-body {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 220ms ease, background 220ms ease;
+}
+
+.library-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.library-card.active {
+  background: linear-gradient(160deg, rgba(216, 175, 114, 0.11) 0%, var(--bg-elevated) 68%);
+}
+
 @media (max-width: 1180px) {
   .stage-ensemble {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .world-picker-grid.rich {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1794,24 +2076,14 @@ input[type='range'].ensemble-range {
 }
 
 @media (max-width: 640px) {
-  .world-picker-grid.rich {
+  .library-grid {
     grid-template-columns: 1fr;
-    gap: 8px;
   }
   .session-bar {
     padding: 9px 10px;
     gap: 7px;
   }
   .meta-duration {
-    display: none;
-  }
-  .world-quick-strip {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
-  }
-  .world-quick-strip::-webkit-scrollbar {
     display: none;
   }
   .living-stage {
@@ -1823,7 +2095,7 @@ input[type='range'].ensemble-range {
     font-size: 19px;
   }
   .stage-curve-wrap {
-    min-height: 190px;
+    min-height: 176px;
   }
   .stage-ensemble {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1834,6 +2106,9 @@ input[type='range'].ensemble-range {
     gap: 6px;
   }
   .recipe-status {
+    display: none;
+  }
+  .theory-notes {
     display: none;
   }
 }

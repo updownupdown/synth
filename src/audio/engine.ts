@@ -8,6 +8,7 @@ import { MechanicalFoley } from './foley';
 import {
   buildProgressionQueue,
   midiToFreq,
+  planNextProgressionStep,
   SCALES,
   voiceLeadChord,
 } from './harmony';
@@ -32,6 +33,7 @@ import {
   VIOLA_ZONES,
 } from './samples';
 import { synthesizePaulStretchCloud } from './shimmer';
+import { arrangeStudyBar, getSongStudyById, type SongStudyDef } from './studies';
 import type {
   PlannedChordStep,
   ReverbSpace,
@@ -97,6 +99,7 @@ function createHammerNoiseBuffer(ctx: AudioContext): AudioBuffer {
 interface ActiveDroneVoice {
   midi: number;
   stop: (releaseSec: number) => void;
+  updateMix?: (p: SynthParams) => void;
 }
 
 interface ActiveCloudVoice {
@@ -128,32 +131,16 @@ export interface EngineStateInfo {
   instrumentDrift: boolean;
   driftSpeed: number;
   sessionArc: SessionArcChapter[];
+  /** Non-null when playing a faithful, deterministic Song Study instead of Session auto-generation. */
+  activeStudyId: string | null;
+  /** Parameter keys currently locked by manual user edits so Auto Drift never fights the user. */
+  manualOverrides: string[];
 }
 
 const QUEUE_LENGTH = 6;
 const MAX_DRONE_VOICES = 14;
 const BASE_RECIPE_SEC = 180; // 3 minutes per recipe at 1x real-time album pacing
 
-/**
- * Click-free, zero-crackle Web Audio Ambient & Chamber Synthesizer (v6).
- *
- * Voices (6 Color-Coded Instruments):
- *  - Bowed Strings & Horn (CC0 VSCO-2-CE Cello, Viola, French Horn, Pipe Organ; legato common-tone crossfade)
- *  - Felt Upright Piano (CC0 VCSL Knight Upright + mechanical key-bed/pedal foley)
- *  - Solaris Steelpan & Chimes (Real Acoustic Steel Drums CC-BY 3.0 + CC0 Outrigger Marimba + Hand Chimes + Bowed Vibe)
- *  - Tape Clarinet Choir (CC0 VSCO-2-CE Concert Clarinet susLong v1 + vocal-formant choir)
- *  - Ambient Electric Guitar (CC0 Karoryfer Emilyguitar through Stereo Modulated Chorus + volume swells)
- *  - Sub Tape & Organ Pedal (Deep sub-harmonic foundation + CC0 Quiet Pipe Organ pedal)
- *
- * Anti-Crackle Guarantees:
- *  - Sample-accurate `cancelAndHoldAtTime` + smooth `setTargetAtTime` voice release (zero mid-ramp jumps)
- *  - Legato common-tone reuse + 22ms staggered voice entry on chord switches (zero CPU spike)
- *  - AudioWorklet real-time audio-thread granular shimmer + capture
- *  - Fixed WaveShaper curve driven smoothly via pre/post GainNodes
- *  - Dual-Convolver equal-power crossfader for pop-free Reverb Space switching
- *  - Staggered cosine-crossfaded sustain loops (zero MP3 loop-boundary clicks)
- *  - Conservative gain staging + DynamicsCompressor + Brickwall ±0.94 Soft-Ceiling Limiter
- */
 export class SynthEngine {
   private ctx: AudioContext | null = null;
   private params: SynthParams;
@@ -181,10 +168,10 @@ export class SynthEngine {
   private activeConvolverSlot: 'A' | 'B' = 'A';
   private irCache = new Map<ReverbSpace, AudioBuffer>();
 
-  // Session -> World -> Recipe continuous evolution state
+  // Session -> World -> Recipe continuous evolution state (+ Song Study mode + user override lock)
   private sessionScope: SessionScope = 'nearby';
   private instrumentDrift = true;
-  private driftSpeed = 1; // 1x = real-time (~3m recipe / ~15m world), 4x = brisk, 12x = preview
+  private driftSpeed = 1;
   private sessionArc: SessionArcChapter[] = [];
   private activeWorldId: string = WORLDS[0].id;
   private activeRecipeIdx = 0;
@@ -192,6 +179,9 @@ export class SynthEngine {
   private driftOriginParams: SynthParams;
   private recipeElapsedSec = 0;
   private chapterElapsedSec = 0;
+  private activeStudyId: string | null = null;
+  private studyBarIndex = 0;
+  private manualOverrides = new Set<keyof SynthParams>();
 
   // Hybrid CC0/CC-BY sample bank + mechanical foley + AudioWorklet shimmer/capture
   private sampleBank: SampleBank;
@@ -204,8 +194,12 @@ export class SynthEngine {
     (data: { left: Float32Array; right: Float32Array; rms: number }) => void
   >();
 
-  // Graph nodes
+  // Graph nodes (including real-time per-instrument mix buses so sliders respond instantaneously!)
   private voiceBus: GainNode | null = null;
+  private stringsBus: GainNode | null = null;
+  private clarinetBus: GainNode | null = null;
+  private subBus: GainNode | null = null;
+  private glassVibeBus: GainNode | null = null;
   private guitarChorusIn: GainNode | null = null;
   private foleyBus: GainNode | null = null;
   private tapePreGain: GainNode | null = null;
@@ -335,48 +329,121 @@ export class SynthEngine {
     };
   }
 
-  /** Rebuilds the 6-step musical phrase (keeping steps 0..phraseStepIndex steady when `keepCurrent` is true). */
+  private buildStudyQueue(study: SongStudyDef, startBar: number): PlannedChordStep[] {
+    const out: PlannedChordStep[] = [];
+    const len = study.chords.length;
+    for (let i = 0; i < QUEUE_LENGTH; i++) {
+      const idx = (startBar + i) % len;
+      const c = study.chords[idx];
+      out.push({
+        uid: `${study.id}-${startBar + i}`,
+        scaleKey: c.scaleKey,
+        scaleLabel: c.scaleLabel,
+        chordIndex: idx,
+        roman: c.roman,
+        symbol: c.symbol,
+        label: c.symbol,
+        feeling: c.symbol,
+        elevation: c.elevation,
+        midi: [...c.midi],
+        pull: 'home',
+        dir: 'steady',
+        theoryRole: c.roman,
+        isModulation: false,
+        isSilence: false,
+      });
+    }
+    return out;
+  }
+
+  /** Rebuilds the rolling 6-step lookahead queue (keeping step 0 = NOW anchored when `keepCurrent` is true). */
   rebuildUpcomingQueue(keepCurrent = true): void {
-    if (keepCurrent && this.progression.length > 0 && this.phraseStepIndex < QUEUE_LENGTH - 1) {
-      const kept = this.progression.slice(0, this.phraseStepIndex + 1);
-      const head = kept[kept.length - 1];
-      const needed = QUEUE_LENGTH - kept.length;
+    if (this.activeStudyId) {
+      const study = getSongStudyById(this.activeStudyId);
+      if (study) {
+        this.progression = this.buildStudyQueue(study, this.studyBarIndex);
+        this.phraseStepIndex = 0;
+        this.emitState();
+        return;
+      }
+    }
+    if (keepCurrent && this.progression.length > 0) {
+      const head = this.progression[0];
       const tail = buildProgressionQueue(
         this.activeScaleKey,
-        needed,
+        QUEUE_LENGTH - 1,
         this.planOpts(),
         head,
         this.totalPlannedSteps + 1
       );
-      this.progression = [...kept, ...tail];
+      this.progression = [head, ...tail];
     } else {
-      const prev = this.progression[this.phraseStepIndex] ?? null;
+      this.totalPlannedSteps = 0;
       this.phraseStepIndex = 0;
       this.phraseMotif = createPhraseMotif();
       this.progression = buildProgressionQueue(
         this.activeScaleKey,
         QUEUE_LENGTH,
         this.planOpts(),
-        keepCurrent ? prev : null,
-        keepCurrent ? this.totalPlannedSteps + 1 : 0
+        null,
+        0
       );
-      if (!keepCurrent) {
-        this.totalPlannedSteps = 0;
-      }
     }
     this.emitState();
   }
 
   regenerateProgression(): void {
+    this.activeStudyId = null;
     this.phraseStepIndex = 0;
     this.phraseMotif = createPhraseMotif();
     this.rebuildUpcomingQueue(false);
   }
 
-  // ============== SESSION -> WORLD -> RECIPE DRIFT CONTROLS ==============
+  // ============== SESSION -> WORLD -> RECIPE & SONG STUDY CONTROLS ==============
+
+  /** Enters a faithful, deterministic Song Study (disables random phrase generation & Auto Drift). */
+  selectSongStudy(studyId: string | null): SynthParams | null {
+    if (!studyId) {
+      this.activeStudyId = null;
+      this.manualOverrides.clear();
+      this.rebuildUpcomingQueue(false);
+      this.emitState();
+      return this.params;
+    }
+    const study = getSongStudyById(studyId);
+    if (!study) return null;
+
+    this.activeStudyId = study.id;
+    this.studyBarIndex = 0;
+    this.manualOverrides.clear();
+    this.activeScaleKey = study.params.scaleKey;
+    const nextParams: SynthParams = {
+      ...study.params,
+      source: this.params.source,
+      master: this.params.master,
+      allowedChords: [],
+    };
+    this.driftOriginParams = { ...nextParams };
+    this.applyAudioParamsInternal(nextParams);
+    this.progression = this.buildStudyQueue(study, 0);
+    this.phraseStepIndex = 0;
+
+    if (this.isAutoComposing) {
+      if (this.autoComposeTimer) window.clearTimeout(this.autoComposeTimer);
+      this.clearMelodyTimers();
+      this.activeDrones.forEach((v) => v.stop(0.9));
+      this.activeDrones.clear();
+      this.triggerCurrentPlannedStep(true);
+    } else {
+      this.emitState();
+    }
+    return nextParams;
+  }
 
   selectWorld(worldId: string, recipeIdx = 0): SynthParams {
     const world = getWorldById(worldId);
+    this.activeStudyId = null;
+    this.manualOverrides.clear();
     this.activeWorldId = world.id;
     this.activeRecipeIdx = recipeIdx % world.recipes.length;
     this.targetRecipeIdx = (this.activeRecipeIdx + 1) % world.recipes.length;
@@ -395,13 +462,15 @@ export class SynthEngine {
       scaleKey: this.params.evolveKeys ? recipe.params.scaleKey : this.params.scaleKey,
     };
     this.driftOriginParams = { ...nextParams };
-    this.setParams(nextParams);
+    this.setParams(nextParams, false);
     this.emitState();
     return nextParams;
   }
 
   selectRecipe(recipeIdx: number): SynthParams {
     const world = getWorldById(this.activeWorldId);
+    this.activeStudyId = null;
+    this.manualOverrides.clear();
     const idx = ((recipeIdx % world.recipes.length) + world.recipes.length) % world.recipes.length;
     this.activeRecipeIdx = idx;
     this.targetRecipeIdx = (idx + 1) % world.recipes.length;
@@ -418,13 +487,15 @@ export class SynthEngine {
       scaleKey: this.params.scaleKey,
     };
     this.driftOriginParams = { ...nextParams };
-    this.setParams(nextParams);
+    this.setParams(nextParams, false);
     this.emitState();
     return nextParams;
   }
 
   jumpToSessionChapter(index: number): SynthParams | null {
     if (index < 0 || index >= this.sessionArc.length) return null;
+    this.activeStudyId = null;
+    this.manualOverrides.clear();
     if (index > 0) {
       this.sessionArc = this.sessionArc.slice(index);
       while (this.sessionArc.length < 5) {
@@ -452,7 +523,7 @@ export class SynthEngine {
       scaleKey: this.params.evolveKeys ? world.defaultScale : this.params.scaleKey,
     };
     this.driftOriginParams = { ...nextParams };
-    this.setParams(nextParams);
+    this.setParams(nextParams, false);
     this.emitState();
     return nextParams;
   }
@@ -468,6 +539,7 @@ export class SynthEngine {
   setInstrumentDrift(enabled: boolean): void {
     this.instrumentDrift = enabled;
     if (enabled) {
+      this.manualOverrides.clear();
       this.driftOriginParams = { ...this.params };
       this.recipeElapsedSec = 0;
     }
@@ -480,6 +552,7 @@ export class SynthEngine {
   }
 
   refreshSessionArc(): void {
+    this.activeStudyId = null;
     const head = this.sessionArc[0];
     const fresh = buildSessionMetaArc(this.activeWorldId, this.sessionScope, 5);
     this.sessionArc = head ? [head, ...fresh.slice(1)] : fresh;
@@ -499,7 +572,7 @@ export class SynthEngine {
   }
 
   private tickDrift(dtSec: number): void {
-    if (!this.isAutoComposing) return;
+    if (!this.isAutoComposing || this.activeStudyId) return;
     const stepDt = dtSec * this.driftSpeed;
     this.chapterElapsedSec += stepDt;
 
@@ -519,12 +592,12 @@ export class SynthEngine {
       const nextWorld = getWorldById(this.sessionArc[0].worldId);
       this.activeWorldId = nextWorld.id;
       this.activeRecipeIdx = 0;
-      this.targetRecipeIdx = 0; // Morph gently into recipe 0 of the new World first!
+      this.targetRecipeIdx = 0;
       this.emitState();
       return;
     }
 
-    // 2. Smoothly evolve across the World's internal Recipes over several minutes
+    // 2. Smoothly evolve across the World's internal Recipes — NEVER overwriting manualOverrides!
     const world = getWorldById(this.activeWorldId);
     const targetRecipe = world.recipes[this.targetRecipeIdx % world.recipes.length];
     if (!targetRecipe) return;
@@ -538,11 +611,14 @@ export class SynthEngine {
         keepSource: this.params.source,
         keepMaster: this.params.master,
       });
-      // Keep user's active scaleKey & harmony constraints untouched by timbre drift
+      // Keep user's harmony constraints AND every manually adjusted slider/toggle intact!
       blended.scaleKey = this.params.scaleKey;
       blended.toneMood = this.params.toneMood;
       blended.evolveKeys = this.params.evolveKeys;
       blended.allowedChords = [...this.params.allowedChords];
+      for (const key of this.manualOverrides) {
+        (blended as unknown as Record<string, unknown>)[key] = this.params[key];
+      }
 
       this.applyAudioParamsInternal(blended);
       this.onParamsDrift?.(blended);
@@ -650,6 +726,27 @@ export class SynthEngine {
     const voiceBus = ctx.createGain();
     voiceBus.gain.value = 0.54;
     this.voiceBus = voiceBus;
+
+    // Live per-instrument mix buses so dragging Strings / Clarinet / Sub / Steelpan affects playing audio in 50ms!
+    const stringsBus = ctx.createGain();
+    stringsBus.gain.value = this.params.droneMix;
+    stringsBus.connect(voiceBus);
+    this.stringsBus = stringsBus;
+
+    const clarinetBus = ctx.createGain();
+    clarinetBus.gain.value = this.params.clarinetMix;
+    clarinetBus.connect(voiceBus);
+    this.clarinetBus = clarinetBus;
+
+    const subBus = ctx.createGain();
+    subBus.gain.value = this.params.subMix;
+    subBus.connect(voiceBus);
+    this.subBus = subBus;
+
+    const glassVibeBus = ctx.createGain();
+    glassVibeBus.gain.value = Math.max(this.params.malletMix, this.params.shimmer * 0.5);
+    glassVibeBus.connect(voiceBus);
+    this.glassVibeBus = glassVibeBus;
 
     // Lush Stereo Modulated Chorus Bus for Clean Electric Guitar (Helios / Hammock warmth!)
     const guitarChorusIn = ctx.createGain();
@@ -1012,6 +1109,12 @@ export class SynthEngine {
     this.tapePreGain?.gain.setTargetAtTime(drive, now, smooth);
     this.tapePostGain?.gain.setTargetAtTime(postMakeup, now, smooth);
 
+    this.stringsBus?.gain.setTargetAtTime(next.droneMix, now, 0.05);
+    this.clarinetBus?.gain.setTargetAtTime(next.clarinetMix, now, 0.05);
+    this.subBus?.gain.setTargetAtTime(next.subMix, now, 0.05);
+    this.glassVibeBus?.gain.setTargetAtTime(Math.max(next.malletMix, next.shimmer * 0.45), now, 0.05);
+    this.activeDrones.forEach((v) => v.updateMix?.(next));
+
     this.dryGain?.gain.setTargetAtTime(0.88 - next.reverbMix * 0.42, now, smooth);
     this.wetGain?.gain.setTargetAtTime(next.reverbMix * 0.82, now, smooth);
     this.echoSend?.gain.setTargetAtTime(next.echoMix * 0.46, now, smooth);
@@ -1026,7 +1129,7 @@ export class SynthEngine {
     this.eqLow?.gain.setTargetAtTime(0.8 + next.warmth * 2.4, now, smooth);
     this.eqHigh?.gain.setTargetAtTime(-5.2 + next.brightness * 4.4, now, smooth);
     this.airGain?.gain.setTargetAtTime(this.outputAwake ? next.airMix * 0.08 : 0, now, smooth);
-    this.masterGain?.gain.setTargetAtTime(next.master, now, 0.05);
+    this.masterGain?.gain.setTargetAtTime(next.master, now, 0.04);
 
     const mixParam = this.workletNode?.parameters.get('shimmerMix');
     if (mixParam) {
@@ -1038,26 +1141,39 @@ export class SynthEngine {
       this.crossfadeReverbSpace(ctx, next.reverbSpace);
     }
 
-    const beatDelay = Math.max(0.32, Math.min(1.4, next.pace * 0.085));
+    const beatDelay = Math.max(0.28, Math.min(1.4, next.pace * 0.085));
     this.echoDelayL?.delayTime.setTargetAtTime(beatDelay, now, 0.22);
     this.echoDelayR?.delayTime.setTargetAtTime(Math.min(1.85, beatDelay * 1.5), now, 0.22);
   }
 
-  setParams(next: SynthParams): void {
-    const scaleChanged = next.scaleKey !== this.params.scaleKey;
-    const toneChanged = next.toneMood !== this.params.toneMood;
-    const evolveChanged = next.evolveKeys !== this.params.evolveKeys;
+  setParams(next: SynthParams, fromUser = true): void {
+    const prev = this.params;
+    const scaleChanged = next.scaleKey !== prev.scaleKey;
+    const toneChanged = next.toneMood !== prev.toneMood;
+    const evolveChanged = next.evolveKeys !== prev.evolveKeys;
     const allowedChanged =
-      next.allowedChords.length !== this.params.allowedChords.length ||
-      next.allowedChords.some((v, idx) => v !== this.params.allowedChords[idx]);
+      next.allowedChords.length !== prev.allowedChords.length ||
+      next.allowedChords.some((v, idx) => v !== prev.allowedChords[idx]);
+
+    if (fromUser) {
+      (Object.keys(next) as Array<keyof SynthParams>).forEach((k) => {
+        if (k === 'allowedChords') return;
+        if (next[k] !== prev[k]) {
+          this.manualOverrides.add(k);
+          (this.driftOriginParams as unknown as Record<string, unknown>)[k] = next[k];
+        }
+      });
+    }
 
     this.applyAudioParamsInternal(next);
 
     if (scaleChanged) {
       this.activeScaleKey = next.scaleKey;
     }
-    if (scaleChanged || toneChanged || evolveChanged || allowedChanged) {
+    if (!this.activeStudyId && (scaleChanged || toneChanged || evolveChanged || allowedChanged)) {
       this.rebuildUpcomingQueue(this.isAutoComposing && !scaleChanged);
+    } else if (fromUser) {
+      this.emitState();
     }
   }
 
@@ -1165,14 +1281,18 @@ export class SynthEngine {
     const freq = midiToFreq(midi);
 
     const sustainEnergy = isSub
-      ? p.subMix * 0.16
+      ? 0.16
       : Math.max(p.droneMix * 0.11, p.clarinetMix * 0.1, p.malletMix * 0.05);
+    const initialSustainEnergy = Math.max(0.015, sustainEnergy);
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0, now);
     const targetGain = Math.max(0.0005, sustainEnergy * velocity);
     const atk = Math.max(0.08, p.attack * (isSub ? 1.15 : 0.85 + Math.random() * 0.3));
     env.gain.linearRampToValueAtTime(targetGain, now + atk);
+
+    const liveScale = ctx.createGain();
+    liveScale.gain.value = 1.0;
 
     const pan = ctx.createStereoPanner();
     pan.pan.value = isSub ? 0 : Math.random() * 1.2 - 0.6;
@@ -1186,7 +1306,7 @@ export class SynthEngine {
 
     const stoppables: AudioScheduledSourceNode[] = [];
     const loopStoppers: Array<() => void> = [];
-    const extraNodes: AudioNode[] = [];
+    const extraNodes: AudioNode[] = [liveScale];
 
     if (isSub) {
       this.pulseVoice('subMix', Math.min(1, p.subMix * 0.95));
@@ -1217,12 +1337,12 @@ export class SynthEngine {
               lpf,
               orgHit.buffer,
               orgHit.selection.playbackRate,
-              0.68 * Math.min(1, p.subMix * 1.15)
+              0.68
             )
           );
         }
       }
-      lpf.connect(env).connect(pan).connect(bus);
+      lpf.connect(env).connect(liveScale).connect(pan).connect(this.subBus ?? bus);
     } else {
       if (p.droneMix > 0.08) this.pulseVoice('droneMix', Math.min(1, p.droneMix * 0.92));
       if (p.clarinetMix > 0.08) this.pulseVoice('clarinetMix', Math.min(1, p.clarinetMix * 0.92));
@@ -1455,12 +1575,21 @@ export class SynthEngine {
         }
       }
 
-      lpf.connect(env).connect(pan).connect(bus);
+      lpf.connect(env).connect(liveScale).connect(pan).connect(bus);
     }
 
     let stopped = false;
     return {
       midi,
+      updateMix: (next: SynthParams) => {
+        if (stopped || isSub) return;
+        const t = ctx.currentTime;
+        const nextEnergy = Math.max(next.droneMix * 0.11, next.clarinetMix * 0.1, next.malletMix * 0.05);
+        const ratio = Math.min(2.0, nextEnergy / initialSustainEnergy);
+        liveScale.gain.setTargetAtTime(ratio, t, 0.05);
+        const nextCut = 420 + next.brightness * 3000;
+        lpf.frequency.setTargetAtTime(nextCut, t, 0.08);
+      },
       stop: (relSec: number) => {
         if (stopped) return;
         stopped = true;
@@ -1493,8 +1622,9 @@ export class SynthEngine {
   }
 
   /**
-   * Triggers a real acoustic Solaris Steelpan (FluidR3_GM CC-BY 3.0) + warm CC0 Outrigger Marimba bass/body.
-   * Falls back cleanly to modal steelpan synthesis when in Pure Synth mode or before decode.
+   * Triggers a dark, liquid, rubber-mallet Solaris Steelpan + warm woody Marimba blend.
+   * Heavily low-passed (~950-1350Hz) with a soft 14ms rubber-mallet attack so it blends like
+   * Cliff Martinez's Solaris score — NEVER harsh, bright, or calypso-tinny!
    */
   triggerMalletNote(midi: number, velocity = 0.62): void {
     if (!this.ctx || !this.voiceBus) return;
@@ -1506,7 +1636,7 @@ export class SynthEngine {
     const now = ctx.currentTime;
     const vel = Math.max(0.2, Math.min(1, velocity));
 
-    // Low bass pulse (MIDI < 55 — Cliff Martinez "Don't Blow It" woody muted bass-marimba pulse)
+    // Low bass pulse (MIDI < 55 — Cliff Martinez woody muted bass-marimba pulse)
     if (midi < 55 && p.source === 'hybrid' && this.sampleBank.hasAnyMarimba()) {
       let marMidi = midi;
       while (marMidi < 48) marMidi += 12;
@@ -1517,11 +1647,11 @@ export class SynthEngine {
         src.playbackRate.value = marHit.selection.playbackRate * Math.pow(2, (Math.random() * 2 - 1) / 1200);
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
-        lp.frequency.value = 680 + p.brightness * 650;
+        lp.frequency.value = 540 + p.brightness * 480;
         const g = ctx.createGain();
-        const dur = Math.min(1.8, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
+        const dur = Math.min(1.6, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
         g.gain.setValueAtTime(0, now);
-        g.gain.linearRampToValueAtTime(p.malletMix * 0.56 * vel, now + 0.006);
+        g.gain.linearRampToValueAtTime(p.malletMix * 0.56 * vel, now + 0.01);
         g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.14, dur - 0.04));
         g.gain.linearRampToValueAtTime(0, now + dur);
         const pan = ctx.createStereoPanner();
@@ -1538,85 +1668,104 @@ export class SynthEngine {
       }
     }
 
-    // 1. Real Acoustic Trinidadian Steel Drums (CC-BY 3.0 FluidR3_GM) when in Hybrid mode
+    // 1. Heavily Damped Rubber-Mallet Solaris Steelpan (42%) + Warm Woody Marimba Body (58%)
     let panMidi = midi;
     while (panMidi < 55) panMidi += 12;
-    while (panMidi > 81) panMidi -= 12;
+    while (panMidi > 80) panMidi -= 12;
     const steelHit =
       p.source === 'hybrid' && this.sampleBank.hasAnySteelpan()
         ? this.sampleBank.getNearestLoadedZone(STEELPAN_ZONES, panMidi)
         : null;
 
     if (steelHit) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.58, Math.min(0.58, ((panMidi - 66) / 18) * 0.72));
+
+      // Dark, velvety two-pole lowpass + warm 380Hz wooden-bell resonance (eliminates cheap metallic ping!)
       const src = ctx.createBufferSource();
       src.buffer = steelHit.buffer;
-      const humanDetune = Math.pow(2, (Math.random() * 3.5 - 1.75) / 1200);
+      const humanDetune = Math.pow(2, (Math.random() * 3.0 - 1.5) / 1200);
       src.playbackRate.value = steelHit.selection.playbackRate * humanDetune;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      const cut = 1450 + p.brightness * 2400 + vel * 500;
-      lp.frequency.setValueAtTime(Math.min(5400, cut * 1.15), now);
-      lp.frequency.exponentialRampToValueAtTime(Math.max(700, cut * 0.65), now + 1.4);
-      lp.Q.value = 0.72;
+      const cut = 620 + p.brightness * 760 + vel * 140;
+      lp.frequency.setValueAtTime(Math.min(1500, cut * 1.08), now);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(380, cut * 0.56), now + 1.0);
+      lp.Q.value = 0.6;
+
+      // Second stage lowpass (-24dB/oct total) removes all harsh calypso metallic ringing cleanly!
+      const lp2 = ctx.createBiquadFilter();
+      lp2.type = 'lowpass';
+      lp2.frequency.value = Math.min(1350, cut * 1.15);
+      lp2.Q.value = 0.55;
+
+      const warmBell = ctx.createBiquadFilter();
+      warmBell.type = 'peaking';
+      warmBell.frequency.value = 360;
+      warmBell.Q.value = 1.0;
+      warmBell.gain.value = 3.8;
 
       const g = ctx.createGain();
-      const dur = Math.min(2.6, Math.max(0.45, steelHit.buffer.duration / steelHit.selection.playbackRate - 0.04));
-      const amp = p.malletMix * 0.58 * vel;
+      const dur = Math.min(2.2, Math.max(0.45, steelHit.buffer.duration / steelHit.selection.playbackRate - 0.05));
+      const amp = p.malletMix * 0.28 * vel;
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(amp, now + 0.005);
+      // Soft 18ms rubber-mallet attack shaves off the bright metallic strike transient!
+      g.gain.linearRampToValueAtTime(amp, now + 0.018);
       g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.18, dur - 0.05));
       g.gain.linearRampToValueAtTime(0, now + dur);
 
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = Math.max(-0.62, Math.min(0.62, ((panMidi - 66) / 18) * 0.78));
-
-      src.connect(lp).connect(g).connect(pan).connect(this.voiceBus);
-      src.start(now);
+      src.connect(lp).connect(lp2).connect(warmBell).connect(g).connect(pan).connect(this.voiceBus);
+      // Offset 16ms into sample to skip the sharpest calypso pick strike
+      src.start(now, 0.016);
       src.stop(now + dur + 0.03);
 
-      window.setTimeout(() => {
-        lp.disconnect();
-        g.disconnect();
-        pan.disconnect();
-      }, (dur + 0.16) * 1000);
-
-      // Subtle warm woody marimba under-layer for lower/mid steelpan register
-      if (panMidi <= 70 && this.sampleBank.hasAnyMarimba()) {
+      // Co-equal warm woody Outrigger Marimba body (gives the exact rounded liquid Solaris texture!)
+      let mCleanup = 0;
+      if (this.sampleBank.hasAnyMarimba()) {
         const marHit = this.sampleBank.getNearestLoadedZone(MARIMBA_ZONES, panMidi);
         if (marHit) {
           const mSrc = ctx.createBufferSource();
           mSrc.buffer = marHit.buffer;
-          mSrc.playbackRate.value = marHit.selection.playbackRate;
+          mSrc.playbackRate.value = marHit.selection.playbackRate * humanDetune;
           const mLp = ctx.createBiquadFilter();
           mLp.type = 'lowpass';
-          mLp.frequency.value = 950 + p.brightness * 900;
+          mLp.frequency.value = 740 + p.brightness * 680;
           const mg = ctx.createGain();
-          const mDur = Math.min(1.5, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
+          const mDur = Math.min(1.6, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
           mg.gain.setValueAtTime(0, now);
-          mg.gain.linearRampToValueAtTime(p.malletMix * 0.22 * vel, now + 0.006);
+          mg.gain.linearRampToValueAtTime(p.malletMix * 0.48 * vel, now + 0.008);
           mg.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.12, mDur - 0.04));
           mg.gain.linearRampToValueAtTime(0, now + mDur);
           mSrc.connect(mLp).connect(mg).connect(pan);
           mSrc.start(now);
           mSrc.stop(now + mDur + 0.03);
+          mCleanup = mDur;
           window.setTimeout(() => {
             mLp.disconnect();
             mg.disconnect();
           }, (mDur + 0.16) * 1000);
         }
       }
+
+      window.setTimeout(() => {
+        lp.disconnect();
+        lp2.disconnect();
+        warmBell.disconnect();
+        g.disconnect();
+        pan.disconnect();
+      }, (Math.max(dur, mCleanup) + 0.18) * 1000);
       return;
     }
 
-    // Pure-synth / pre-decode modal steelpan fallback
+    // Pure-synth / pre-decode modal steelpan fallback (kept warm & damped)
     triggerSteelpanNote(
       ctx,
       this.voiceBus,
       panMidi,
       vel,
-      p.malletMix * 0.72,
-      p.brightness,
+      p.malletMix * 0.62,
+      Math.min(0.45, p.brightness),
       p.release,
       this.hammerBuf
     );
@@ -1649,11 +1798,11 @@ export class SynthEngine {
       src.playbackRate.value = chHit.selection.playbackRate * Math.pow(2, (Math.random() * 2 - 1) / 1200);
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 1450 + p.brightness * 1500;
+      lp.frequency.value = 1250 + p.brightness * 1200;
       const g = ctx.createGain();
       const dur = Math.min(4.2, Math.max(0.6, chHit.buffer.duration / chHit.selection.playbackRate - 0.05));
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(p.malletMix * 0.44 * vel, now + 0.014);
+      g.gain.linearRampToValueAtTime(p.malletMix * 0.44 * vel, now + 0.016);
       g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.2, dur - 0.06));
       g.gain.linearRampToValueAtTime(0, now + dur);
       const pan = ctx.createStereoPanner();
@@ -1692,9 +1841,10 @@ export class SynthEngine {
 
   /**
    * Triggers a warm Clean Studio Electric Guitar (CC0 Karoryfer Emilyguitar) through our Stereo Modulated Chorus!
-   * Supports both relaxed Helios fingerpicking (`swelled = false`) and Hammock volume-pedal swells (`swelled = true`).
+   * Supports fingerpicking (`swelled = false`), Hammock volume-pedal swells (`swelled = true`),
+   * and expressive Helios slide/bend glides (`bendFromMidi`).
    */
-  triggerPluckNote(midi: number, velocity = 0.6, swelled = false): void {
+  triggerPluckNote(midi: number, velocity = 0.6, swelled = false, bendFromMidi?: number): void {
     if (!this.ctx || !this.voiceBus) return;
     const p = this.params;
     if (p.pluckMix <= 0.015) return;
@@ -1709,13 +1859,13 @@ export class SynthEngine {
 
     const targetBus = this.guitarChorusIn ?? this.voiceBus;
     const pan = ctx.createStereoPanner();
-    pan.pan.value = Math.max(-0.62, Math.min(0.62, ((pluckMidi - 56) / 20) * 0.72));
+    pan.pan.value = Math.max(-0.58, Math.min(0.58, ((pluckMidi - 56) / 20) * 0.68));
 
     const lpf = ctx.createBiquadFilter();
     lpf.type = 'lowpass';
-    const cut = (swelled ? 1300 : 1550) + p.brightness * 2400 + vel * 480;
-    lpf.frequency.setValueAtTime(Math.min(5200, cut * (swelled ? 0.9 : 1.18)), now);
-    lpf.frequency.exponentialRampToValueAtTime(Math.max(520, cut * 0.55), now + (swelled ? 3.2 : 2.2));
+    const cut = (swelled ? 1250 : 1400) + p.brightness * 2100 + vel * 380;
+    lpf.frequency.setValueAtTime(Math.min(4600, cut * (swelled ? 0.88 : 1.12)), now);
+    lpf.frequency.exponentialRampToValueAtTime(Math.max(480, cut * 0.52), now + (swelled ? 3.6 : 2.2));
     lpf.Q.value = 0.68;
 
     // 1. Primary: Real Clean Hollow-Body Electric Guitar (CC0 Karoryfer Emilyguitar) through Stereo Chorus
@@ -1727,29 +1877,35 @@ export class SynthEngine {
     if (guitarHit) {
       const src = ctx.createBufferSource();
       src.buffer = guitarHit.buffer;
-      src.playbackRate.value = guitarHit.selection.playbackRate * Math.pow(2, (Math.random() * 2.4 - 1.2) / 1200);
+      const targetRate = guitarHit.selection.playbackRate * Math.pow(2, (Math.random() * 2.2 - 1.1) / 1200);
+      if (bendFromMidi !== undefined && bendFromMidi !== pluckMidi) {
+        const startRatio = Math.pow(2, (bendFromMidi - pluckMidi) / 12);
+        src.playbackRate.setValueAtTime(Math.max(0.5, targetRate * startRatio), now);
+        src.playbackRate.exponentialRampToValueAtTime(targetRate, now + 0.16);
+      } else {
+        src.playbackRate.value = targetRate;
+      }
 
-      // Warm guitar body resonance around 210Hz
+      // Warm hollow-body resonance around 210Hz
       const bodyEq = ctx.createBiquadFilter();
       bodyEq.type = 'peaking';
       bodyEq.frequency.value = 210;
       bodyEq.Q.value = 1.0;
-      bodyEq.gain.value = 1.8 + p.warmth * 2.0;
+      bodyEq.gain.value = 2.2 + p.warmth * 2.2;
 
       const env = ctx.createGain();
-      const amp = p.pluckMix * (swelled ? 0.52 : 0.62) * vel;
-      const maxDur = Math.max(0.5, guitarHit.buffer.duration / guitarHit.selection.playbackRate - 0.08);
-      const decay = Math.min(maxDur, swelled ? 4.4 : 3.2 + p.release * 0.16);
-      const atk = swelled ? Math.min(0.88, decay * 0.35) : 0.014;
+      const amp = p.pluckMix * (swelled ? 0.56 : 0.58) * vel;
+      const maxDur = Math.max(0.6, guitarHit.buffer.duration / targetRate - 0.08);
+      const decay = Math.min(maxDur, swelled ? 4.8 : 3.2 + p.release * 0.14);
+      const atk = swelled ? (bendFromMidi !== undefined ? 0.18 : Math.min(1.15, decay * 0.36)) : 0.016;
 
       env.gain.setValueAtTime(0, now);
       env.gain.linearRampToValueAtTime(amp, now + atk);
-      env.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(atk + 0.18, decay - 0.06));
+      env.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(atk + 0.2, decay - 0.06));
       env.gain.linearRampToValueAtTime(0, now + decay);
 
       src.connect(lpf).connect(bodyEq).connect(env).connect(pan).connect(targetBus);
-      // Skip initial pick click slightly on volume-pedal swells so the note blooms like an e-bow / volume pedal!
-      src.start(now, swelled ? 0.08 : 0);
+      src.start(now, swelled && bendFromMidi === undefined ? 0.08 : 0.01);
       src.stop(now + decay + 0.04);
       window.setTimeout(() => {
         lpf.disconnect();
@@ -1822,6 +1978,52 @@ export class SynthEngine {
       env.disconnect();
       pan.disconnect();
     }, (decay + 0.2) * 1000);
+  }
+
+  /**
+   * Ultra-subtle, heavily low-passed dusty tape pulse (used in Helios "Bless This Morning Year" study).
+   * Warm muffled heartbeat thump (`midi < 40`) + soft brushed vinyl grain (`midi >= 40`).
+   */
+  private triggerDustyPulse(midi: number, velocity = 0.3): void {
+    if (!this.ctx || !this.voiceBus) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vel = Math.max(0.08, Math.min(0.6, velocity));
+
+    if (midi < 40) {
+      // Soft muffled warm kick-thump (105Hz -> 44Hz sine)
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(102, now);
+      osc.frequency.exponentialRampToValueAtTime(44, now + 0.09);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vel * 0.42, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+      g.gain.linearRampToValueAtTime(0, now + 0.24);
+      osc.connect(g).connect(this.voiceBus);
+      osc.start(now);
+      osc.stop(now + 0.26);
+      window.setTimeout(() => g.disconnect(), 350);
+    } else if (this.hammerBuf) {
+      // Soft brushed vinyl snare whisper
+      const src = ctx.createBufferSource();
+      src.buffer = this.hammerBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1150;
+      bp.Q.value = 0.9;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vel * 0.26, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.06);
+      src.connect(bp).connect(g).connect(this.voiceBus);
+      src.start(now);
+      window.setTimeout(() => {
+        bp.disconnect();
+        g.disconnect();
+      }, 150);
+    }
   }
 
   /** Triggers a click-free felt upright piano note (CC0 Knight Upright in Hybrid mode, modal in Pure Synth). */
@@ -2271,17 +2473,40 @@ export class SynthEngine {
     return this.isAutoComposing;
   }
 
-  /** Jump cleanly to any step (0..5) inside the fixed 6-step phrase without shifting the Tone Curve! */
+  /** Jump cleanly to any upcoming chord in the rolling lookahead queue (index 0..5). */
   async jumpToPlannedStep(index: number): Promise<void> {
     if (index < 0 || index >= this.progression.length) return;
     await this.ensureStarted();
-    this.phraseStepIndex = index;
     this.clearMelodyTimers();
+
+    if (this.activeStudyId) {
+      const study = getSongStudyById(this.activeStudyId);
+      if (study) {
+        this.studyBarIndex = (this.studyBarIndex + index) % study.chords.length;
+        this.progression = this.buildStudyQueue(study, this.studyBarIndex);
+      }
+    } else if (index > 0) {
+      this.progression = this.progression.slice(index);
+      this.totalPlannedSteps += index;
+      while (this.progression.length < QUEUE_LENGTH) {
+        const last = this.progression[this.progression.length - 1] ?? null;
+        this.progression.push(
+          planNextProgressionStep(
+            last,
+            this.totalPlannedSteps + this.progression.length,
+            this.activeScaleKey,
+            this.planOpts()
+          )
+        );
+      }
+    }
+    this.phraseStepIndex = 0;
+
     if (this.isAutoComposing) {
       if (this.autoComposeTimer) window.clearTimeout(this.autoComposeTimer);
       this.triggerCurrentPlannedStep(true);
     } else {
-      const step = this.progression[this.phraseStepIndex];
+      const step = this.progression[0];
       if (!step) return;
       this.activeScaleKey = step.scaleKey;
       const voiced = voiceLeadChord(this.currentChordNotes, step.midi);
@@ -2292,35 +2517,95 @@ export class SynthEngine {
   private triggerCurrentPlannedStep(playHeadNow = false): void {
     if (!this.isAutoComposing) return;
 
-    if (!playHeadNow) {
-      this.totalPlannedSteps++;
-      if (this.phraseStepIndex + 1 < this.progression.length) {
-        this.phraseStepIndex++;
-      } else {
-        // Completed the 6-step phrase cleanly — compose a fresh 6-step phrase + fresh MotifMemory!
-        const prev = this.progression[this.progression.length - 1] ?? null;
+    // A. FAITHFUL SONG STUDY MODE (deterministic arrangement — zero random phrase auto-generation!)
+    if (this.activeStudyId) {
+      const study = getSongStudyById(this.activeStudyId);
+      if (study) {
+        if (!playHeadNow) {
+          this.studyBarIndex = (this.studyBarIndex + 1) % study.chords.length;
+        }
+        this.progression = this.buildStudyQueue(study, this.studyBarIndex);
         this.phraseStepIndex = 0;
-        this.phraseMotif = createPhraseMotif();
-        this.progression = buildProgressionQueue(
-          this.activeScaleKey,
-          QUEUE_LENGTH,
-          this.planOpts(),
-          prev,
-          this.totalPlannedSteps
-        );
+
+        const studyChord = study.chords[this.studyBarIndex];
+        const step = this.progression[0];
+        const p = this.params;
+        this.activeScaleKey = studyChord.scaleKey;
+
+        // Allow user's Chord Speed slider to gently scale study pacing if they customized `pace`
+        const paceRatio = this.manualOverrides.has('pace')
+          ? Math.max(0.5, Math.min(2.2, p.pace / Math.max(2, study.params.pace)))
+          : 1;
+        const chordMs = Math.round(studyChord.durationMs * paceRatio);
+
+        this.stepStartedAt = performance.now();
+        this.stepDurationMs = chordMs;
+        this.clearMelodyTimers();
+
+        void this.playChord(studyChord.midi, step.label, step.roman, true, step.symbol, step.feeling, true);
+
+        const events = arrangeStudyBar(study, this.studyBarIndex, {
+          ...studyChord,
+          durationMs: chordMs,
+        });
+        for (const ev of events) {
+          const id = window.setTimeout(() => {
+            if (!this.isAutoComposing || !this.outputAwake) return;
+            switch (ev.voice) {
+              case 'piano':
+                this.triggerPianoNote(ev.midi, ev.velocity);
+                break;
+              case 'mallet':
+                this.triggerMalletNote(ev.midi, ev.velocity);
+                break;
+              case 'pluck':
+                this.triggerPluckNote(ev.midi, ev.velocity, Boolean(ev.swelled), ev.bendFromMidi);
+                break;
+              case 'clarinet':
+                this.pulseVoice('clarinetMix', Math.min(1, p.clarinetMix * 1.1));
+                this.triggerSoloClarinetBreath(ev.midi, ev.velocity);
+                break;
+              case 'chime':
+                this.triggerChimeNote(ev.midi, ev.velocity);
+                break;
+              case 'pulse':
+                this.triggerDustyPulse(ev.midi, ev.velocity);
+                break;
+            }
+          }, ev.timeMs);
+          this.melodyTimers.push(id);
+        }
+
+        if (this.autoComposeTimer) window.clearTimeout(this.autoComposeTimer);
+        this.autoComposeTimer = window.setTimeout(() => {
+          this.triggerCurrentPlannedStep(false);
+        }, chordMs);
+        return;
       }
-    } else if (this.progression.length < QUEUE_LENGTH) {
-      this.progression = buildProgressionQueue(
-        this.activeScaleKey,
-        QUEUE_LENGTH,
-        this.planOpts(),
-        null,
-        this.totalPlannedSteps
-      );
-      this.phraseStepIndex = 0;
     }
 
-    const step = this.progression[this.phraseStepIndex];
+    // B. CONTINUOUS ROLLING SESSION MODE (progression[0] = NOW anchored left, 1..5 glide smoothly leftward!)
+    if (!playHeadNow) {
+      this.progression.shift();
+      this.totalPlannedSteps++;
+      if (this.totalPlannedSteps % QUEUE_LENGTH === 0) {
+        this.phraseMotif = createPhraseMotif();
+      }
+    }
+    while (this.progression.length < QUEUE_LENGTH) {
+      const last = this.progression[this.progression.length - 1] ?? null;
+      this.progression.push(
+        planNextProgressionStep(
+          last,
+          this.totalPlannedSteps + this.progression.length,
+          this.activeScaleKey,
+          this.planOpts()
+        )
+      );
+    }
+    this.phraseStepIndex = 0;
+
+    const step = this.progression[0];
     if (!step) return;
 
     const p = this.params;
@@ -2328,16 +2613,16 @@ export class SynthEngine {
     const scale = SCALES[step.scaleKey];
     const voiced = voiceLeadChord(this.currentChordNotes, step.midi);
 
-    const chordMs = Math.max(3200, p.pace * 1000 * (0.92 + Math.random() * 0.16));
+    const chordMs = Math.max(3200, p.pace * 1000 * (0.94 + Math.random() * 0.12));
     this.stepStartedAt = performance.now();
     this.stepDurationMs = chordMs;
 
     this.clearMelodyTimers();
 
-    // 1. Legato sustained harmonic ocean (common tones stay unbroken, new tones enter staggered)
+    // 1. Legato sustained harmonic ocean
     void this.playChord(voiced, step.label, step.roman, true, step.symbol, step.feeling, true);
 
-    // 2. Organic human phrasing via composer.ts (ZERO mechanical chord rolls!)
+    // 2. Organic human phrasing via composer.ts
     const grammar = selectPhrasingGrammar(p);
     const events = composeStepPerformance(
       grammar,
@@ -2345,7 +2630,7 @@ export class SynthEngine {
       scale,
       p,
       this.phraseMotif,
-      this.phraseStepIndex,
+      this.totalPlannedSteps % QUEUE_LENGTH,
       chordMs
     );
 
@@ -2360,7 +2645,7 @@ export class SynthEngine {
             this.triggerMalletNote(ev.midi, ev.velocity);
             break;
           case 'pluck':
-            this.triggerPluckNote(ev.midi, ev.velocity, Boolean(ev.swelled));
+            this.triggerPluckNote(ev.midi, ev.velocity, Boolean(ev.swelled), ev.bendFromMidi);
             break;
           case 'clarinet':
             this.pulseVoice('clarinetMix', Math.min(1, p.clarinetMix * 1.1));
@@ -2368,6 +2653,9 @@ export class SynthEngine {
             break;
           case 'chime':
             this.triggerChimeNote(ev.midi, ev.velocity);
+            break;
+          case 'pulse':
+            this.triggerDustyPulse(ev.midi, ev.velocity);
             break;
         }
       }, ev.timeMs);
@@ -2471,6 +2759,8 @@ export class SynthEngine {
       instrumentDrift: this.instrumentDrift,
       driftSpeed: this.driftSpeed,
       sessionArc: [...this.sessionArc],
+      activeStudyId: this.activeStudyId,
+      manualOverrides: Array.from(this.manualOverrides),
     });
   }
 

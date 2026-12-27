@@ -15,6 +15,7 @@ import {
 import { SynthEngine } from './audio/engine';
 import { SCALE_LIST, SCALES } from './audio/harmony';
 import type { SampleBankState } from './audio/samples';
+import { getSongStudyById } from './audio/studies';
 import type {
   EngineSource,
   PlannedChordStep,
@@ -73,6 +74,7 @@ function savePatches(list: SavedPatch[]): void {
 
 function Fader({
   label,
+  hint,
   value,
   min = 0,
   max = 1,
@@ -81,6 +83,7 @@ function Fader({
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: number;
   min?: number;
   max?: number;
@@ -103,6 +106,7 @@ function Fader({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />
+      {hint && <span className="fader-hint">{hint}</span>}
     </label>
   );
 }
@@ -129,7 +133,7 @@ export default function App() {
   const [restrictOpen, setRestrictOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
 
-  // Live Session -> World -> Movement state mirrored from SynthEngine
+  // Live Session -> World -> Movement + Song Study state mirrored from SynthEngine
   const [activeWorldId, setActiveWorldId] = useState<string>(initialWorld.id);
   const [activeRecipeIdx, setActiveRecipeIdx] = useState(0);
   const [targetRecipeIdx, setTargetRecipeIdx] = useState(1);
@@ -139,11 +143,12 @@ export default function App() {
   const [instrumentDrift, setInstrumentDrift] = useState(true);
   const [driftSpeed, setDriftSpeed] = useState(1);
   const [sessionArc, setSessionArc] = useState<SessionArcChapter[]>([]);
+  const [activeStudyId, setActiveStudyId] = useState<string | null>(null);
+  const [manualOverrides, setManualOverrides] = useState<string[]>([]);
 
   const [autoComposing, setAutoComposing] = useState(false);
   const [activeScaleKey, setActiveScaleKey] = useState<ScaleKey>(initialParams.scaleKey);
   const [progression, setProgression] = useState<PlannedChordStep[]>([]);
-  const [phraseStepIndex, setPhraseStepIndex] = useState(0);
   const [stepStartedAt, setStepStartedAt] = useState(0);
   const [stepDurationMs, setStepDurationMs] = useState(8000);
   const [sampleState, setSampleState] = useState<SampleBankState>({
@@ -174,7 +179,6 @@ export default function App() {
       setAutoComposing(info.autoComposing);
       setSampleState(info.sampleState);
       setProgression(info.progression);
-      setPhraseStepIndex(info.phraseStepIndex);
       setStepStartedAt(info.stepStartedAt);
       setStepDurationMs(info.stepDurationMs);
       setActiveWorldId(info.activeWorldId);
@@ -186,6 +190,8 @@ export default function App() {
       setInstrumentDrift(info.instrumentDrift);
       setDriftSpeed(info.driftSpeed);
       setSessionArc(info.sessionArc);
+      setActiveStudyId(info.activeStudyId);
+      setManualOverrides(info.manualOverrides);
     };
     engine.onParamsDrift = (drifted) => {
       suppressNextSyncRef.current = true;
@@ -207,10 +213,12 @@ export default function App() {
       suppressNextSyncRef.current = false;
       return;
     }
-    engineRef.current?.setParams(params);
+    engineRef.current?.setParams(params, true);
   }, [params]);
 
   const activeWorld = getWorldById(activeWorldId);
+  const activeStudy = activeStudyId ? getSongStudyById(activeStudyId) : null;
+  const accentColor = activeStudy ? activeStudy.accent : activeWorld.accent;
   const scale = SCALES[activeScaleKey] ?? SCALES[params.scaleKey];
 
   const getVoiceLevels = useCallback(
@@ -245,6 +253,25 @@ export default function App() {
     setParams(next);
     const w = getWorldById(activeWorldId);
     notify(`${w.recipes[recipeIdx]?.name ?? ''}`);
+  };
+
+  const handleSelectStudy = async (studyId: string | null) => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    const next = eng.selectSongStudy(studyId);
+    if (next) {
+      suppressNextSyncRef.current = true;
+      setParams(next);
+    }
+    if (studyId) {
+      const st = getSongStudyById(studyId);
+      if (!autoComposing) {
+        await eng.toggleAutoCompose(true);
+      }
+      if (st) notify(`Study: ${st.title} (${st.artist})`);
+    } else {
+      notify('Returned to evolving Session');
+    }
   };
 
   const handleJumpChapter = (idx: number) => {
@@ -290,7 +317,7 @@ export default function App() {
     const eng = engineRef.current;
     if (!eng) return;
     const on = await eng.toggleAutoCompose();
-    notify(on ? 'Session breathing…' : 'Session paused');
+    notify(on ? (activeStudy ? `Playing ${activeStudy.title}…` : 'Session breathing…') : 'Paused');
   };
 
   const handleSavePatch = (e: React.FormEvent) => {
@@ -310,7 +337,6 @@ export default function App() {
     notify(`Saved "${name}"`);
   };
 
-  // Space plays/pauses session + Escape closes mobile drawer
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && railOpen) {
@@ -329,7 +355,7 @@ export default function App() {
       window.removeEventListener('keydown', down);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [railOpen]);
+  }, [railOpen, activeStudy]);
 
   const sampleStatusText =
     params.source === 'synth'
@@ -345,13 +371,12 @@ export default function App() {
 
   return (
     <div className="shell">
-      {/* Clean Minimal Top Bar (Freeze & Rec removed) */}
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="8.5" stroke={activeWorld.accent} strokeOpacity="0.45" strokeWidth="1.4" />
-              <path d="M4 13 Q8 6 12 12 T20 11" stroke={activeWorld.accent} strokeWidth="1.8" strokeLinecap="round" />
+              <circle cx="12" cy="12" r="8.5" stroke={accentColor} strokeOpacity="0.45" strokeWidth="1.4" />
+              <path d="M4 13 Q8 6 12 12 T20 11" stroke={accentColor} strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </div>
           <h1 className="brand-title">synth</h1>
@@ -363,7 +388,7 @@ export default function App() {
             type="button"
             className={`btn btn-listen ${autoComposing ? 'btn-primary' : ''}`}
             onClick={() => void handleToggleAuto()}
-            title="Start or pause evolving session (Space)"
+            title="Start or pause playback (Space)"
           >
             {autoComposing ? <Pause size={14} /> : <Play size={14} />}
             <span>{autoComposing ? 'Pause' : 'Listen'}</span>
@@ -396,7 +421,6 @@ export default function App() {
       </header>
 
       <div className="workspace">
-        {/* Main Storytelling Stage (Session + World Switcher + Unified Vibrating Tone Curve + Interactive Instrument Dock) */}
         <main className="main-stage">
           <LivingStage
             activeWorldId={activeWorldId}
@@ -408,9 +432,10 @@ export default function App() {
             instrumentDrift={instrumentDrift}
             driftSpeed={driftSpeed}
             sessionArc={sessionArc}
+            activeStudyId={activeStudyId}
+            manualOverrides={manualOverrides}
             params={params}
             progression={progression}
-            phraseStepIndex={phraseStepIndex}
             activeScaleLabel={scale.label}
             autoComposing={autoComposing}
             stepStartedAt={stepStartedAt}
@@ -419,6 +444,7 @@ export default function App() {
             getVoiceLevels={getVoiceLevels}
             onSelectWorld={handleSelectWorld}
             onSelectRecipe={handleSelectRecipe}
+            onSelectStudy={(id) => void handleSelectStudy(id)}
             onJumpChapter={handleJumpChapter}
             onChangeScope={(sc) => {
               engineRef.current?.setSessionScope(sc);
@@ -427,7 +453,7 @@ export default function App() {
                   ? 'Staying in current World'
                   : sc === 'nearby'
                     ? 'Drifting gently to neighboring Worlds'
-                    : 'Drifting across all Worlds'
+                    : 'Drifting across all 8 Worlds'
               );
             }}
             onChangeDriftSpeed={(m) => {
@@ -441,20 +467,19 @@ export default function App() {
             onJumpStep={(idx) => void engineRef.current?.jumpToPlannedStep(idx)}
             onRegenerateArc={() => {
               engineRef.current?.regenerateProgression();
-              notify('Composed fresh harmonic phrase');
+              notify('Generated fresh upcoming chords');
             }}
             onChangeVoice={handleVoiceChange}
             onToggleInstrumentDrift={() => {
               const next = !instrumentDrift;
               engineRef.current?.setInstrumentDrift(next);
-              notify(next ? 'Instrument Auto Drift on' : 'Instrument mix locked');
+              notify(next ? 'Auto Drift resumed' : 'Instrument mix locked');
             }}
           />
         </main>
 
         {railOpen && <div className="rail-backdrop" onClick={() => setRailOpen(false)} />}
 
-        {/* Single Streamlined Right Control Rail — Zero Duplicate Sliders, Zero Duplicate Notes Tab */}
         <aside className={`rail ${railOpen ? 'open' : ''}`} aria-label="Sound and space controls">
           <div className="rail-head-single">
             <span className="rail-head-title">
@@ -471,80 +496,91 @@ export default function App() {
           </div>
 
           <div className="rail-scroll">
-            {/* 1. Emotional Tone & Key */}
-            <section className="section">
-              <div className="section-head-row">
-                <span className="section-title">Emotional Tone</span>
-                <button
-                  type="button"
-                  className={`prog-mini-btn ${params.evolveKeys ? 'active' : ''}`}
-                  onClick={() => {
-                    const next = !params.evolveKeys;
-                    patchParam('evolveKeys', next);
-                    notify(next ? 'Auto key evolution on' : `Locked to ${scale.label}`);
-                  }}
-                  title={params.evolveKeys ? 'Auto-modulating across related keys' : 'Key locked'}
-                >
-                  {params.evolveKeys ? <Unlock size={12} /> : <Lock size={12} />}
-                  <span>{params.evolveKeys ? 'Auto Keys' : 'Key Locked'}</span>
-                </button>
-              </div>
-              <div className="tone-grid" role="group" aria-label="Emotional tone">
-                {TONE_MOODS.map((tm) => (
+            {/* 1. Emotional Tone (Session Mode) */}
+            {!activeStudy && (
+              <section className="section">
+                <div className="section-head-row">
+                  <span className="section-title">Emotional Tone</span>
                   <button
-                    key={tm.id}
                     type="button"
-                    className={`tone-pill ${params.toneMood === tm.id ? 'active' : ''}`}
-                    onClick={() => handleSelectTone(tm.id)}
-                    title={tm.description}
+                    className={`prog-mini-btn ${params.evolveKeys ? 'active' : ''}`}
+                    onClick={() => {
+                      const next = !params.evolveKeys;
+                      patchParam('evolveKeys', next);
+                      notify(next ? 'Auto key evolution on' : `Locked to ${scale.label}`);
+                    }}
+                    title={params.evolveKeys ? 'Auto-modulating across related keys' : 'Key locked'}
                   >
-                    {tm.short}
+                    {params.evolveKeys ? <Unlock size={12} /> : <Lock size={12} />}
+                    <span>{params.evolveKeys ? 'Auto Keys' : 'Key Locked'}</span>
                   </button>
-                ))}
-              </div>
-            </section>
+                </div>
+                <div className="tone-grid" role="group" aria-label="Emotional tone">
+                  {TONE_MOODS.map((tm) => (
+                    <button
+                      key={tm.id}
+                      type="button"
+                      className={`tone-pill ${params.toneMood === tm.id ? 'active' : ''}`}
+                      onClick={() => handleSelectTone(tm.id)}
+                      title={tm.description}
+                    >
+                      {tm.short}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
-            {/* 2. Space & Character */}
+            {/* 2. Room Acoustics & Character (Every control works immediately & stays locked when edited!) */}
             <section className="section">
-              <span className="section-title">Space &amp; Character</span>
-              <div className="seg-row" role="group" aria-label="Reverb space">
+              <span className="section-title">Room Acoustics &amp; Tone</span>
+              <div className="seg-row" role="group" aria-label="Room acoustics">
                 {(['room', 'hall', 'cathedral', 'infinite'] as ReverbSpace[]).map((sp) => (
                   <button
                     key={sp}
                     type="button"
                     className={`seg-btn ${params.reverbSpace === sp ? 'active' : ''}`}
-                    onClick={() => patchParam('reverbSpace', sp)}
+                    onClick={() => {
+                      patchParam('reverbSpace', sp);
+                      notify(`Room acoustics: ${sp === 'infinite' ? 'Cloud' : sp[0].toUpperCase() + sp.slice(1)}`);
+                    }}
                   >
                     {sp === 'infinite' ? 'Cloud' : sp[0].toUpperCase() + sp.slice(1)}
                   </button>
                 ))}
               </div>
+
               <Fader
-                label="Space Depth"
+                label="Reverb Depth"
+                hint="How dry & intimate vs. cavernous the room feels"
                 value={params.reverbMix}
                 display={`${Math.round(params.reverbMix * 100)}%`}
                 onChange={(v) => patchParam('reverbMix', v)}
               />
               <Fader
-                label="Granular Shimmer"
+                label="High Shimmer"
+                hint="Soft octave-up glassy halo in the reverb tail"
                 value={params.shimmer}
                 display={`${Math.round(params.shimmer * 100)}%`}
                 onChange={(v) => patchParam('shimmer', v)}
               />
               <Fader
-                label="Tape Drift"
+                label="Tape Wobble"
+                hint="Vintage analog pitch drift & wow/flutter"
                 value={params.tapeWow}
                 display={`${Math.round(params.tapeWow * 100)}%`}
                 onChange={(v) => patchParam('tapeWow', v)}
               />
               <Fader
-                label="Brightness"
+                label="Tone Brightness"
+                hint="Dark & velvet ↔ Bright & airy"
                 value={params.brightness}
                 display={`${Math.round(params.brightness * 100)}%`}
                 onChange={(v) => patchParam('brightness', v)}
               />
               <Fader
-                label="Progression Pace"
+                label="Chord Speed"
+                hint="How long each chord breathes before moving on"
                 value={params.pace}
                 min={3.2}
                 max={18}
@@ -553,7 +589,8 @@ export default function App() {
                 onChange={(v) => patchParam('pace', v)}
               />
               <Fader
-                label="Master Output"
+                label="Volume"
+                hint="Overall listening loudness"
                 value={params.master}
                 display={`${Math.round(params.master * 100)}%`}
                 onChange={(v) => patchParam('master', v)}
@@ -734,7 +771,7 @@ export default function App() {
               ))}
             </section>
 
-            {/* 5. Collapsible Open-License Sample Credits */}
+            {/* 5. Open-License Sample Credits */}
             <section className="section">
               <button
                 type="button"

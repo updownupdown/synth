@@ -4,6 +4,7 @@ import {
   createPhraseMotif,
   selectPhrasingGrammar,
 } from './composer';
+import { SynthEngine } from './engine';
 import { computeKeyFoleyParams } from './foley';
 import {
   buildKeyboardNotes,
@@ -43,6 +44,8 @@ import {
   StereoRingBuffer,
   synthesizePaulStretchCloud,
 } from './shimmer';
+import { arrangeStudyBar, SONG_STUDIES } from './studies';
+import { explainChordTheory } from './theory';
 import { encodeWavPCM16 } from './wav';
 import {
   blendSynthParams,
@@ -317,9 +320,9 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
   });
 });
 
-describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6)', () => {
-  it('defines 6 cohesive Album Worlds, 6 color-coded Instrument Voices, and 80 verified zones', () => {
-    expect(WORLDS).toHaveLength(6);
+describe('Session -> 8 Album Worlds -> 8 Song Studies & Music Theory Decoder (v7)', () => {
+  it('defines 8 cohesive Album Worlds (24 presets), 6 Instrument Voices, and 80 verified zones', () => {
+    expect(WORLDS).toHaveLength(8);
     expect(DRY_VOICES).toHaveLength(6);
     expect(TONE_MOODS).toHaveLength(6);
     for (const w of WORLDS) {
@@ -336,7 +339,6 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
     expect(CHIME_ZONES).toHaveLength(4);
     expect(STEELPAN_ZONES).toHaveLength(7);
     expect(EGUITAR_ZONES).toHaveLength(7);
-    // Verify DFT-confirmed MIDI pitches for all acoustic sample zones
     expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
     expect(HORN_ZONES.map((z) => z.midi)).toEqual([36, 43, 50, 57, 60]);
     expect(ORGAN_ZONES.map((z) => z.midi)).toEqual([36, 42, 48, 54, 66, 78]);
@@ -348,6 +350,38 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
 
     const bank = new SampleBank('./');
     expect(bank.getState().total).toBe(80);
+  });
+
+  it('defines 8 faithful Song Studies with deterministic track-specific arrangements', () => {
+    expect(SONG_STUDIES).toHaveLength(8);
+    for (const st of SONG_STUDIES) {
+      expect(st.chords.length).toBeGreaterThanOrEqual(6);
+      const events = arrangeStudyBar(st, 0, st.chords[0]);
+      if (st.id === 'study-dont-bother') {
+        expect(events).toHaveLength(0); // Pure glacial drone, zero percussive attacks
+      } else {
+        expect(events.length).toBeGreaterThan(0);
+      }
+    }
+    const helios = SONG_STUDIES.find((s) => s.id === 'study-bless-morning')!;
+    const heliosEvents = arrangeStudyBar(helios, 0, helios.chords[0]);
+    expect(heliosEvents.some((e) => e.voice === 'pluck' && e.bendFromMidi !== undefined)).toBe(true);
+    expect(heliosEvents.some((e) => e.voice === 'pulse')).toBe(true);
+  });
+
+  it('decodes music theory chord symbols into plain-English tokens and notes', () => {
+    const fadd9 = explainChordTheory('Fadd9', [41, 53, 57, 67]);
+    expect(fadd9.root).toBe('F');
+    expect(fadd9.qualityName).toContain('add 9');
+    expect(fadd9.notes).toEqual(['F', 'A', 'G']);
+    expect(fadd9.tokens.some((t) => t.part === 'add9')).toBe(true);
+
+    const cm9 = explainChordTheory('Cm9', [36, 48, 55, 62]);
+    expect(cm9.tokens.some((t) => t.part === 'm')).toBe(true);
+    expect(cm9.tokens.some((t) => t.part === '9')).toBe(true);
+
+    const halfDim = explainChordTheory('Aø7', [45, 51, 55, 60]);
+    expect(halfDim.qualityName).toContain('Half-Diminished');
   });
 
   it('plans Session Meta-Arc respecting stay, nearby, and journey drift scopes', () => {
@@ -380,7 +414,7 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
   it('never inserts unexpected silent Pause & Air dropouts and populates plain-English feeling', () => {
     const q = buildProgressionQueue('Bb_minor', 12, {
       droneBias: 0.4,
-      silence: 1.0, // Even at max legacy silence param, never drop playback unexpectedly
+      silence: 1.0,
       evolveKeys: true,
       allowedChords: [],
       toneMood: 'melancholic',
@@ -398,9 +432,9 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
   });
 
   it('selects organic human phrasing grammars and eliminates mechanical rolls in glacial worlds', () => {
-    const subPedal = getWorldById('shadowed-vault').recipes[0].params; // Subterranean Pedal
+    const subPedal = getWorldById('shadowed-vault').recipes[0].params;
     expect(selectPhrasingGrammar(subPedal)).toBe('glacial');
-    const zeroGrav = getWorldById('orbital-steelpan').recipes[1].params; // Zero-Gravity Haze
+    const zeroGrav = getWorldById('orbital-steelpan').recipes[1].params;
     expect(selectPhrasingGrammar(zeroGrav)).toBe('glacial');
     const motif = createPhraseMotif(() => 0.2);
     const glacialEvents = composeStepPerformance(
@@ -413,10 +447,8 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
       9000,
       () => 0.4
     );
-    // Pure glacial drone world emits zero piano/pluck/steelpan arpeggio rolls!
     expect(glacialEvents.filter((e) => e.voice === 'piano' || e.voice === 'pluck' || e.voice === 'mallet')).toHaveLength(0);
 
-    // Solaris First Sleep selects solaris-cell and schedules steelpan + interlocking low bass pulse
     const firstSleep = getWorldById('orbital-steelpan').recipes[0].params;
     expect(selectPhrasingGrammar(firstSleep)).toBe('solaris-cell');
     const solarisEvents = composeStepPerformance(
@@ -431,14 +463,13 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
     );
     expect(solarisEvents.filter((e) => e.voice === 'mallet').length).toBeGreaterThan(8);
 
-    // Sunlit Memory Morning Pluck selects ambient-guitar and includes Hammock-style volume swells
-    const morningPluck = getWorldById('sunlit-memory').recipes[0].params;
-    expect(selectPhrasingGrammar(morningPluck)).toBe('ambient-guitar');
+    const morningGuitar = getWorldById('sunlit-memory').recipes[0].params;
+    expect(selectPhrasingGrammar(morningGuitar)).toBe('ambient-guitar');
     const guitarEvents = composeStepPerformance(
       'ambient-guitar',
       [45, 52, 57, 60],
       SCALES.A_minor,
-      morningPluck,
+      morningGuitar,
       motif,
       0,
       7200,
@@ -447,7 +478,6 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
     expect(guitarEvents.some((e) => e.voice === 'pluck' && e.swelled === true)).toBe(true);
     expect(guitarEvents.some((e) => e.voice === 'pluck' && !e.swelled)).toBe(true);
 
-    // Midnight Felt Piano uses lyrical-piano with open 2-note left-hand + rubato melody (not 4-note chord rolls)
     const feltUpright = getWorldById('midnight-felt').recipes[0].params;
     expect(selectPhrasingGrammar(feltUpright)).toBe('lyrical-piano');
     const pianoEvents = composeStepPerformance(
@@ -462,5 +492,35 @@ describe('Session -> Album Worlds -> Movements & 80-file 320kbps studio pack (v6
     );
     expect(pianoEvents.filter((e) => e.voice === 'piano').length).toBeGreaterThanOrEqual(4);
     expect(pianoEvents.filter((e) => e.voice === 'piano').length).toBeLessThanOrEqual(7);
+  });
+
+  it('preserves user manualOverrides (Room toggle & sliders) during Auto Drift and supports Song Studies', () => {
+    const startParams = getWorldById('cathedral-strings').recipes[0].params;
+    const engine = new SynthEngine(startParams, './', 'cathedral-strings');
+
+    // User switches Room Acoustics to 'room', turns Strings to 0.2, and sets Chord Speed to 11.4
+    engine.setParams(
+      { ...engine.getParams(), reverbSpace: 'room', droneMix: 0.2, pace: 11.4, master: 0.5 },
+      true
+    );
+
+    // Simulate Auto Drift running while autoComposing is active
+    (engine as unknown as { isAutoComposing: boolean }).isAutoComposing = true;
+    for (let i = 0; i < 6; i++) {
+      (engine as unknown as { tickDrift: (dt: number) => void }).tickDrift(10);
+    }
+
+    // All user-edited controls MUST remain exactly where the user set them!
+    expect(engine.getParams().reverbSpace).toBe('room');
+    expect(engine.getParams().droneMix).toBeCloseTo(0.2, 4);
+    expect(engine.getParams().pace).toBeCloseTo(11.4, 4);
+    expect(engine.getParams().master).toBeCloseTo(0.5, 4);
+
+    // Switching to a Song Study loads its exact deterministic chord sequence
+    (engine as unknown as { isAutoComposing: boolean }).isAutoComposing = false;
+    engine.selectSongStudy('study-first-sleep');
+    expect(engine.getProgression()[0].symbol).toBe('E♭maj7');
+    expect(engine.getProgression()[1].symbol).toBe('Cm9');
+    expect(engine.getProgression()[2].symbol).toBe('Fadd9');
   });
 });
