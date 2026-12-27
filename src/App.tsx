@@ -114,6 +114,11 @@ export default function App() {
   const engineRef = useRef<SynthEngine | null>(null);
   const lastChordRef = useRef<number[] | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const railScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (railScrollRef.current) railScrollRef.current.scrollTop = 0;
+  }, [railTab]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -275,7 +280,7 @@ export default function App() {
     for (const k of keyboardNotes) {
       if (!k.isSharp) {
         whiteIdx++;
-      } else {
+      } else if (whiteIdx > 0 && whiteIdx < whiteKeys.length) {
         out.push({
           midi: k.midi,
           name: k.name,
@@ -500,7 +505,7 @@ export default function App() {
           </div>
 
           {railTab === 'sound' ? (
-            <div className="rail-scroll">
+            <div ref={railScrollRef} className="rail-scroll">
               <section className="section">
                 <span className="section-title">Voices</span>
                 <Fader label="Bowed Drone / Strings" value={params.droneMix} display={`${Math.round(params.droneMix * 100)}%`} onChange={(v) => patchParam('droneMix', v)} />
@@ -616,7 +621,7 @@ export default function App() {
               </section>
             </div>
           ) : (
-            <div className="rail-scroll">
+            <div ref={railScrollRef} className="rail-scroll">
               <section className="section">
                 <span className="section-title">Artist Soundworld Blueprints</span>
                 <p className="helper">

@@ -197,9 +197,9 @@ export function ArtistSpacePad({
           title={p.subtitle}
         >
           <span className="landmark-dot" style={{ background: p.accent }} />
-          <span className="landmark-name">{p.short}</span>
-          <span className="landmark-sub">
-            {p.params.reverbSpace}
+          <span className="landmark-labels">
+            <span className="landmark-name">{p.short}</span>
+            <span className="landmark-sub">{p.params.reverbSpace}</span>
           </span>
         </button>
       ))}
