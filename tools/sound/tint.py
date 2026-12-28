@@ -60,7 +60,10 @@ def main():
             rows.append(M); rhs.append(e * w)
         hold = np.eye(6 * (len(use) + 1)) * np.concatenate([[0.08] * 6, [0.5] * 6 * len(use)])
         goal = np.zeros(len(hold)); goal[:6] = 0.08 * base
-        top = np.concatenate([base + [5, 5, 5, 4, 2.5, 2.5], [SWAY] * 6 * len(use)])
+        lift = np.array([5, 5, 5, 4, 2.5, 2.5])
+        if any(l['inst'] == 'piano' for l in t['layers']):
+            lift = np.array([3, 3, 3, 1, 0, 0])  # what a piano lacks up there is the hiss of the tape, and lifting it makes glass
+        top = np.concatenate([base + lift, [SWAY] * 6 * len(use)])
         low = np.concatenate([base - 12, [-SWAY] * 6 * len(use)])
         r = lsq_linear(np.vstack(rows + [hold]), np.concatenate(rhs + [goal]), bounds=(low, top)).x
         t['tape']['eq'] = [round(float(v), 1) for v in r[:6]]

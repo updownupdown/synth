@@ -14,18 +14,20 @@ from scipy.io import wavfile
 
 R = 44100
 FIRST, STEP = 21, 4
-KNOCK = -24  # dB under the note
+HALO = -13  # the open strings, dB under the note's first second
+KNOCK = (-22, -19, -14)  # hammer and wood, dB under the first eighth of a second: low, middle, high
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 
 
 def slope(m):
     """dB per octave of overtones."""
-    return np.interp(m, [29, 41, 57, 69, 85], [10.5, 15, 17, 21, 24])
+    return np.interp(m, [29, 41, 52, 60, 69, 81, 89], [11, 16, 17, 18.5, 23, 28.5, 31])
 
 
-def fall(m):
-    """dB lost in the first second and a half, after the strike."""
-    return np.interp(m, [29, 45, 57, 69, 85], [6, 9, 12, 16, 24])
+def fade(m):
+    """A struck string is loud and dies fast, then sings on quietly: dB a second of both, and the share of the first."""
+    return (np.interp(m, [29, 45, 57, 69, 85], [18, 28, 42, 50, 62]), np.interp(m, [29, 45, 57, 69, 85], [3, 4.5, 6, 8, 15]),
+            np.interp(m, [29, 45, 57, 69], [.45, .55, .62, .62]))
 
 
 def pitch_of(x, m):
@@ -81,14 +83,14 @@ def even_ring(x, m):
     sq = (x ** 2).mean(0)
     t = np.arange(x.shape[1]) / R
     fine, wide = (np.convolve(sq, np.hanning(n) / np.hanning(n).sum(), 'same') for n in (int(.05 * R), int(.4 * R)))
-    share = np.clip((t - .15) / .3, 0, 1)
-    env = 10 * np.log10(fine * (1 - share) + wide * share + 1e-12)
-    d = fall(m) / 1.5
+    late = np.clip((t - .3) / .4, 0, 1)
+    env = 10 * np.log10(fine * (1 - late) + wide * late + 1e-12)
+    quick, slow, share = fade(m)
     strike = 20 * np.log10(1 - np.exp(-(t + .004) / np.interp(m, [29, 60, 89], [.022, .014, .008])))
-    line = strike + 20 * np.log10(.55 * 10 ** (-d * 1.5 * t / 20) + .45 * 10 ** (-d * .6 * t / 20))
+    line = strike + 20 * np.log10(share * 10 ** (-quick * t / 20) + (1 - share) * 10 ** (-slow * t / 20))
     k = slice(int(.05 * R), int(2 * R))
     gap = line - env - (line - env)[k].mean()
-    gap = np.clip(gap, -12, 12) * np.interp(t, [0, .5, 3.5, 5], [.85, .75, .7, 0])
+    gap = np.clip(gap, -14, 12) * np.interp(t, [0, .6, 3.5, 5.5], [.92, .85, .7, .2])
     gap = np.convolve(np.pad(gap, 1100, 'edge'), np.hanning(2201) / np.hanning(2201).sum(), 'same')[1100:-1100]
     return x * 10 ** (gap / 20)
 
@@ -108,14 +110,14 @@ def knock(x, f0):
 
 def open_strings(rng):
     """How the other strings answer while the pedal is down: every string's first overtones, very faintly."""
-    n = int(3.2 * R)
+    n = int(4.5 * R)
     t = np.arange(n) / R
     out = np.zeros((2, n))
     for m in range(28, 89):
         for k in (1, 2, 3):
             f = hz(m) * k * (1 + rng.normal(0, .0006))
             if f > 2500: continue
-            ring = np.exp(-t * (1.1 + f / 900)) * (1 - np.exp(-t / .03)) / k ** 1.2 / (1 + f / 700)
+            ring = np.exp(-t * (.6 + f / 650)) * (1 - np.exp(-t / .03)) / k ** 1.2 / (1 + f / 700)
             side = np.interp(m, [28, 88], [-.6, .6]) + rng.normal(0, .15)
             for c, g in enumerate((np.sqrt(.5 - .5 * side), np.sqrt(.5 + .5 * side))):
                 out[c] += g * ring * np.sin(2 * np.pi * f * t + rng.uniform(0, 6.28))
@@ -143,10 +145,10 @@ def main():
         f0 = pitch_of(x.mean(0), m)
         y = even_ring(voice(x, m, f0), m)
         wet = np.stack([convolve(y.mean(0), halo[c]) for c in (0, 1)])
-        wet *= np.sqrt((y[:, :R] ** 2).mean() / (wet[:, :R] ** 2).mean()) * 10 ** (-17 / 20)
+        wet *= np.sqrt((y[:, :R] ** 2).mean() / (wet[:, :R] ** 2).mean()) * 10 ** (HALO / 20)
         hit = knock(x, f0)
         near = slice(0, int(.12 * R))
-        hit *= np.sqrt((y[:, near] ** 2).mean() / ((hit[:, near] ** 2).mean() + 1e-12)) * 10 ** (KNOCK / 20)
+        hit *= np.sqrt((y[:, near] ** 2).mean() / ((hit[:, near] ** 2).mean() + 1e-12)) * 10 ** (np.interp(m, [29, 57, 81], KNOCK) / 20)
         y = y + wet + hit
         y *= .7 / np.abs(y).max()
         y[:, -int(.5 * R):] *= np.linspace(1, 0, int(.5 * R)) ** 2

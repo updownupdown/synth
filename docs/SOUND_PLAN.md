@@ -200,6 +200,15 @@ the real recording instead of a smoothed spectrum.
   ring evened most of the way (the beating of its strings stays), its own knock put back 24 dB under the note, and the
   faint answer of the open strings added. The engine plays higher notes lighter and lets the dampers be heard when a
   chord lets go. It is 0.9 MB, the old one was 1.7.
+- **The echo belongs in the piano, not in the room** (James, build 60: "crystal", "doesn't feel intimate or grounded").
+  Three causes. The tone matcher had lifted the treble of lone pianos to imitate tape hiss, which makes a note glassy:
+  songs with a piano may no longer be lifted there. Notes faded too evenly: a real string loses 20 to 40 dB a second
+  at first and then sings on at 5 to 10, so `felt.py` fades in two parts. And the ring came from the reverb: the open
+  strings are now 4 dB louder and ring longer, the dampers fall within a second, and the room of a lone piano is about a
+  second long and 8 dB down. Overtones above A4 were 5 to 10 dB too strong, measured against Paris, For Steven, Threnody
+  and Ab Ovo. After changing a sample, set `CLIP_CACHE` to a new folder: `clips.ts` keeps decoded samples by name.
+- **A tune that returns** (composition study, version 5): in Paris the tune is composed once for its round and comes back
+  with it. 23 of James's 31 labels on it were Good or Great.
 - **A space that would not hold still.** `tint.py` used to match the tone and loudness of every part of a song to the same
   part of its recording, so tone controls moved by up to 13 dB and levels by up to 15 at each change of part. James heard
   it as the room coming and going, and as "huge volume shifts". Now one tone holds for the whole song, a part may lean
