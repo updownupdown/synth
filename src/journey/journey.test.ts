@@ -80,7 +80,7 @@ describe('the hills', () => {
       expect(v).toHaveLength(4);
       v.forEach((m, i) => { expect(notes).toContain(m % 12); if (i) expect(m).toBeGreaterThan(v[i - 1]); });
       expect(v[0] % 12).toBe(notes[0]);
-      if (notes.length === 4) expect(new Set(v.map((m) => m % 12)).size).toBe(4);
+      expect(new Set(v.map((m) => m % 12)).size).toBe(Math.min(4, notes.length));
       prev = v;
     }
   });

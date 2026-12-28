@@ -111,7 +111,7 @@ export function placeAt(x: number, y: number): Place {
   const song = SONG_SPOTS.find((s) => dist(x, y, s) < EXACT);
   if (song) return { title: song.study.title, sub: song.study.artist, kind: 'song', world, study: song.study };
   const move = MOVE_SPOTS.find((m) => dist(x, y, m) < EXACT);
-  if (move) return move.index === 0 ? { title: move.world.name, sub: move.world.subtitle, kind: 'world', world: move.world, move } : { title: move.recipe.name, sub: move.world.name, kind: 'movement', world: move.world, move };
+  if (move) return move.index === 0 ? { title: move.world.name, sub: '', kind: 'world', world: move.world, move } : { title: move.recipe.name, sub: move.world.name, kind: 'movement', world: move.world, move };
   if (rank[0].v > 0.8) return { title: world.name, sub: '', kind: 'between', world };
   return { title: world.name, sub: `Mixed with ${rank[1].world.name}`, kind: 'between', world };
 }

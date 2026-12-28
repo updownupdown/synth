@@ -3,6 +3,7 @@ import { starts } from './journey/route';
 import { Session } from './journey/session';
 import { biomeAt, css, mixRgb, paletteOf, placeAt, type Point } from './land/places';
 import { UpdateDot } from './pwa/BuildLabel';
+import { Bar } from './ui/Bar';
 import { ChordCard } from './ui/ChordCard';
 import { Icon } from './ui/icons';
 import { barAt, geometry, LandView } from './ui/LandView';
@@ -48,7 +49,7 @@ function LandHead() {
   return (
     <div className="land-head">
       <h1>{going ? `To ${going.title}` : p.title}</h1>
-      <p>{s.starting ? 'Tuning the instruments…' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}<span>{clockText(s.time)} of {lengthText(s.total / 60)}</span></p>
+      <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}</span><span className="when">{clockText(s.time)} of {lengthText(s.total / 60)}</span></p>
       <Strip />
     </div>
   );
@@ -74,7 +75,7 @@ function Screens() {
   const [tab, setTab] = useState<'map' | 'land'>('land'), [sound, setSound] = useState<SheetState>('closed'), [everywhere, setEverywhere] = useState(false), [section, setSection] = useState<'mix' | 'space' | 'app'>('mix');
   const [picked, setPicked] = useState<string | null>(null), [peek, setPeek] = useState<Point | null>(null), [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
   const landBox = useRef<HTMLDivElement>(null), covered = useRef(0), [boxH, setBoxH] = useState(700);
-  useEffect(() => { const el = landBox.current; if (!el) return; const o = new ResizeObserver(() => setBoxH(el.clientHeight || 700)); o.observe(el); return () => o.disconnect(); }, []);
+  useEffect(() => { const el = landBox.current; if (!el) return; const o = new ResizeObserver(() => setBoxH(el.clientHeight || 700)); o.observe(el); return () => o.disconnect(); }, [wide]);
 
   const half = Math.min(430, Math.round(boxH * 0.53));
   /** The part of the landscape no sheet covers. Past half the sheet simply slides over it. */
@@ -156,7 +157,7 @@ function Screens() {
             {reach}{panel}
           </aside>
         )}
-        <footer className="dock"><div className="dock-time"><Strip /><small>{clockText(s.time)} of {lengthText(s.total / 60)}</small></div><PlayButton big />{soundButton}</footer>
+        <footer className="dock"><div className="dock-time"><Strip /><small>{clockText(s.time)} of {lengthText(s.total / 60)}</small></div><PlayButton big /><div className="dock-end"><button type="button" className="btn round" onClick={() => s.setPrefs({ muted: !s.prefs.muted })} aria-label={s.prefs.muted ? 'Sound on' : 'Mute'}><Icon name={s.prefs.muted ? 'muted' : 'volume'} /></button><Bar label="Volume" color="#f3d79c" value={s.prefs.muted ? 0 : s.prefs.volume} onChange={(volume) => s.setPrefs({ volume, muted: false })} />{soundButton}</div></footer>
       </div>
     );
   }

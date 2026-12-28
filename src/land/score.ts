@@ -38,7 +38,7 @@ export function lead(prev: number[] | null, notes: number[]): number[] {
     for (const c of inRange(pcs, RANGE[3])) {
       if (c - b < 2) continue;
       const has = new Set([pcs[0], mod(a), mod(b), mod(c)]).size;
-      const cost = Math.abs(a - from[1]) + Math.abs(b - from[2]) + Math.abs(c - from[3]) + (Math.min(4, pcs.length) - has) * 7
+      const cost = Math.abs(a - from[1]) + Math.abs(b - from[2]) + Math.abs(c - from[3]) + (Math.min(4, pcs.length) - has) * 40
         + 0.12 * (Math.abs(a - 53) + Math.abs(b - 60) + Math.abs(c - 67)) + (b - a < 3 ? 1 : 0) + (c - b < 3 ? 1 : 0);
       if (cost < low) { low = cost; best = [bass, a, b, c]; }
     }

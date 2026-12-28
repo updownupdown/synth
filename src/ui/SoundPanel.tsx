@@ -37,7 +37,7 @@ export function SoundPanel({ half, everywhere, onMore, section, onSection, onSav
   const list = DRY_VOICES.map((v) => v.key).filter((k) => (heard ?? now).includes(k));
   if (half) {
     return (
-      <div className="panel" onPointerDown={() => setHeard(list)} onPointerUp={() => setHeard(null)} onPointerCancel={() => setHeard(null)}>
+      <div className="panel few" style={{ '--h': `${Math.min(60, Math.floor(252 / Math.max(1, list.length)) - 7)}px` } as React.CSSProperties} onPointerDown={() => setHeard(list)} onPointerUp={() => setHeard(null)} onPointerCancel={() => setHeard(null)}>
         {list.map(voice)}
         <div className="row spread"><small>{10 - list.length} more are quiet here</small><button type="button" className="btn" onClick={onMore}>All settings<Icon name="up" size={18} /><UpdateDot /></button></div>
       </div>

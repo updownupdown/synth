@@ -13,6 +13,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 small { font-size: 14px; color: var(--dim); }
 canvas { display: block; }
 svg { flex: none; }
+* { scrollbar-width: thin; scrollbar-color: #4a4957 transparent; }
 
 /* ---- frame ---- */
 .app { position: fixed; inset: 0; display: grid; }
@@ -37,7 +38,8 @@ svg { flex: none; }
 .land-head { position: absolute; inset: 0 0 auto; padding: calc(var(--top) + 18px) 16px 30px; background: linear-gradient(rgba(13, 13, 20, .72), rgba(13, 13, 20, 0)); transition: opacity .8s; pointer-events: none; }
 .land-head h1, .map-head h1 { font-size: 25px; line-height: 1.2; font-weight: 600; }
 .land-head p { color: var(--dim); font-size: 15px; display: flex; gap: 12px; justify-content: space-between; }
-.land-head p span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.land-head p > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.land-head .when { flex: none; font-variant-numeric: tabular-nums; }
 .quiet .land-head, .phone.quiet .tabs { opacity: 0; }
 .strip { position: relative; height: 34px; margin: 4px 0 0; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 .strip i { position: absolute; top: 12px; height: 10px; border-radius: 5px; }
@@ -96,7 +98,8 @@ strong { font-weight: 600; }
 .spread { justify-content: space-between; }
 .spread > .btn { flex: none; }
 .route-foot { padding: 10px 4px 6px; }
-.btn { min-height: 46px; padding: 0 14px; border-radius: 23px; background: var(--raise); font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.route-foot .btn { padding: 0 9px; }
+.btn { white-space: nowrap; min-height: 46px; padding: 0 14px; border-radius: 23px; background: var(--raise); font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .btn.main { background: var(--ink); color: var(--dark); }
 .btn.plain { background: none; color: var(--dim); padding: 0 6px; font-weight: 500; }
 .btn.round { width: 46px; flex: none; padding: 0; }
@@ -134,14 +137,15 @@ strong { font-weight: 600; }
 .seg button { flex: 1 1 auto; min-height: 40px; padding: 0 8px; border-radius: 20px; font-weight: 600; font-size: 14.5px; color: var(--dim); white-space: nowrap; }
 .seg .on { background: var(--ink); color: var(--dark); }
 .bar { position: relative; height: 50px; border-radius: 14px; overflow: hidden; background: var(--raise); display: flex; align-items: center; gap: 12px; padding: 0 14px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; flex: 1; }
-.sheet.half .bar { touch-action: none; height: 46px; }
+.sheet.half .bar { touch-action: none; }
+.few .bar { height: var(--h); }
 .bar i { position: absolute; inset: 0 auto 0 0; width: var(--v); background: color-mix(in srgb, var(--c) 52%, var(--raise)); border-right: 4px solid var(--c); }
 .bar > :not(i) { position: relative; text-shadow: 0 0 5px rgba(0, 0, 0, .45); }
 .bar span { font-weight: 600; flex: 1; }
 .bar em { color: var(--hot); font-style: normal; margin-left: 6px; }
 .bar b { font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; }
 .bar.off { color: var(--low); }
-.bar.off i { border-color: #5a5866; }
+.bar.off i { border: 0; }
 .toggle { display: flex; justify-content: space-between; align-items: center; gap: 14px; text-align: left; padding: 9px 0; width: 100%; }
 .toggle span { display: grid; }
 .toggle > i { flex: none; width: 48px; height: 29px; border-radius: 15px; background: #3a3947; position: relative; transition: background .2s; }
@@ -179,7 +183,7 @@ select { flex: 0 1 250px; }
 .wide .left { position: relative; overflow: hidden; border-right: 1px solid var(--line); }
 .wide .land-side { position: relative; inset: auto; overflow: hidden; }
 .wide .land-head { padding: 26px 30px 40px; }
-.wide .land-head .strip { display: none; }
+.wide .land-head .strip, .wide .land-head .when { display: none; }
 .wide .land-head h1 { font-size: 34px; }
 .wide .land-head p { justify-content: flex-start; font-size: 16px; }
 .wide .chord-card { left: 30px; top: 120px; }
@@ -190,7 +194,9 @@ select { flex: 0 1 250px; }
 .dock .strip { height: 40px; margin: 0; }
 .dock .strip i { height: 18px; }
 .dock .strip b { height: 28px; }
-.dock .sound-button { width: auto; padding: 0 22px; justify-self: end; }
+.dock-end { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.dock-end .bar { flex: 0 1 210px; height: 46px; }
+.dock .sound-button { width: auto; padding: 0 22px; margin-left: 14px; }
 
 @media (max-width: 365px) { .tab-pair svg { display: none; } .route-foot svg { display: none; } }
 /* a phone on its side: the land first, and the map beside its list */

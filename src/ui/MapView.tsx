@@ -118,7 +118,7 @@ function Preview({ x, y, left, top, w }: { x: number; y: number; left: number; t
     <div className="preview" style={{ width: W, left: clamp(left - W / 2, 8, w - W - 8), top: above ? top - 166 : top + 34 }}>
       <Still x={x} y={y} w={180} h={70} />
       <strong>{p.title}</strong>
-      <span>{p.sub || p.world.name}</span>
+      <span>{p.sub || (p.kind === 'world' ? 'The heart of this world' : `In ${p.world.name}`)}</span>
     </div>
   );
 }

@@ -102,7 +102,7 @@ export function LandView({ height, notes }: { height: () => number; notes: boole
       const v: SceneView = {
         w, h: free, now: bar, t, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: land.at,
         biome: (q) => { const k = Math.round((q - t) / 4); let b = cache.get(k); if (!b) { const p = k > 0 ? s.spot(Math.max(0, q - t)) : spot; b = biomeAt(p.x, p.y); cache.set(k, b); } return b; },
-        away: s.score.at(t)?.away ?? 0, evening: s.time / s.total, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, t - s.struck) * 0.8),
+        away: s.score.at(t)?.away ?? 0, evening: s.time / s.total, clear: wide ? 90 : 118, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, t - s.struck) * 0.8),
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintScene(c, v);
