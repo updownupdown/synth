@@ -8,7 +8,11 @@ import sys
 
 WORD = {'strings': 'Strings', 'violins': 'High strings', 'horn': 'Horn', 'organ': 'Organ', 'reed': 'Reeds', 'clarinet': 'Clarinet', 'glass': 'Glass', 'bowed': 'Bowed metal',
         'choir': 'Choir', 'saw': 'Synth pad', 'hollow': 'Hollow pad', 'warm': 'Warm pad', 'piano': 'Piano', 'pan': 'Steelpan', 'marimba': 'Marimba', 'wood': 'Wood', 'bar': 'Metal bar',
-        'glock': 'Bells', 'chime': 'Chimes', 'guitar': 'Guitar', 'harp': 'Harp', 'sub': 'Bass', 'drum': 'Drums', 'air': 'Air', 'synth': 'Synth'}
+        'glock': 'Bells', 'chime': 'Chimes', 'guitar': 'Guitar', 'harp': 'Harp', 'sub': 'Bass', 'drum': 'Drums', 'air': 'Air', 'synth': 'Synth', 'log': 'Wood'}
+
+# modelled sounds go by what they are meant to be
+PART = {'synth-pipe': 'Pipes', 'synth-hum': 'Hum', 'synth-deep': 'Deep synth', 'synth-bell': 'Bells', 'synth-reed': 'Reeds', 'synth-voice': 'Sliding voice', 'synth-run': 'Quick notes',
+        'log-roll': 'Wood', 'air-wind': 'Air'}
 
 
 def names(song):
@@ -18,8 +22,8 @@ def names(song):
     seen, out = set(), []
     prev = set()
     for n, s in enumerate(lev):
-        here = {WORD[L[i]['inst']] for i, v in s.items() if v > top - 24}
-        rank = sorted(((v, WORD[L[i]['inst']]) for i, v in s.items()), reverse=True)
+        here = {PART.get(i, WORD[L[i]['inst']]) for i, v in s.items() if v > top - 24}
+        rank = sorted(((v, PART.get(i, WORD[L[i]['inst']])) for i, v in s.items()), reverse=True)
         lead = next((w for v, w in rank if w not in ('Air', 'Bass')), rank[0][1] if rank else 'Quiet')
         new = [w for v, w in rank if w in here - prev and w != 'Air']
         gone = prev - here

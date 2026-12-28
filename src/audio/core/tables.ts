@@ -60,7 +60,7 @@ export const HELD_ZONES: Partial<Record<HeldInstrument, SampleZone[]>> = {
 
 export const STRUCK_ZONES: Record<StruckInstrument, SampleZone[]> = {
   piano: PIANO_ZONES, pan: STEELPAN_ZONES, marimba: MARIMBA_ZONES, wood: XYLO_ZONES, bar: VIBE_ZONES,
-  glock: GLOCK_ZONES, chime: CHIME_ZONES, guitar: EGUITAR_ZONES, harp: HARP_ZONES,
+  glock: GLOCK_ZONES, chime: CHIME_ZONES, guitar: EGUITAR_ZONES, harp: HARP_ZONES, log: [],
 };
 
 /** Instruments whose own movement matters more than an even tone. */
@@ -319,11 +319,56 @@ export function struckFromClip(clip: Clip, midi: number, seed: number): StruckTa
   return { kind: 'struck', midi: tuned, rate: r, left: L, right: R, tail, tailGain, tailFade };
 }
 
+/**
+ * A hollow piece of wood struck in the open: a low bar tone, two bunches of overtones far above it
+ * that are gone at once, and the knock itself.
+ */
+export function madeLog(midi: number, rate: number, seed: number): StruckTable {
+  const n = Math.floor(rate * 1.4);
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  const rnd = mulberry(seed);
+  const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+  const slow = Math.pow(330 / f0, 0.45);
+  // ratio, level in dB, seconds to fade by 60 dB
+  const modes = [[1, 0, 1.1], [2.02, -26, 0.5], [4.25, -7, 0.42], [4.88, -5, 0.36], [5.3, -12, 0.3], [9.1, -13, 0.2], [9.9, -17, 0.17], [15.2, -26, 0.09]];
+  for (const [ratio, db, fade] of modes) {
+    const hz = f0 * ratio * (1 + (rnd() - 0.5) * 0.012);
+    if (hz > rate * 0.42) continue;
+    const a = Math.pow(10, db / 20);
+    const k = 6.9 / (fade * slow);
+    const p = rnd() * 0.6;
+    const q = rnd() * 0.6;
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      const e = a * Math.exp(-k * t) * Math.min(1, t / 0.0012);
+      const w = 2 * Math.PI * hz * t;
+      left[i] += e * Math.sin(w + p); right[i] += e * Math.sin(w + q);
+    }
+  }
+  // the knock, heard through the hollow
+  let u = 0;
+  let v = 0;
+  const kn = 1 - Math.exp((-2 * Math.PI * f0 * 5) / rate);
+  for (let i = 0; i < rate * 0.03; i++) {
+    const x = (rnd() * 2 - 1) * Math.exp(-i / rate / 0.005);
+    u += kn * (x - u); v += kn * (u - v);
+    left[i] += v * 1.3; right[i] += v * 1.2;
+  }
+  const g = 0.12 / Math.max(1e-6, rmsOf(left, 0, 0.25 * rate));
+  for (let i = 0; i < n; i++) { left[i] *= g; right[i] *= g; }
+  return { kind: 'struck', midi, rate, left, right, tail: null, tailGain: 0, tailFade: 6 };
+}
+
 /** Every table an instrument needs, built from its recordings (or from nothing, for made sounds). */
 export function buildInstrument(inst: Instrument, clips: Map<string, Clip>, rate = 44100): SoundTable[] {
   const out: SoundTable[] = [];
   if (MADE_HELD.includes(inst as HeldInstrument)) {
     MADE_NOTES.forEach((m, i) => out.push(madeHeld(inst as HeldInstrument, m, rate, 900 + i)));
+    return out;
+  }
+  if (inst === 'log') {
+    [36, 43, 50, 57, 64, 71, 78, 85].forEach((m, i) => out.push(madeLog(m, rate, 700 + i)));
     return out;
   }
   const held = HELD_ZONES[inst as HeldInstrument];
