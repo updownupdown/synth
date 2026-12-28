@@ -5,8 +5,8 @@ import { Icon, type IconName } from './icons';
  * A level as a wide bar. It moves only with a sideways finger, so scrolling past never changes a level.
  * A tap sets it where you touch.
  */
-export function Bar({ label, value, onChange, color, icon, show, min = 0, max = 1, step = 0.01, changed }: {
-  label: string; value: number; onChange: (v: number) => void; color: string; icon?: IconName; show?: (v: number) => string; min?: number; max?: number; step?: number; changed?: boolean;
+export function Bar({ label, value, onChange, color, icon, show, min = 0, max = 1, step = 0.01, onDone }: {
+  label: string; value: number; onChange: (v: number) => void; color: string; icon?: IconName; show?: (v: number) => string; min?: number; max?: number; step?: number; onDone?: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null);
   const f = Math.max(0, Math.min(1, (value - min) / (max - min)));
@@ -23,12 +23,13 @@ export function Bar({ label, value, onChange, color, icon, show, min = 0, max = 
         if (!g.on) { if (Math.abs(dx) < 8) return; g.on = true; g.x = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); return; }
         set(g.from + dx / e.currentTarget.clientWidth);
       }}
-      onPointerUp={(e) => { const g = grab.current; grab.current = null; if (g && !g.on && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 8) set(at(e.clientX)); }}
-      onPointerCancel={() => { grab.current = null; }}
+      onPointerUp={(e) => { const g = grab.current; grab.current = null; if (g && !g.on && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 8) set(at(e.clientX)); if (g) onDone?.(); }}
+      onPointerCancel={() => { const g = grab.current; grab.current = null; if (g?.on) onDone?.(); }}
+      onKeyUp={(e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) onDone?.(); }}
       onKeyDown={(e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key]; if (d) { e.preventDefault(); set(f + d * 0.02); } else if (e.key === 'Home') set(0); else if (e.key === 'End') set(1); }}>
       <i />
       {icon && <Icon name={icon} size={21} />}
-      <span>{label}{changed && <em aria-label="changed">•</em>}</span>
+      <span>{label}</span>
       <b>{text}</b>
     </div>
   );

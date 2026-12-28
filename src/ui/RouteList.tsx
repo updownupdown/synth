@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
-import { MAX_STOPS } from '../journey/route';
-import { soundAt } from '../journey/session';
+import { MAX_STOPS, MAX_STRAY } from '../journey/route';
+import { MAX_OWN } from '../journey/session';
+import { soundAt } from '../journey/sound';
 import { keyAt, placeAt, songsAt, type Point } from '../land/places';
 import { DRY_VOICES } from '../audio/worlds';
+import { Bar, Choice } from './Bar';
 import { Icon } from './icons';
 import { Still } from './Still';
 import { useSession } from './useSession';
@@ -41,7 +43,7 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
                 <Still x={q.x} y={q.y} w={64} h={44} />
                 <span className="route-text">
                   <strong>{p.title}</strong>
-                  <small>{q.min} min, {keys[i].label}</small>
+                  <small>{s.endless ? 'No end' : `${q.min} min`}, {keys[i].label}</small>
                 </span>
               </button>
               <button type="button" className="route-act" title="Play from here" onClick={() => s.go(i)} aria-label={`Play ${p.title} now`}><Icon name="play" size={20} fill /></button>
@@ -56,6 +58,8 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
       {full ? <p className="about full">An evening holds {MAX_STOPS} stops. Remove one to add another.</p> : (
         <button type="button" className="btn main add" onClick={onAdd}><Icon name="plus" size={22} />Add a stop</button>
       )}
+      {s.endless ? <p className="about full">The music stays here for as long as you like. Add a stop to make it a journey.</p> : <div className="after"><small>After the last stop</small><Choice label="After the last stop" items={[['loop', 'Start again'], ['fade', 'Fade out']]} value={s.prefs.fade ? 'fade' : 'loop'} onChange={(v) => s.setPrefs({ fade: v === 'fade' })} /></div>}
+      {s.endless && s.aside && <button type="button" className="line back" onClick={() => s.resume()}><Icon name="left" size={18} /><span>Back to your journey</span><small>{s.aside.stops.length} stops</small></button>}
       {asking ? (
         <div className="ask" ref={(el) => el?.scrollIntoView({ block: 'end' })} role="group" aria-label="Plan a new evening">
           <p>This replaces tonight’s stops. Save them first if you want them back.</p>
@@ -86,15 +90,22 @@ function Makeup({ x, y }: { x: number; y: number }) {
   );
 }
 
+/** How far the music may stray, in words that need no scale. */
+const strayText = (v: number): string => (v < 10 ? 'Stays put' : v < 50 ? 'A little' : v < 95 ? 'Nearby' : 'Far');
+export function StrayBar({ id }: { id: string }) {
+  const s = useSession(), q = s.route.stops.find((k) => k.id === id);
+  return q ? <Bar label="Stray" color="#f3d79c" value={q.stray} min={0} max={MAX_STRAY} step={2} show={strayText} onChange={(v) => s.setStray(id, v, false)} onDone={() => s.setStray(id, s.route.stops.find((k) => k.id === id)!.stray)} /> : null;
+}
+
 /** One stop, opened. */
-export function StopCard({ id, onBack, onSound }: { id: string; onBack: () => void; onSound: () => void }) {
+export function StopCard({ id, onBack, onOwn }: { id: string; onBack: () => void; onOwn: (id: string) => void }) {
   const s = useSession(), i = s.route.stops.findIndex((q) => q.id === id), q = s.route.stops[i];
   if (!q) return null;
-  const p = placeAt(q.x, q.y), here = s.stop === i, changed = Object.keys(q.set).length > 0, part = here && p.study ? s.part(i, p.study.sections) : -1;
+  const p = placeAt(q.x, q.y), here = s.stop === i, part = here && p.study ? s.part(i, p.study.sections) : -1;
   return (
     <div className="card-page">
       <div className="card-head">
-        <button type="button" className="btn plain" onClick={onBack}><Icon name="left" size={20} />All stops</button>
+        <button type="button" className="btn plain" onClick={onBack}><Icon name="left" size={20} />{s.endless ? 'Back' : 'All stops'}</button>
         {s.route.stops.length > 1 && <button type="button" className="btn plain" onClick={() => { s.removeStop(id); onBack(); }}><Icon name="trash" size={18} />Remove</button>}
       </div>
       <Still x={q.x} y={q.y} w={380} h={92} className="wide" />
@@ -103,39 +114,50 @@ export function StopCard({ id, onBack, onSound }: { id: string; onBack: () => vo
           <h2>{p.title}</h2>
           <p>{p.sub ? `${p.sub}, ` : ''}{keyAt(q.x, q.y).label}</p>
         </div>
-        <div className="stepper" role="group" aria-label="Minutes here">
+        {!s.endless && <div className="stepper" role="group" aria-label="Minutes here">
           <button type="button" onClick={() => s.setMinutes(id, q.min - 1)} aria-label="One minute less"><Icon name="minus" size={20} /></button>
           <span>{q.min} min</span>
           <button type="button" onClick={() => s.setMinutes(id, q.min + 1)} aria-label="One minute more"><Icon name="plus" size={20} /></button>
-        </div>
+        </div>}
+      </div>
+      <StrayBar id={id} />
+      <p className="about">{q.stray < 10 ? 'The music stays right here.' : 'The music wanders inside the ring on the map and keeps coming back.'}</p>
+      <div className="row">
+        <button type="button" className="btn main" onClick={() => s.go(i)}>{here && s.playing ? 'Start it again' : 'Play from here'}</button>
+        {!s.endless && <button type="button" className="btn" onClick={() => { s.stay(q.x, q.y); onBack(); }}>Stay only here</button>}
       </div>
       <Makeup x={q.x} y={q.y} />
-      {here && p.study && p.study.sections.length > 1 && (
+      {here && p.study && p.study.sections.length > 1 && q.stray < 10 && (
         <div className="chips" role="group" aria-label="Parts of this piece">
           {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={`chip ${part === k ? 'on' : ''}`} aria-pressed={part === k} onClick={() => s.goPart(i, p.study!.sections, k)}>{c.name}</button>)}
         </div>
       )}
-      <div className="row">
-        <button type="button" className="btn main" onClick={() => s.go(i)}>{here && s.playing ? 'Start this stop again' : 'Play from here'}</button>
-        <button type="button" className="btn" onClick={() => { if (!here) s.go(i, false); onSound(); }}>{changed ? 'Sound here, changed' : 'Sound here'}</button>
-      </div>
+      <Mine x={q.x} y={q.y} stop={id} onOwn={onOwn} />
     </div>
   );
 }
 
+/** The way to a world of one's own: opens it, or makes one from this place. */
+function Mine({ x, y, stop, onOwn }: { x: number; y: number; stop?: string; onOwn: (id: string) => void }) {
+  const s = useSession(), own = placeAt(x, y).own;
+  if (!own && s.own.length >= MAX_OWN) return null;
+  return <button type="button" className="btn" onClick={() => { const o = own ?? s.makeOwn(x, y, stop); if (o) onOwn(o.id); }}><Icon name="sliders" size={18} />{own ? 'Change its sound' : 'Make my own version'}</button>;
+}
+
 /** A spot on the map that is not a stop yet. */
-export function PeekCard({ at, onBack, onAdded }: { at: Point; onBack: () => void; onAdded: (id: string) => void }) {
-  const s = useSession(), [x, y] = at, p = placeAt(x, y);
+export function PeekCard({ at, onBack, onAdded, onOwn }: { at: Point; onBack: () => void; onAdded: (id: string) => void; onOwn: (id: string) => void }) {
+  const s = useSession(), [x, y] = at, p = placeAt(x, y), full = s.route.stops.length >= MAX_STOPS;
   return (
     <div className="card-page">
-      <div className="card-head"><button type="button" className="btn plain" onClick={onBack}><Icon name="left" size={20} />All stops</button></div>
+      <div className="card-head"><button type="button" className="btn plain" onClick={onBack}><Icon name="left" size={20} />Back</button></div>
       <Still x={x} y={y} w={380} h={92} className="wide" />
       <div className="card-title"><div><h2>{p.title}</h2><p>{p.sub ? `${p.sub}, ` : ''}{keyAt(x, y).label}</p></div></div>
-      <Makeup x={x} y={y} />
       <div className="row">
-        <button type="button" className="btn main" onClick={() => { const i = s.stop; const id = s.addStop(x, y, i); s.go(i + 1); onAdded(id); }}>Play here now</button>
-        <button type="button" className="btn" onClick={() => onAdded(s.addStop(x, y))}>Add to the end</button>
+        <button type="button" className="btn main" onClick={() => onAdded(s.stay(x, y))}><Icon name="play" size={18} fill />Stay here</button>
+        {!full && <button type="button" className="btn" onClick={() => onAdded(s.addStop(x, y))}><Icon name="plus" size={18} />Add as a stop</button>}
       </div>
+      <Makeup x={x} y={y} />
+      <Mine x={x} y={y} onOwn={onOwn} />
     </div>
   );
 }

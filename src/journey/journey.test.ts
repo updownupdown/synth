@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { SONG_STUDIES } from '../audio/studies';
-import { WORLDS } from '../audio/worlds';
 import { Route as EngineRoute } from '../audio/route';
-import { biomeAt, blendAt, keyAt, MOVE_SPOTS, placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
+import { biomeAt, blendAt, keyAt, MOVE_SPOTS, nameAt, placeAt, setOwn, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
 import { awayOf, homeOf, keyHasSharps, lead, Score } from '../land/score';
-import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt } from './route';
+import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt, strayed, writeRoute, ENDLESS } from './route';
+import { soundAt, soundOf, spotFor } from './sound';
+import { VOICE_KEYS } from '../audio/shape';
+import before from '../land/layout-1.json';
 import { Cut, Land, Morph, type Part } from '../land/land';
 import { INNER, Orbit, seatOf } from '../land/orbit';
 import { describeChord } from '../audio/engine-view';
@@ -40,19 +42,23 @@ describe('the map', () => {
       expect(biomeAt(x, y).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
     }
   });
-  it('keeps every movement near its world', () => { for (const m of MOVE_SPOTS) expect(WORLDS.some((w) => w.id === m.world.id)).toBe(true); });
+  it('keeps every movement in the country of its world', () => { for (const m of MOVE_SPOTS) expect(placeAt(m.x + 0.1, m.y).world.id).toBe(m.world.id); });
+  it('leads from any song to most instruments within a short way', () => {
+    const near = SONG_SPOTS.map((q) => VOICE_KEYS.filter((k) => [[0, 0], [70, 0], [-70, 0], [0, 70], [0, -70], [100, 60], [-100, 60], [100, -60], [-100, -60]].some(([dx, dy]) => soundAt(q.x + dx, q.y + dy)[k] >= 0.5)).length);
+    expect(near.reduce((a, b) => a + b, 0) / near.length).toBeGreaterThan(6);
+  });
   it('names the key of a spot', () => {
     expect(keyAt(...([503, 411] as const)).label).toMatch(/^[A-G]/);
   });
 });
 
 describe('the evening', () => {
-  const r = firstRoute(), legs = legsOf(r, true);
+  const r = firstRoute(), legs = legsOf(r);
   it('never jumps: a second of music is a small step on the map', () => {
-    for (const drift of [true, false]) {
-      const l = legsOf(r, drift);
-      let a = spotAt(r, l, 0);
-      for (let t = 1; t < lengthOf(r); t++) { const b = spotAt(r, l, t); expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${t}`).toBeLessThan(48); a = b; }
+    for (const stray of [0, 40, 150]) {
+      const far = { stops: r.stops.map((q) => ({ ...q, stray })) }, l = legsOf(far);
+      let a = spotAt(far, l, 0);
+      for (let t = 1; t < lengthOf(far); t++) { const b = spotAt(far, l, t); expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${t}`).toBeLessThan(48); a = b; }
     }
   });
   it('is at each stop when it says so', () => {
@@ -70,11 +76,45 @@ describe('the evening', () => {
     }
   });
   it('works with one short stop, and reads back what it stores', () => {
-    const one = { stops: [newStop(100, 100, 2)], all: {} };
-    expect(spotAt(one, legsOf(one, true), 119)).toMatchObject({ i: 0, to: -1 });
-    expect(readRoute(JSON.parse(JSON.stringify(r)))!.stops.map((s) => [s.x, s.y, s.min])).toEqual(r.stops.map((s) => [s.x, s.y, s.min]));
+    const one = { stops: [newStop(100, 100, 2)] };
+    expect(spotAt(one, legsOf(one), 119)).toMatchObject({ i: 0, to: -1 });
+    expect(readRoute(JSON.parse(JSON.stringify(writeRoute(r))))!.stops.map((s) => [s.x, s.y, s.min])).toEqual(r.stops.map((s) => [s.x, s.y, s.min]));
     expect(readRoute({ stops: [{ x: 'a' }] })).toBeNull();
-    for (const close of [true, false]) { const p = planRoute(close, null, {}); expect(p.stops).toHaveLength(5); expect(starts(p)[5]).toBeGreaterThan(50 * 60); }
+    for (const close of [true, false]) { const p = planRoute(close, null); expect(p.stops).toHaveLength(5); expect(starts(p)[5]).toBeGreaterThan(50 * 60); }
+  });
+});
+
+describe('staying in one place', () => {
+  it('has no end, and the music strays inside the ring and comes home again', () => {
+    const q = { ...newStop(WORLD_SPOTS[2].x, WORLD_SPOTS[2].y), stray: 90 }, one = { stops: [q] }, l = legsOf(one);
+    expect(lengthOf(one)).toBe(ENDLESS);
+    expect(l.length).toBeGreaterThan(30);
+    for (const p of l) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThanOrEqual(91);
+    expect(l.filter((p) => p.x === q.x && p.y === q.y).length).toBeGreaterThan(l.length / 4);
+    expect(new Set(l.map((p) => `${p.x},${p.y}`)).size).toBeGreaterThan(5);
+    expect(strayed(q, 7)).toEqual(strayed(q, 7));
+    expect(legsOf({ stops: [{ ...q, stray: 0 }] })).toHaveLength(1);
+  });
+});
+
+describe('worlds of one’s own', () => {
+  it('sound as they were set, keep their name, and lie where the map sounds most alike', () => {
+    const base = blendAt(WORLD_SPOTS[1].x, WORLD_SPOTS[1].y), set = { pianoMix: 0.8, malletMix: 0.7 }, want = { ...soundOf(base.mix), ...set }, [x, y] = spotFor(want);
+    setOwn([{ id: 'a', name: 'Mine', mix: base.mix, set, x, y }]);
+    expect(placeAt(x, y)).toMatchObject({ title: 'Mine', kind: 'own' });
+    expect(blendAt(x, y)).toEqual({ mix: base.mix, with: set });
+    expect(soundAt(x, y).pianoMix).toBe(0.8);
+    expect(nameAt(x, y)).toBe('own:a');
+    setOwn([]);
+    const v = soundAt(x, y), far = VOICE_KEYS.reduce((a, k) => a + (v[k] - want[k]) ** 2, 0), rnd = WORLD_SPOTS.map((w) => VOICE_KEYS.reduce((a, k) => a + (soundAt(w.x, w.y)[k] - want[k]) ** 2, 0));
+    expect(far).toBeLessThan(rnd.reduce((a, b) => a + b, 0) / rnd.length);
+  });
+  it('take over what older versions had changed at a stop, and a stop stays with its place when the map moves', () => {
+    const [x, y] = before.songs['first-sleep'], [u, v] = before.worlds['dusty-salon'], made: string[] = [];
+    const r = readRoute({ stops: [{ x, y, min: 9, set: {} }, { x: u, y: v, min: 9, set: { pianoMix: 0.2 } }], all: {} }, (name, at, set) => { made.push(`${name} ${JSON.stringify(set)}`); return at; })!;
+    expect(r.stops[0].at).toBe('song:first-sleep');
+    expect(placeAt(r.stops[1].x, r.stops[1].y).title).toBe('Dusty Salon');
+    expect(made).toEqual(['My Dusty Salon {"pianoMix":0.2}']);
   });
 });
 

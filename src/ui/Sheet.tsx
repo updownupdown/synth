@@ -1,30 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Icon } from './icons';
 
-export type SheetState = 'closed' | 'half' | 'full';
+export type SheetState = 'closed' | 'full';
 
 /**
- * A sheet that follows the finger. Swipe it up for more and down to close, from its handle or from anywhere in it.
+ * A sheet that follows the finger. Swipe it down to close, from its handle or from anywhere in it.
  * While its content is scrolled the finger scrolls; at the top, pulling down moves the sheet.
  */
-export function Sheet({ state, onState, half, title, head, children, onHeight }: {
-  state: SheetState; onState: (s: SheetState) => void;
-  /** Height when half open, or null when there is no half. */
-  half: number | null; title: string; head?: ReactNode; children: ReactNode; onHeight?: (px: number) => void;
-}) {
-  const el = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), y = useRef(0), live = useRef({ state, onState, half, onHeight });
-  live.current = { state, onState, half, onHeight };
+export function Sheet({ state, onState, title, children }: { state: SheetState; onState: (s: SheetState) => void; title: string; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), y = useRef(0), live = useRef({ state, onState });
+  live.current = { state, onState };
   const full = useCallback(() => el.current?.offsetHeight ?? 700, []);
   /** How far the sheet is pushed down for a state. */
-  const rest = useCallback((s: SheetState) => (s === 'full' ? 0 : s === 'half' && live.current.half ? Math.max(0, full() - live.current.half) : full()), [full]);
+  const rest = useCallback((s: SheetState) => (s === 'full' ? 0 : full()), [full]);
   const put = useCallback((px: number, slide: boolean) => {
     const e = el.current;
     if (!e) return;
     y.current = px;
     e.style.transition = slide ? 'transform .28s cubic-bezier(.2,.8,.25,1), visibility 0s' : 'none';
     e.style.transform = `translateY(${px}px)`;
-    live.current.onHeight?.(Math.max(0, full() - px));
-  }, [full]);
+  }, []);
 
   useLayoutEffect(() => {
     const e = el.current!;
@@ -34,7 +29,7 @@ export function Sheet({ state, onState, half, title, head, children, onHeight }:
     body.current!.scrollTop = 0;
     const t = window.setTimeout(() => { if (live.current.state === 'closed') e.style.visibility = 'hidden'; }, 300);
     return () => window.clearTimeout(t);
-  }, [state, half, put, rest]);
+  }, [state, put, rest]);
   useEffect(() => { const w = new ResizeObserver(() => put(rest(live.current.state), false)); w.observe(el.current!); return () => w.disconnect(); }, [put, rest]);
 
   useEffect(() => {
@@ -47,8 +42,8 @@ export function Sheet({ state, onState, half, title, head, children, onHeight }:
       const dx = x - g.x, dy = py - g.y;
       if (!g.way) {
         if (Math.hypot(dx, dy) < 7) return false;
-        const top = body.current!.scrollTop <= 0, open = live.current.state === 'full';
-        g.way = Math.abs(dy) > Math.abs(dx) * 1.1 && (g.head || !open || (top && dy > 0)) ? 'sheet' : 'other';
+        const top = body.current!.scrollTop <= 0;
+        g.way = Math.abs(dy) > Math.abs(dx) * 1.1 && (g.head || (top && dy > 0)) ? 'sheet' : 'other';
         if (g.way === 'sheet') g.y = py;
       }
       if (g.way !== 'sheet') return false;
@@ -63,7 +58,7 @@ export function Sheet({ state, onState, half, title, head, children, onHeight }:
       const q = g;
       g = null;
       if (q?.way !== 'sheet') return;
-      const stops: SheetState[] = live.current.half ? ['full', 'half', 'closed'] : ['full', 'closed'], aim = y.current + (performance.now() - q.at < 90 ? q.speed * 190 : 0);
+      const stops: SheetState[] = ['full', 'closed'], aim = y.current + (performance.now() - q.at < 90 ? q.speed * 190 : 0);
       const next = stops.reduce((a, b) => (Math.abs(rest(b) - aim) < Math.abs(rest(a) - aim) ? b : a));
       if (next === live.current.state) put(rest(next), true); else live.current.onState(next);
     };
@@ -88,7 +83,6 @@ export function Sheet({ state, onState, half, title, head, children, onHeight }:
           <h2>{title}</h2>
           <button type="button" className="btn plain" onClick={() => onState('closed')}>Close<Icon name="down" size={20} /></button>
         </div>
-        {head}
       </div>
       <div ref={body} className="sheet-body">{children}</div>
     </div>

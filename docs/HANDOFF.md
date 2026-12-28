@@ -11,9 +11,9 @@ Where things stand, for whoever picks this up next. Sound is explained in
 - **Songs:** 33, in `src/audio/songs.json`. That file is generated. Change `tools/sound/author.ts`
   (what a song is built from) or run the tuning, never the JSON by hand.
 - **Interface:** rebuilt on December 28, 2026 from the mockups James approved. **Map** builds the evening
-  (drag the stops, list below), **Landscape** shows what plays, **Sound** is a sheet over either. Code is in
+  (drag the stops, list below), **Landscape** shows what plays, **Settings** is a sheet over either. One stop alone plays without end, and each stop may stray inside its ring. Listeners can make worlds of their own with their own instruments. Code is in
   `src/journey/`, `src/land/` and `src/ui/`; the map is the only place that knows where a song sits
-  (`src/land/places.ts`). Mood and a fixed key count for the whole evening. The land of the whole evening is laid out ahead
+  (`src/land/places.ts`). The screens no longer offer a mood or a fixed key; the engine still can. The land of the whole evening is laid out ahead
   and scrolled through, from the harmonies the engine writes (`getEvening()`).
 - **Not verified:** nobody but James has judged how it sounds, and it has not been run on a real Pixel 7
   by the person who built it.

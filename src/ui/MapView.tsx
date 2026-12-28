@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { wayPoint } from '../journey/route';
+import { MAX_STRAY, wayPoint } from '../journey/route';
 import { fitMap, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
-import { biomeAt, css, MOVE_SPOTS, paletteOf, placeAt, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
+import { biomeAt, css, MOVE_SPOTS, OWN_SPOTS, paletteOf, placeAt, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
 import { Still } from './Still';
 import { useSession } from './useSession';
 
@@ -9,7 +9,7 @@ const SNAP = 15;
 /** Holds a finger's spot to a song or a world when it is close to one. */
 export function snap(x: number, y: number): Point {
   let best: Point = [x, y], d = SNAP;
-  for (const p of [...WORLD_SPOTS, ...SONG_SPOTS, ...MOVE_SPOTS]) { const q = Math.hypot(p.x - x, p.y - y); if (q < d) { d = q; best = [p.x, p.y]; } }
+  for (const p of [...WORLD_SPOTS, ...OWN_SPOTS, ...SONG_SPOTS, ...MOVE_SPOTS]) { const q = Math.hypot(p.x - x, p.y - y); if (q < d) { d = q; best = [p.x, p.y]; } }
   return best;
 }
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -74,6 +74,10 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
     const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key], st = stops.find((q) => q.id === id)!;
     if (d) { e.preventDefault(); s.moveStop(id, clamp(st.x + d[0], 10, 830), clamp(st.y + d[1], 30, 700)); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(picked === id ? null : id); }
   };
+  // the ring: how far the music strays from the stop that is open, or playing
+  const ringed = stops.find((q) => q.id === picked) ?? (s.endless || s.playing ? stops[still] : undefined);
+  const pull = useRef<{ id: string; on: boolean } | null>(null);
+  const reach = (e: React.PointerEvent) => { const q = stops.find((k) => k.id === pull.current!.id)!, b = box.current!.getBoundingClientRect(); return Math.min(MAX_STRAY, Math.hypot(e.clientX - b.left - X(q.x), e.clientY - b.top - Y(q.y)) / m.k); };
   const moving = drag && stops.find((q) => q.id === drag);
   // names that would sit under a stop move to the other side of it
   const label = (w: { x: number; y: number }) => { const y = Y(w.y); return y + (stops.some((q) => Math.abs(Y(q.y) - (y + 27)) < 24 && Math.abs(X(q.x) - X(w.x)) < 46 && Math.hypot(q.x - w.x, q.y - w.y) > 9) ? -27 : 27); };
@@ -90,6 +94,8 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
             <path d={way} className="way" />
           </g>
           <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w) => <text key={w.world.id} x={clamp(X(w.x), 62, size.w - 62)} y={label(w) + 4}>{w.world.name}</text>)}</g>
+          {s.own.map((o) => <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} /><text y={-9}>{o.name.length > 18 ? `${o.name.slice(0, 17)}…` : o.name}</text></g>)}
+          {ringed && ringed.stray > 0 && <circle className="stray" cx={X(ringed.x)} cy={Y(ringed.y)} r={ringed.stray * m.k} pointerEvents="none" />}
           {peek && <circle className="peek" cx={X(peek[0])} cy={Y(peek[1])} r={11} pointerEvents="none" />}
           {s.playing && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={15} pointerEvents="none" />}
           {stops.map((q, i) => {
@@ -103,7 +109,20 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
               </g>
             );
           })}
-          {s.playing && here.to >= 0 && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={6.5} pointerEvents="none" />}
+          {ringed && ringed.id === picked && !drag && (() => {
+            const a = X(ringed.x) + (ringed.stray || 26 / m.k) * m.k > size.w - 16 ? Math.PI : 0, d = Math.max(30, ringed.stray * m.k);
+            return (
+              <g className="stray-grip" transform={`translate(${(X(ringed.x) + Math.cos(a) * d).toFixed(1)} ${Y(ringed.y).toFixed(1)})`} aria-hidden="true"
+                onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); pull.current = { id: ringed.id, on: false }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
+                onPointerMove={(e) => { if (pull.current) { pull.current.on = true; s.setStray(ringed.id, reach(e), false); } }}
+                onPointerUp={(e) => { const p = pull.current; if (p?.on) s.setStray(p.id, reach(e)); pull.current = null; }}
+                onPointerCancel={() => { const p = pull.current; pull.current = null; if (p?.on) s.setStray(p.id, stops.find((q) => q.id === p.id)!.stray); }}>
+                <circle r={22} fill="transparent" />
+                <circle className="stray-dot" r={7} />
+              </g>
+            );
+          })()}
+          {s.playing && (here.to >= 0 || (ringed?.stray ?? 0) > 0) && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={6.5} pointerEvents="none" />}
         </svg>
       )}
       {moving && <Preview x={moving.x} y={moving.y} left={X(moving.x)} top={Y(moving.y)} w={size.w} />}
