@@ -1,911 +1,180 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Bookmark,
-  ChevronDown,
-  ChevronRight,
-  Info,
-  Lock,
-  Pause,
-  Play,
-  Trash2,
-  Unlock,
-  Volume2,
-  VolumeX,
-  X,
-} from 'lucide-react';
-import { SynthEngine } from './audio/engine';
-import { DEFAULT_PARAMS } from './audio/params';
-import { SCALE_LIST } from './audio/harmony';
-import type { SampleBankState } from './audio/samples';
-import { getSongStudyById } from './audio/studies';
-import type {
-  PlannedChordStep,
-  ReverbSpace,
-  SavedPatch,
-  ScaleKey,
-  SessionArcChapter,
-  SessionScope,
-  SynthParams,
-  ToneMood,
-  VoiceKey,
-} from './audio/types';
-import { getWorldById, TONE_MOODS, VOICE_CREDITS, WORLDS } from './audio/worlds';
-import { LivingStage } from './components/LivingStage';
-import { BuildLabel, UpdateDot } from './pwa/BuildLabel';
-import { setPlaying } from './pwa/updates';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { spotAt, starts } from './journey/route';
+import { Session } from './journey/session';
+import { biomeAt, css, mixRgb, paletteOf, placeAt, type Point } from './land/places';
+import { UpdateDot } from './pwa/BuildLabel';
+import { ChordCard } from './ui/ChordCard';
+import { Icon } from './ui/icons';
+import { barAt, geometry, LandView } from './ui/LandView';
+import { PlaceList, SavedList } from './ui/Lists';
+import { MapView } from './ui/MapView';
+import { PeekCard, RouteList, StopCard } from './ui/RouteList';
+import { Sheet, type SheetState } from './ui/Sheet';
+import { Reach, SoundPanel } from './ui/SoundPanel';
+import { clockText, lengthText, SessionContext, useBack, useSession } from './ui/useSession';
 
-const STORAGE_KEY = 'synth.patches.v3';
-const LEGACY_STORAGE_KEY = 'synth.patches.v2';
-
-type AcousticsPresetKey = 'room' | 'hall' | 'cathedral' | 'infinite' | 'custom';
-
-const ACOUSTICS_PRESETS: Record<
-  Exclude<AcousticsPresetKey, 'custom'>,
-  {
-    label: string;
-    reverbSpace: ReverbSpace;
-    reverbMix: number;
-    shimmer: number;
-    tapeWow: number;
-    brightness: number;
-  }
-> = {
-  room: {
-    label: 'Room',
-    reverbSpace: 'room',
-    reverbMix: 0.36,
-    shimmer: 0.04,
-    tapeWow: 0.16,
-    brightness: 0.34,
-  },
-  hall: {
-    label: 'Hall',
-    reverbSpace: 'hall',
-    reverbMix: 0.56,
-    shimmer: 0.14,
-    tapeWow: 0.24,
-    brightness: 0.38,
-  },
-  cathedral: {
-    label: 'Cathedral',
-    reverbSpace: 'cathedral',
-    reverbMix: 0.74,
-    shimmer: 0.28,
-    tapeWow: 0.32,
-    brightness: 0.34,
-  },
-  infinite: {
-    label: 'Cloud',
-    reverbSpace: 'infinite',
-    reverbMix: 0.84,
-    shimmer: 0.44,
-    tapeWow: 0.38,
-    brightness: 0.42,
-  },
-};
-
-function hydrateParams(raw: Partial<SynthParams>, fallback: SynthParams): SynthParams {
-  const out = { ...fallback };
-  for (const k of Object.keys(fallback) as Array<keyof SynthParams>) if (typeof raw[k] === typeof fallback[k]) Object.assign(out, { [k]: raw[k] });
-  return out;
+const WIDE = '(min-width: 900px)';
+function useWide(): boolean {
+  const [wide, set] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => { const m = window.matchMedia(WIDE), f = () => set(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return wide;
 }
-
-function loadPatches(fallback: SynthParams): SavedPatch[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map((entry: SavedPatch) => ({
-      ...entry,
-      params: hydrateParams(entry.params ?? {}, fallback),
-    }));
-  } catch {
-    return [];
-  }
-}
-
-function savePatches(list: SavedPatch[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // ignore quota errors
-  }
-}
-
-function Fader({
-  label,
-  hint,
-  value,
-  min = 0,
-  max = 1,
-  step = 0.01,
-  display,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  value: number;
-  min?: number;
-  max?: number;
-  step?: number;
-  display: string;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="fader-row">
-      <div className="fader-head">
-        <span>{label}</span>
-        <span className="fader-val">{display}</span>
-      </div>
-      <input
-        type="range"
-        className="fader"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-      {hint && <span className="fader-hint">{hint}</span>}
-    </label>
-  );
-}
-
-const ZERO_VOICE_LEVELS: Record<VoiceKey, number> = {
-  droneMix: 0,
-  pianoMix: 0,
-  malletMix: 0,
-  xyloMix: 0,
-  bellMix: 0,
-  choirMix: 0,
-  clarinetMix: 0,
-  pluckMix: 0,
-  subMix: 0,
-  percMix: 0,
-};
 
 export default function App() {
-  const initialWorld = WORLDS[0]; // Cathedral Strings
-  const initialParams = DEFAULT_PARAMS;
-
-  const [params, setParams] = useState<SynthParams>(initialParams);
-  const [acousticsPreset, setAcousticsPreset] = useState<AcousticsPresetKey>(initialParams.reverbSpace);
-  const [fineTuningOpen, setFineTuningOpen] = useState(false);
-  const [savePopoverOpen, setSavePopoverOpen] = useState(false);
-  const [creditsOpen, setCreditsOpen] = useState(false);
-
-  // Mute/Unmute state preserving pre-mute volume cleanly
-  const [muted, setMuted] = useState(false);
-  const preMuteVolRef = useRef<number>(initialParams.master || 0.74);
-
-  // Live Session -> World -> Movement + Song Study state mirrored from SynthEngine
-  const [activeWorldId, setActiveWorldId] = useState<string>(initialWorld.id);
-  const [activeRecipeIdx, setActiveRecipeIdx] = useState(0);
-  const [targetRecipeIdx, setTargetRecipeIdx] = useState(1);
-  const [recipeProgress, setRecipeProgress] = useState(0);
-  const [chapterElapsedSec, setChapterElapsedSec] = useState(0);
-  const [sessionScope, setSessionScope] = useState<SessionScope>('nearby');
-  const [instrumentDrift, setInstrumentDrift] = useState(true);
-  const [driftSpeed, setDriftSpeed] = useState(1);
-  const [sessionArc, setSessionArc] = useState<SessionArcChapter[]>([]);
-  const [activeStudyId, setActiveStudyId] = useState<string | null>(null);
-  const [activeSectionIdx, setActiveSectionIdx] = useState(0);
-  const [activeSectionName, setActiveSectionName] = useState('');
-  const [manualOverrides, setManualOverrides] = useState<string[]>([]);
-
-  const [autoComposing, setAutoComposing] = useState(false);
-  const [keyLabel, setKeyLabel] = useState('');
-  const [toward, setToward] = useState<{ studyId: string; amount: number } | null>(null);
-  const [progression, setProgression] = useState<PlannedChordStep[]>([]);
-  const [stepStartedAt, setStepStartedAt] = useState(0);
-  const [stepDurationMs, setStepDurationMs] = useState(8000);
-  const [sampleState, setSampleState] = useState<SampleBankState>({
-    status: 'idle',
-    loaded: 0,
-    total: 0,
-  });
-
-  const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches(initialParams));
-  const [patchName, setPatchName] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
-
-  const engineRef = useRef<SynthEngine | null>(null);
-  const toastTimer = useRef<number | null>(null);
-  const suppressNextSyncRef = useRef(false);
-
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
+  const [session, setSession] = useState<Session | null>(null);
+  useEffect(() => {
+    const s = new Session(import.meta.env.BASE_URL || './');
+    setSession(s);
+    return () => s.dispose();
   }, []);
+  return session && <SessionContext.Provider value={session}><Screens /></SessionContext.Provider>;
+}
 
-  useEffect(() => {
-    const baseUrl = import.meta.env.BASE_URL || './';
-    const engine = new SynthEngine(initialParams.master, baseUrl, initialWorld.id);
-    engine.onStateChange = (info) => {
-      // an app update waits while anything sounds (docs/PWA.md)
-      setPlaying(info.autoComposing);
-      setKeyLabel(info.keyLabel);
-      setToward(info.toward);
-      setAutoComposing(info.autoComposing);
-      setSampleState(info.sampleState);
-      setProgression(info.progression);
-      setStepStartedAt(info.stepStartedAt);
-      setStepDurationMs(info.stepDurationMs);
-      setActiveWorldId(info.activeWorldId);
-      setActiveRecipeIdx(info.activeRecipeIdx);
-      setTargetRecipeIdx(info.targetRecipeIdx);
-      setRecipeProgress(info.recipeProgress);
-      setChapterElapsedSec(info.chapterElapsedSec);
-      setSessionScope(info.sessionScope);
-      setInstrumentDrift(info.instrumentDrift);
-      setDriftSpeed(info.driftSpeed);
-      setSessionArc(info.sessionArc);
-      setActiveStudyId(info.activeStudyId);
-      setActiveSectionIdx(info.activeSectionIdx);
-      setActiveSectionName(info.activeSectionName);
-      setManualOverrides(info.manualOverrides);
-    };
-    engine.onParamsDrift = (drifted) => {
-      suppressNextSyncRef.current = true;
-      setParams(drifted);
-    };
-    engineRef.current = engine;
-    suppressNextSyncRef.current = true;
-    setParams(engine.getParams());
-    setProgression(engine.getProgression());
-    setSessionArc(engine.getSessionArc());
-    setSampleState(engine.getSampleState());
-    return () => {
-      engine.dispose();
-      engineRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (suppressNextSyncRef.current) {
-      suppressNextSyncRef.current = false;
-      return;
-    }
-    engineRef.current?.setParams(params);
-  }, [params]);
-
-  const activeWorld = getWorldById(activeWorldId);
-  const activeStudy = activeStudyId ? getSongStudyById(activeStudyId) : null;
-
-  const getVoiceLevels = useCallback(
-    () => engineRef.current?.getVoiceLevels() ?? ZERO_VOICE_LEVELS,
-    []
-  );
-
-  const patchParam = <K extends keyof SynthParams>(key: K, value: SynthParams[K]) => {
-    setParams((prev) => ({ ...prev, [key]: value }));
-  };
-
-  /** Adjusts an acoustics slider and automatically marks the acoustics preset as Custom. */
-  const patchAcousticSlider = <K extends keyof SynthParams>(key: K, value: SynthParams[K]) => {
-    setAcousticsPreset('custom');
-    setParams((prev) => ({ ...prev, [key]: value }));
-  };
-
-  /** Applies one of the 4 curated space presets (Room, Hall, Cathedral, Cloud) cleanly. */
-  const handleSelectAcousticsPreset = (key: AcousticsPresetKey) => {
-    setAcousticsPreset(key);
-    if (key === 'custom') {
-      notify('Custom acoustics active');
-      return;
-    }
-    const spec = ACOUSTICS_PRESETS[key];
-    setParams((prev) => ({
-      ...prev,
-      reverbSpace: spec.reverbSpace,
-      reverbMix: spec.reverbMix,
-      shimmer: spec.shimmer,
-      tapeWow: spec.tapeWow,
-      brightness: spec.brightness,
-    }));
-    notify(`Acoustics: ${spec.label}`);
-  };
-
-  const handleVoiceChange = (key: VoiceKey, value: number) => {
-    setParams((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const handleVolumeChange = (vol: number) => {
-    if (vol > 0.005) {
-      preMuteVolRef.current = vol;
-      if (muted) setMuted(false);
-    } else {
-      setMuted(true);
-    }
-    patchParam('master', vol);
-  };
-
-  const handleToggleMute = () => {
-    if (muted || params.master <= 0.005) {
-      const restore = Math.max(0.25, preMuteVolRef.current || 0.74);
-      setMuted(false);
-      patchParam('master', restore);
-      notify('Unmuted');
-    } else {
-      preMuteVolRef.current = params.master;
-      setMuted(true);
-      patchParam('master', 0);
-      notify('Muted');
-    }
-  };
-
-  const handleSelectWorld = (worldId: string, recipeIdx = 0) => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    const next = eng.selectWorld(worldId, recipeIdx);
-    suppressNextSyncRef.current = true;
-    setParams(next);
-    setAcousticsPreset(next.reverbSpace);
-    const w = getWorldById(worldId);
-    const r = w.recipes[recipeIdx % w.recipes.length];
-    notify(`${w.name} — ${r.name}`);
-  };
-
-  const handleSelectRecipe = (recipeIdx: number) => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    const next = eng.selectRecipe(recipeIdx);
-    suppressNextSyncRef.current = true;
-    setParams(next);
-    setAcousticsPreset(next.reverbSpace);
-    const w = getWorldById(activeWorldId);
-    notify(`${w.recipes[recipeIdx]?.name ?? ''}`);
-  };
-
-  const handleSelectStudy = async (studyId: string | null) => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    const next = eng.selectSongStudy(studyId);
-    if (next) {
-      suppressNextSyncRef.current = true;
-      setParams(next);
-      setAcousticsPreset(next.reverbSpace);
-    }
-    if (studyId) {
-      const st = getSongStudyById(studyId);
-      if (!autoComposing) {
-        await eng.toggleAutoCompose(true);
-      }
-      if (st) notify(`Study: ${st.title} (${st.artist})`);
-    } else {
-      notify('Returned to evolving Session');
-    }
-  };
-
-  const handleJumpStudySection = (sectionIdx: number) => {
-    const eng = engineRef.current;
-    if (!eng || !activeStudy) return;
-    eng.jumpToStudySection(sectionIdx);
-    const sec = activeStudy.sections[sectionIdx];
-    if (sec) notify(`Section: ${sec.name}`);
-  };
-
-  const handleJumpChapter = (idx: number) => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    const next = eng.jumpToSessionChapter(idx);
-    if (next) {
-      suppressNextSyncRef.current = true;
-      setParams(next);
-      setAcousticsPreset(next.reverbSpace);
-      const chap = sessionArc[idx];
-      if (chap) notify(`Shifted to ${chap.worldName}`);
-    }
-  };
-
-  const handleSelectTone = (tone: ToneMood) => {
-    const spec = TONE_MOODS.find((t) => t.id === tone);
-    setParams((prev) => ({ ...prev, toneMood: tone }));
-    if (spec) notify(`Tone: ${spec.label}`);
-  };
-
-  const handleToggleAuto = async () => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    const on = await eng.toggleAutoCompose();
-    notify(on ? (activeStudy ? `Playing ${activeStudy.title}…` : 'Session breathing…') : 'Paused');
-  };
-
-  const handleSavePatch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = patchName.trim() || `${activeStudy ? activeStudy.title : activeWorld.short} mix`;
-    const entry: SavedPatch = {
-      id: `${Date.now()}`,
-      name,
-      worldId: activeWorld.id,
-      params: { ...params },
-      savedAt: Date.now(),
-    };
-    const next = [entry, ...savedPatches];
-    setSavedPatches(next);
-    savePatches(next);
-    setPatchName('');
-    notify(`Saved "${name}"`);
-  };
-
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (savePopoverOpen) setSavePopoverOpen(false);
-        if (creditsOpen) setCreditsOpen(false);
-        return;
-      }
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.repeat) return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        void handleToggleAuto();
-      }
-    };
-    window.addEventListener('keydown', down);
-    return () => {
-      window.removeEventListener('keydown', down);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savePopoverOpen, creditsOpen, activeStudy]);
-
-  const sampleStatusText =
-    sampleState.status === 'idle'
-      ? 'Instruments load when you press play'
-      : sampleState.status === 'loading'
-        ? `Loading instruments (${sampleState.loaded}/${sampleState.total})`
-        : sampleState.status === 'error'
-          ? 'Some instruments could not load'
-          : `${sampleState.loaded} instruments ready`;
-  const sampleDotClass = sampleState.status === 'ready' ? 'ready' : 'loading';
-
-  /** Inline Acoustics card (zero drawer/modal!) rendered inside Concept 2 workspace & mobile Acoustics tab. */
-  const acousticsPanel = (
-    <div className="c2-acoustics-inner">
-      <div className="c2-acoustics-head">
-        <span className="section-title">Acoustics</span>
-      </div>
-
-      <div className="c2-acoustics-scroll">
-        <div className="seg-row-5" role="group" aria-label="Acoustics space preset">
-          {(
-            [
-              ['room', 'Room'],
-              ['hall', 'Hall'],
-              ['cathedral', 'Cathedral'],
-              ['infinite', 'Cloud'],
-              ['custom', 'Custom'],
-            ] as Array<[AcousticsPresetKey, string]>
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={`seg-btn ${acousticsPreset === key ? 'active' : ''}`}
-              onClick={() => handleSelectAcousticsPreset(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="acoustics-sliders">
-          <Fader
-            label="Reverb Depth"
-            value={params.reverbMix}
-            display={`${Math.round(params.reverbMix * 100)}%`}
-            onChange={(v) => patchAcousticSlider('reverbMix', v)}
-          />
-          <Fader
-            label="High Shimmer"
-            value={params.shimmer}
-            display={`${Math.round(params.shimmer * 100)}%`}
-            onChange={(v) => patchAcousticSlider('shimmer', v)}
-          />
-          <Fader
-            label="Tape Wobble"
-            value={params.tapeWow}
-            display={`${Math.round(params.tapeWow * 100)}%`}
-            onChange={(v) => patchAcousticSlider('tapeWow', v)}
-          />
-          <Fader
-            label="Tone Brightness"
-            value={params.brightness}
-            display={`${Math.round(params.brightness * 100)}%`}
-            onChange={(v) => patchAcousticSlider('brightness', v)}
-          />
-          <Fader
-            label="Chord Speed"
-            value={params.pace}
-            min={3.2}
-            max={18}
-            step={0.2}
-            display={`${params.pace.toFixed(1)}s`}
-            onChange={(v) => patchParam('pace', v)}
-          />
-        </div>
-
-        {!activeStudy && (
-          <div className="acoustics-sub-block">
-            <div className="section-head-row">
-              <span className="section-title">Emotional Tone</span>
-              <button
-                type="button"
-                className={`prog-mini-btn ${params.evolveKeys ? 'active' : ''}`}
-                onClick={() => {
-                  const next = !params.evolveKeys;
-                  patchParam('evolveKeys', next);
-                  notify(next ? 'Auto key evolution on' : `Key stays in ${keyLabel}`);
-                }}
-              >
-                {params.evolveKeys ? <Unlock size={12} /> : <Lock size={12} />}
-                <span>{params.evolveKeys ? 'Auto Keys' : 'Key Locked'}</span>
-              </button>
-            </div>
-            <div className="tone-grid" role="group" aria-label="Emotional tone">
-              {TONE_MOODS.map((tm) => (
-                <button
-                  key={tm.id}
-                  type="button"
-                  className={`tone-pill ${params.toneMood === tm.id ? 'active' : ''}`}
-                  onClick={() => handleSelectTone(tm.id)}
-                  title={tm.description}
-                >
-                  {tm.short}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="acoustics-sub-block">
-          <button
-            type="button"
-            className="accordion-trigger"
-            onClick={() => setFineTuningOpen((v) => !v)}
-            aria-expanded={fineTuningOpen}
-          >
-            <span className="section-title" style={{ color: 'var(--text)' }}>
-              Fine Tuning &amp; Key Lock
-            </span>
-            {fineTuningOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </button>
-
-          {fineTuningOpen && (
-            <div className="fine-tuning-body">
-              <div className="source-status">
-                <span>
-                  <span className={`source-dot ${sampleDotClass}`} />
-                  {sampleStatusText}
-                </span>
-              </div>
-
-              <select
-                className="select-input"
-                value={params.evolveKeys ? 'auto' : params.scaleKey}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setParams((prev) => (v === 'auto' ? { ...prev, evolveKeys: true } : { ...prev, scaleKey: v as ScaleKey, evolveKeys: false }));
-                }}
-                aria-label="Musical key"
-              >
-                <option value="auto">Follow the music{keyLabel ? ` (${keyLabel})` : ''}</option>
-                {SCALE_LIST.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-
-              <Fader
-                label="Tape Warmth"
-                value={params.warmth}
-                display={`${Math.round(params.warmth * 100)}%`}
-                onChange={(v) => patchAcousticSlider('warmth', v)}
-              />
-              <Fader
-                label="Stereo Echo"
-                value={params.echoMix}
-                display={`${Math.round(params.echoMix * 100)}%`}
-                onChange={(v) => patchAcousticSlider('echoMix', v)}
-              />
-              <Fader
-                label="Piano softness"
-                value={params.felt}
-                display={`${Math.round(params.felt * 100)}%`}
-                onChange={(v) => patchParam('felt', v)}
-              />
-            </div>
-          )}
-        </div>
-      </div>
+/** The evening as a strip of colours. Press anywhere on it to go there. */
+function Strip() {
+  const s = useSession(), at = starts(s.route), all = s.total;
+  return (
+    <div className="strip" role="slider" tabIndex={0} aria-label="Tonight" aria-valuemin={0} aria-valuemax={Math.round(all / 60)} aria-valuenow={Math.round(s.time / 60)} aria-valuetext={`${clockText(s.time)} of ${lengthText(all / 60)}`}
+      onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); s.seek(((e.clientX - b.left) / b.width) * all); }}
+      onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 60 : e.key === 'ArrowLeft' ? -60 : 0; if (d) { e.preventDefault(); s.seek(s.time + d); } }}>
+      {s.route.stops.map((q, i) => { const p = paletteOf(biomeAt(q.x, q.y)); return <i key={q.id} style={{ left: `${(at[i] / all) * 100}%`, width: `calc(${((q.min * 60) / all) * 100}% - 2px)`, background: css(mixRgb(p[1], p[6], 0.12)) }} />; })}
+      <b style={{ left: `${(s.time / all) * 100}%` }} />
     </div>
   );
+}
 
+function LandHead() {
+  const s = useSession(), here = s.spot(), q = s.route.stops[spotAt(s.route, s.time, false).i], p = placeAt(q.x, q.y), going = here.to >= 0 && s.playing ? placeAt(s.route.stops[here.to].x, s.route.stops[here.to].y) : null;
   return (
-    <div className="shell">
-      {/* MAIN CONCEPT 2 WORKSPACE (Persistent Left Library Rail | Session + Instruments + Acoustics | Full-Width Bottom 3D Graph) */}
-      <main className="c2-main">
-        <LivingStage
-          activeWorldId={activeWorldId}
-          activeRecipeIdx={activeRecipeIdx}
-          targetRecipeIdx={targetRecipeIdx}
-          recipeProgress={recipeProgress}
-          chapterElapsedSec={chapterElapsedSec}
-          sessionScope={sessionScope}
-          instrumentDrift={instrumentDrift}
-          driftSpeed={driftSpeed}
-          sessionArc={sessionArc}
-          activeStudyId={activeStudyId}
-          activeSectionIdx={activeSectionIdx}
-          activeSectionName={activeSectionName}
-          manualOverrides={manualOverrides}
-          params={params}
-          progression={progression}
-          activeScaleLabel={keyLabel}
-          toward={toward}
-          onLean={(id, amount) => engineRef.current?.leanToward(id, amount)}
-          autoComposing={autoComposing}
-          stepStartedAt={stepStartedAt}
-          stepDurationMs={stepDurationMs}
-          analyser={engineRef.current?.getAnalyser() ?? null}
-          getVoiceLevels={getVoiceLevels}
-          acousticsSlot={acousticsPanel}
-          onSelectWorld={handleSelectWorld}
-          onSelectRecipe={handleSelectRecipe}
-          onSelectStudy={(id) => void handleSelectStudy(id)}
-          onJumpStudySection={handleJumpStudySection}
-          onJumpChapter={handleJumpChapter}
-          onChangeScope={(sc) => {
-            engineRef.current?.setSessionScope(sc);
-            notify(
-              sc === 'stay'
-                ? 'Staying in current World'
-                : sc === 'nearby'
-                  ? 'Drifting gently to neighboring Worlds'
-                  : 'Drifting across all 8 Worlds'
-            );
-          }}
-          onChangeDriftSpeed={(m) => {
-            engineRef.current?.setDriftSpeed(m);
-            notify(`Evolution speed ${m}×`);
-          }}
-          onRefreshSession={() => {
-            engineRef.current?.refreshSessionArc();
-            notify('Planned fresh session');
-          }}
-          onJumpStep={(idx) => engineRef.current?.jumpToPlannedStep(idx)}
-          onRegenerateArc={() => {
-            engineRef.current?.regenerateProgression();
-            notify('Generated fresh upcoming chords');
-          }}
-          onChangeVoice={handleVoiceChange}
-          onToggleInstrumentDrift={() => {
-            const next = !instrumentDrift;
-            engineRef.current?.setInstrumentDrift(next);
-            notify(next ? 'Auto Drift resumed' : 'Instrument mix locked');
-          }}
-        />
-      </main>
+    <div className="land-head">
+      <h1>{going ? `To ${going.title}` : p.title}</h1>
+      <p>{s.starting ? 'Tuning the instruments…' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}<span>{clockText(s.time)} of {lengthText(s.total / 60)}</span></p>
+      <Strip />
+    </div>
+  );
+}
 
-      {/* VERY BOTTOM BAR: Save & Credits LEFT | Wider/Taller Hero Play CENTER | Mute + Volume RIGHT */}
-      <footer className="c2-bottom-bar" aria-label="Playback and utility controls">
-        {/* LEFT: Inline Non-Modal Save Popover + Polished Credits Trigger */}
-        <div className="c2-bar-left">
-          <div className="c2-save-anchor">
-            <button
-              type="button"
-              className={`btn btn-sm ${savePopoverOpen ? 'btn-primary' : ''}`}
-              onClick={() => setSavePopoverOpen((v) => !v)}
-              title="Save or load custom mixes"
-              aria-expanded={savePopoverOpen}
-            >
-              <Bookmark size={14} />
-              <span className="c2-bar-label">
-                Save{savedPatches.length > 0 ? ` (${savedPatches.length})` : ''}
-              </span>
-            </button>
+/** The name of the chord, at the top of the bar. */
+function ChordName({ height, wide, onOpen }: { height: number; wide: boolean; onOpen: () => void }) {
+  const s = useSession(), ref = useRef<HTMLButtonElement>(null), [w, setW] = useState(0), sym = s.info?.progression[0]?.symbol ?? '';
+  useEffect(() => { const el = ref.current?.parentElement; if (!el) return; const o = new ResizeObserver(() => setW(el.clientWidth)); o.observe(el); return () => o.disconnect(); }, []);
+  const x = barAt(w || 400), g = geometry(height);
+  return <button ref={ref} type="button" className="chord" style={{ left: x, top: g.name, fontSize: wide ? 21 : height < 460 ? 15 : 18, maxWidth: 2 * x - 16 }} onClick={onOpen} aria-label={`Chord now: ${sym}. More about it.`}>{sym}</button>;
+}
 
-            {savePopoverOpen && (
-              <div className="c2-save-popover" role="region" aria-label="Saved mixes">
-                <div className="c2-popover-head">
-                  <span className="section-title" style={{ color: 'var(--text)' }}>
-                    Saved Mixes
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => setSavePopoverOpen(false)}
-                    aria-label="Close saved mixes"
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-                <form className="save-row" onSubmit={handleSavePatch}>
-                  <input
-                    type="text"
-                    className="text-input"
-                    placeholder="Name this mix…"
-                    value={patchName}
-                    onChange={(e) => setPatchName(e.target.value)}
-                  />
-                  <button type="submit" className="btn btn-primary btn-sm">
-                    Save
-                  </button>
-                </form>
-                {savedPatches.length === 0 ? (
-                  <p className="helper">Dial in any instrument or acoustics balance and save it here.</p>
-                ) : (
-                  <div className="patch-list">
-                    {savedPatches.map((pt) => (
-                      <div key={pt.id} className="patch-item">
-                        <button
-                          type="button"
-                          className="patch-load"
-                          onClick={() => {
-                            setParams({ ...pt.params });
-                            setAcousticsPreset('custom');
-                            notify(`Loaded "${pt.name}"`);
-                            setSavePopoverOpen(false);
-                          }}
-                        >
-                          <span className="patch-name">{pt.name}</span>
-                          <span className="patch-meta mono">{new Date(pt.savedAt).toLocaleDateString()}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label={`Delete ${pt.name}`}
-                          onClick={() => {
-                            const next = savedPatches.filter((x) => x.id !== pt.id);
-                            setSavedPatches(next);
-                            savePatches(next);
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+function PlayButton({ big }: { big?: boolean }) {
+  const s = useSession(), on = s.playing || s.starting;
+  return <button type="button" className={`play ${big ? 'big' : ''} ${s.starting ? 'wait' : ''}`} onClick={() => void s.toggle()} aria-label={on ? 'Pause' : 'Play'}><Icon name={on ? 'pause' : 'play'} size={30} fill={!on} /></button>;
+}
 
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setCreditsOpen(true)}
-            title="Sample credits and app version"
-          >
-            <Info size={14} />
-            <span className="c2-bar-label">Credits</span>
-            <UpdateDot />
-          </button>
+type List = 'places' | 'saved' | null;
+
+function Screens() {
+  const s = useSession(), wide = useWide();
+  const [tab, setTab] = useState<'map' | 'land'>('land'), [sound, setSound] = useState<SheetState>('closed'), [everywhere, setEverywhere] = useState(false), [section, setSection] = useState<'mix' | 'space' | 'app'>('mix');
+  const [picked, setPicked] = useState<string | null>(null), [peek, setPeek] = useState<Point | null>(null), [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
+  const landBox = useRef<HTMLDivElement>(null), covered = useRef(0), [boxH, setBoxH] = useState(700);
+  useEffect(() => { const el = landBox.current; if (!el) return; const o = new ResizeObserver(() => setBoxH(el.clientHeight || 700)); o.observe(el); return () => o.disconnect(); }, []);
+
+  const half = Math.min(430, Math.round(boxH * 0.53));
+  /** The part of the landscape no sheet covers. Past half the sheet simply slides over it. */
+  const free = useCallback(() => { const h = landBox.current?.clientHeight ?? 700; return wide ? h : h - Math.min(covered.current, Math.min(430, Math.round(h * 0.53))) + (covered.current > 1 ? 18 : 0); }, [wide]);
+  const steady = wide || sound === 'closed' ? boxH : boxH - half + 18;
+
+  useBack(sound !== 'closed', () => setSound('closed'));
+  useBack(list !== null, () => setList(null));
+  useBack(chord, () => setChord(false));
+  useBack(picked !== null || peek !== null, () => { setPicked(null); setPeek(null); });
+
+  // the screen stays on, and the controls step back after a while
+  const showing = (wide || tab === 'land') && s.playing;
+  useEffect(() => {
+    if (!s.prefs.awake || !s.playing || !('wakeLock' in navigator)) return;
+    let lock: WakeLockSentinel | null = null, over = false;
+    const ask = () => { if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').then((l) => { if (over) void l.release(); else lock = l; }, () => { /* the phone said no, for example when the battery is low */ }); };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => { over = true; document.removeEventListener('visibilitychange', ask); void lock?.release(); };
+  }, [s.prefs.awake, s.playing]);
+  const mayHide = showing && s.prefs.hide && sound === 'closed' && !list && !chord && (wide ? false : tab === 'land');
+  const woke = useRef(0);
+  useEffect(() => {
+    if (!mayHide) { setQuiet(false); return; }
+    let t = window.setTimeout(() => setQuiet(true), 25_000);
+    const stir = () => { setQuiet((q) => { if (q) woke.current = performance.now(); return false; }); window.clearTimeout(t); t = window.setTimeout(() => setQuiet(true), 25_000); };
+    for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, stir);
+    return () => { window.clearTimeout(t); for (const e of ['pointerdown', 'keydown'] as const) window.removeEventListener(e, stir); };
+  }, [mayHide]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key === 'Escape') { setSound('closed'); setList(null); setChord(false); setPicked(null); setPeek(null); }
+      if (e.code === 'Space' && !e.repeat && !el.closest('button,input,select,summary,[role=button],[role=slider]')) { e.preventDefault(); void s.toggle(); }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [s]);
+
+  const pick = (id: string | null) => { setPicked(id); if (id) setPeek(null); }, added = (id: string) => { setList(null); setPeek(null); setPicked(id); if (!wide) setTab('map'); };
+  const openSound = () => { setSound(wide ? 'full' : 'half'); setPicked(null); if (!wide) setTab('land'); };
+  const onHeight = useCallback((px: number) => { covered.current = px; }, []);
+  const reach = section !== 'app' || sound === 'half' ? <Reach everywhere={everywhere} onChange={setEverywhere} /> : null;
+  const panel = <SoundPanel half={!wide && sound === 'half'} everywhere={everywhere} onMore={() => setSound('full')} section={section} onSection={setSection} onSaved={() => setList('saved')} />;
+
+  const map = useMemo(() => <MapView picked={picked} onPick={pick} peek={peek} onPeek={setPeek} />, [picked, peek, wide]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mapSide = (
+    <section className="map-side" aria-label="Map" hidden={!wide && tab !== 'map'}>
+      {map}
+      <div className="map-head"><h1>Tonight</h1><p>{s.route.stops.length} stops, {lengthText(s.total / 60)}</p></div>
+      <div className="under">
+        {picked && s.route.stops.some((q) => q.id === picked) ? <StopCard id={picked} onBack={() => setPicked(null)} onSound={openSound} /> : peek ? <PeekCard at={peek} onBack={() => setPeek(null)} onAdded={added} /> : <RouteList onOpen={pick} onAdd={() => setList('places')} onSaved={() => setList('saved')} />}
+      </div>
+    </section>
+  );
+  const landSide = (
+    <section className={`land-side ${quiet ? 'quiet' : ''}`} aria-label="Landscape" ref={landBox} hidden={!wide && tab !== 'land'}
+      onClickCapture={(e) => { if (performance.now() - woke.current < 500) { e.stopPropagation(); e.preventDefault(); } }}
+      onClick={(e) => { if ((e.target as HTMLElement).classList.contains('land')) { if (sound !== 'closed' && !wide) setSound('closed'); setChord(false); } }}>
+      <LandView height={free} notes={s.prefs.notes} />
+      <LandHead />
+      {s.prefs.notes && <ChordName height={steady} wide={wide} onOpen={() => setChord(true)} />}
+      {chord && <ChordCard onClose={() => setChord(false)} />}
+    </section>
+  );
+  const soundButton = <button type="button" className={`sound-button ${sound !== 'closed' ? 'on' : ''}`} aria-label="Sound" aria-expanded={sound !== 'closed'} onClick={() => setSound(sound !== 'closed' ? 'closed' : wide ? 'full' : 'half')}><Icon name="sliders" size={24} />{wide && <span>Sound</span>}<UpdateDot /></button>;
+  const lists = <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} half={null} title={list === 'saved' ? 'Saved evenings' : 'Add a stop'}>{list === 'saved' ? <SavedList onDone={() => setList(null)} /> : list === 'places' ? <PlaceList onAdded={added} /> : null}</Sheet>;
+
+  if (wide) {
+    return (
+      <div className={`app wide ${sound !== 'closed' ? 'with-sound' : ''}`}>
+        <div className="left">{mapSide}{lists}</div>
+        {landSide}
+        {sound !== 'closed' && (
+          <aside className="sound-side" aria-label="Sound">
+            <div className="card-head"><h2>Sound</h2><button type="button" className="btn round" onClick={() => setSound('closed')} aria-label="Close"><Icon name="close" /></button></div>
+            {reach}{panel}
+          </aside>
+        )}
+        <footer className="dock"><div className="dock-time"><Strip /><small>{clockText(s.time)} of {lengthText(s.total / 60)}</small></div><PlayButton big />{soundButton}</footer>
+      </div>
+    );
+  }
+  return (
+    <div className={`app phone ${quiet ? 'quiet' : ''}`}>
+      <div className="stage">
+        {mapSide}{landSide}
+        <Sheet state={sound} onState={setSound} half={half} title="Sound" head={reach} onHeight={onHeight}>{panel}</Sheet>
+        {lists}
+      </div>
+      <nav className="tabs" aria-label="Main">
+        <div className="tab-pair">
+          <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSound('closed'); setList(null); setChord(false); }}><Icon name="map" />Map</button>
+          <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setList(null); setPicked(null); setPeek(null); }}><Icon name="land" />Landscape</button>
         </div>
-
-        {/* CENTER: Wider & Taller Tactile Play/Pause Hero Button */}
-        <div className="c2-bar-center">
-          <button
-            type="button"
-            className={`c2-play-hero ${autoComposing ? 'playing' : ''}`}
-            onClick={() => void handleToggleAuto()}
-            title="Play or pause (Space)"
-          >
-            {autoComposing ? <Pause size={17} /> : <Play size={17} />}
-            <span>{autoComposing ? 'Pause' : 'Play'}</span>
-          </button>
-        </div>
-
-        {/* RIGHT: Mute Toggle + Master Volume Slider */}
-        <div className="c2-bar-right">
-          <div className="volume-cluster">
-            <button
-              type="button"
-              className={`icon-btn ${muted || params.master <= 0.005 ? 'active' : ''}`}
-              onClick={handleToggleMute}
-              title={muted ? 'Unmute audio' : 'Mute audio'}
-              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            >
-              {muted || params.master <= 0.005 ? <VolumeX size={17} /> : <Volume2 size={17} />}
-            </button>
-            <input
-              type="range"
-              className="fader volume-slider c2-vol-slider"
-              min={0}
-              max={1}
-              step={0.01}
-              value={params.master}
-              aria-label="Master volume"
-              onChange={(e) => handleVolumeChange(Number(e.target.value))}
-            />
-            <span className="volume-pct mono">{Math.round(params.master * 100)}%</span>
-          </div>
-        </div>
-      </footer>
-
-      {/* POLISHED STUDIO SAMPLE & DSP CREDITS MODAL */}
-      {creditsOpen && (
-        <div
-          className="library-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Studio sample and DSP credits"
-          onClick={() => setCreditsOpen(false)}
-        >
-          <div className="c2-credits-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="c2-credits-head">
-              <div>
-                <div className="c2-credits-title-row">
-                  <span className="c2-credits-dot" />
-                  <h2 className="c2-credits-title serif">Studio Sample &amp; DSP Credits</h2>
-                </div>
-                <p className="c2-credits-sub">
-                  114 bundled 320kbps stereo samples · 100% CC0-1.0 &amp; Public Domain · Zero copyrighted audio
-                </p>
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setCreditsOpen(false)}
-                aria-label="Close sample credits"
-              >
-                <X size={17} />
-              </button>
-            </div>
-
-            <div className="c2-credits-body">
-              <div className="c2-credits-stats">
-                <div className="c2-stat-card">
-                  <span className="c2-stat-val mono" style={{ color: 'var(--accent)' }}>
-                    114
-                  </span>
-                  <span className="c2-stat-lbl">320kbps Stereo Zones</span>
-                </div>
-                <div className="c2-stat-card">
-                  <span className="c2-stat-val mono" style={{ color: '#87c49a' }}>
-                    100% CC0
-                  </span>
-                  <span className="c2-stat-lbl">Public Domain Verified</span>
-                </div>
-                <div className="c2-stat-card">
-                  <span className="c2-stat-val mono" style={{ color: '#7fc8d6' }}>
-                    Offline PWA
-                  </span>
-                  <span className="c2-stat-lbl">Local Web Audio DSP</span>
-                </div>
-              </div>
-
-              <div className="c2-credits-grid">
-                {VOICE_CREDITS.map((vc) => (
-                  <div key={vc.id} className="c2-credit-card">
-                    <div className="c2-credit-top">
-                      <span className="credit-name">{vc.name}</span>
-                      <span className="c2-credit-badge mono">
-                        {vc.kind === 'synthesis' ? 'Original DSP' : 'CC0 / PD'}
-                      </span>
-                    </div>
-                    <span className="credit-lic mono">{vc.license}</span>
-                    <span className="credit-notes">{vc.notes}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="c2-credits-foot">
-              <BuildLabel />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {toast && (
-        <div className="toast" role="status" aria-live="polite">
-          {toast}
-        </div>
-      )}
+        {soundButton}
+        <PlayButton />
+      </nav>
     </div>
   );
 }
