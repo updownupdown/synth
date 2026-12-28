@@ -18,13 +18,17 @@ export function paintBar(c: CanvasRenderingContext2D, v: SceneView, players: Pla
   for (let n = 0; n < 6; n++) for (let i = 0; i + 1 < on.length; i++) { const over = gap - (at[on[i]] - at[on[i + 1]]); if (over > 0) { at[on[i]] += over / 2; at[on[i + 1]] -= over / 2; } }
   c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `500 ${v.h < 420 ? 11.5 : 13}px "Outfit Variable", system-ui, sans-serif`; c.lineCap = 'round'; c.lineJoin = 'round';
   for (const k of on) {
-    const p = who[k]!, y = at[k], left = x + r + 8 + c.measureText(p.name).width > v.w - 4, a = strong * Math.min(1, 0.55 + 0.6 * players.loud(k, t));
-    c.globalAlpha = strong; c.fillStyle = 'rgba(18,16,26,.86)'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    const p = who[k]!, y = at[k], left = x + r + 18 + c.measureText(p.name).width > v.w, a = strong * Math.min(1, 0.55 + 0.6 * players.loud(k, t));
+    // the name sits beside its icon on one dark plate, so the hill's own line never runs through it
+    const text = c.measureText(p.name).width, h = r * 0.82, far = r + 7 + text + 9, from = left ? x - far : x, plate = new Path2D();
+    plate.roundRect(from, y - h, far, h * 2, h);
+    c.globalAlpha = strong; c.fillStyle = 'rgba(18,16,26,.78)'; c.fill(plate);
+    c.fillStyle = 'rgb(18,16,26)'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
     c.globalAlpha = a; c.strokeStyle = INK[k]; c.lineWidth = 1.4; c.stroke();
     const z = (r * 1.34) / 24;
     c.save(); c.translate(x - 12 * z, y - 12 * z); c.scale(z, z); c.lineWidth = 1.5 / z; c.stroke(shape(p.icon)); c.restore();
-    c.textAlign = left ? 'right' : 'left'; c.shadowColor = 'rgba(12,10,20,.7)'; c.shadowBlur = 5; c.fillStyle = INK[k];
-    c.fillText(p.name, left ? x - r - 7 : x + r + 7, y - r * 0.75); c.shadowBlur = 0;
+    c.textAlign = left ? 'right' : 'left'; c.fillStyle = INK[k];
+    c.fillText(p.name, left ? x - r - 7 : x + r + 7, y + 0.5);
   }
   c.globalAlpha = 1;
 }
