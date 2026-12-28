@@ -43,7 +43,7 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
                 <Still x={q.x} y={q.y} w={64} h={44} />
                 <span className="route-text">
                   <strong>{p.title}</strong>
-                  <small>{s.endless ? 'No end' : `${q.min} min`}, {keys[i].label}</small>
+                  <small>{s.endless ? 'Endless' : `${q.min} min`}, {keys[i].label}</small>
                 </span>
               </button>
               <button type="button" className="route-act" title="Play from here" onClick={() => s.go(i)} aria-label={`Play ${p.title} now`}><Icon name="play" size={20} fill /></button>
@@ -58,7 +58,7 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
       {full ? <p className="about full">An evening holds {MAX_STOPS} stops. Remove one to add another.</p> : (
         <button type="button" className="btn main add" onClick={onAdd}><Icon name="plus" size={22} />Add a stop</button>
       )}
-      {s.endless ? <p className="about full">The music stays here for as long as you like. Add a stop to make it a journey.</p> : <div className="after"><small>After the last stop</small><Choice label="After the last stop" items={[['loop', 'Start again'], ['fade', 'Fade out']]} value={s.prefs.fade ? 'fade' : 'loop'} onChange={(v) => s.setPrefs({ fade: v === 'fade' })} /></div>}
+      {s.endless ? <div className="alone"><StrayBar id={stops[0].id} /><p className="about">The music stays here for as long as you like{stops[0].stray < 10 ? '' : ', strays inside the ring on the map and comes back'}. Add a stop to make it a journey.</p></div> : <div className="after"><small>After the last stop</small><Choice label="After the last stop" items={[['loop', 'Start again'], ['fade', 'Fade out']]} value={s.prefs.fade ? 'fade' : 'loop'} onChange={(v) => s.setPrefs({ fade: v === 'fade' })} /></div>}
       {s.endless && s.aside && <button type="button" className="line back" onClick={() => s.resume()}><Icon name="left" size={18} /><span>Back to your journey</span><small>{s.aside.stops.length} stops</small></button>}
       {asking ? (
         <div className="ask" ref={(el) => el?.scrollIntoView({ block: 'end' })} role="group" aria-label="Plan a new evening">

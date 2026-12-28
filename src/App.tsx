@@ -145,7 +145,7 @@ function Screens() {
   const mapSide = (
     <section className="map-side" aria-label="Map" hidden={!wide && tab !== 'map'}>
       {map}
-      <div className="map-head"><h1>Tonight</h1><p>{s.endless ? 'One place, with no end' : `${s.route.stops.length} stops, ${lengthText(s.total / 60)}`}</p></div>
+      <div className="map-head"><h1>Tonight</h1><p>{s.endless ? 'One place, endless' : `${s.route.stops.length} stops, ${lengthText(s.total / 60)}`}</p></div>
       <div className="under">
         {picked && s.route.stops.some((q) => q.id === picked) ? <StopCard id={picked} onBack={() => setPicked(null)} onOwn={openOwn} /> : peek ? <PeekCard at={peek} onBack={() => setPeek(null)} onAdded={added} onOwn={openOwn} /> : <RouteList onOpen={pick} onAdd={() => setList('places')} onSaved={() => setList('saved')} />}
       </div>
