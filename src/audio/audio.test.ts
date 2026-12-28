@@ -7,6 +7,7 @@ import { Director } from './director';
 import { describeChord } from './engine-view';
 import { keyName, nameChord, notesOfSymbol } from './naming';
 import { DEFAULT_PARAMS } from './params';
+import { finishAt, Route, tidyMix, TURN, type RouteStop } from './route';
 import { paramsOf, rekey, reshape, VOICE_KEYS } from './shape';
 import songText from './songs.json?raw';
 import { SONG_STUDIES, songById } from './studies';
@@ -234,6 +235,69 @@ describe('the session', () => {
     expect(order.slice(0, 5)).toEqual([0, 1, 2, 3, 4]);
     expect(order.length).toBeGreaterThan(12);
     expect(order.slice(1)).not.toContain(0);
+  });
+});
+
+describe('a journey', () => {
+  const stops: RouteStop[] = [
+    { mix: { atomos: 1 }, minutes: 10 }, { mix: { 'first-sleep': 2, 'study-midwayer': 1 }, minutes: 5, cross: 60, with: { pianoMix: 0.4 } }, { mix: { gateroom: 3, dervish: 1, pei: 1 }, minutes: 8 },
+  ];
+  const r = new Route(stops);
+  const same = (m: Moment) => m;
+
+  it('keeps time: stops, crossings, and staying at the end', () => {
+    expect(r.place(0)).toMatchObject({ stop: 0, sec: 0, crossing: 0 });
+    expect(r.place(630)).toMatchObject({ stop: 0, crossing: 0.5 });
+    expect(r.place(660)).toMatchObject({ stop: 1, sec: 0, crossing: 0 });
+    expect(r.place(660 + 300 + 45)).toMatchObject({ stop: 1, crossing: 0.5 });
+    expect(r.place(1e6)).toMatchObject({ stop: 2, crossing: 0 });
+    for (const t of [0, 100, 610, 655, 700, 980, 5000]) { const p = r.place(t); expect(r.timeOf(p.stop, p.sec)).toBeCloseTo(t, 5); }
+  });
+  it('always has weights that add up to one and accepts study ids', () => {
+    expect(tidyMix({ 'study-atomos': 1, atomos: 1, pei: 2 })).toEqual({ atomos: 0.5, pei: 0.5 });
+    expect(() => tidyMix({ nowhere: 1 })).toThrow();
+    for (let t = 0; t < 2000; t += 13) expect(Object.values(r.place(t).mix).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+  });
+  it('gives the audio thread the same music as asking for each moment', () => {
+    for (const from of [0, 55, 602, 640, 700, 1500, 9000]) {
+      const { cues, loop } = r.sheet(from, same);
+      expect(loop.to - loop.from).toBeGreaterThan(TURN - 1);
+      expect(loop.from).toBeGreaterThanOrEqual(0);
+      expect(cues.every((c, i) => c.at > from && (!i || c.at >= cues[i - 1].at))).toBe(true);
+      expect(cues.filter((c) => c.at > loop.from).length).toBeGreaterThan(0);
+      // between glides, the last cue is what the route says should sound
+      for (let t = from + 1; t < loop.to; t += 7) {
+        const last = cues.filter((c) => c.at <= t).pop();
+        if (last && r.place(t).crossing === 0) expect(last.moment).toEqual(r.moment(t));
+      }
+      // going round lands on the same place
+      expect(r.moment(loop.to + 1)).toEqual(r.moment(loop.from + 1));
+      expect(cues[cues.length - 1].at).toBeLessThanOrEqual(loop.to + 0.01);
+    }
+  });
+  it('goes round a single song without its opening', () => {
+    const one = new Route([{ mix: { atomos: 1 }, minutes: 1 }]);
+    const { cues, loop } = one.sheet(0, same);
+    expect(one.scenesAt(0)).toEqual({ atomos: 0 });
+    for (const c of cues) expect(one.scenesAt(c.at + 0.5).atomos).toBeGreaterThan(0);
+    expect(one.moment(loop.to + 1)).toEqual(one.moment(loop.from + 1));
+    expect(new Route([{ mix: { atomos: 1 }, minutes: 1 }], { atomos: 3 }).scenesAt(0)).toEqual({ atomos: 3 });
+  });
+  it('carries sliders set at one stop across the crossing and drops them after', () => {
+    const at = (t: number) => finishAt(r, r.moment(t), t, { shimmer: 0.3 }, DEFAULT_PARAMS, same);
+    expect(at(10).touched).toEqual({ shimmer: 0.3 });
+    expect(at(700).touched).toEqual({ shimmer: 0.3, pianoMix: 0.4 });
+    const mid = at(630);
+    expect(mid.touched.pianoMix).toBeCloseTo((mid.natural.pianoMix + 0.4) / 2, 5);
+    expect(at(2000).touched).toEqual({ shimmer: 0.3 });
+  });
+  it('keeps coming chords while it crosses within one key, and their names true', () => {
+    const c = new Conductor(4);
+    c.aim(r.moment(618), 0, 0);
+    c.advance(1);
+    const ids = c.ahead(0, 9).map((x) => x.id);
+    c.aim(r.moment(624), 1, 6);
+    expect(c.ahead(1, 9).map((x) => x.id).slice(0, 9)).toEqual(ids.slice(0, 9));
   });
 });
 

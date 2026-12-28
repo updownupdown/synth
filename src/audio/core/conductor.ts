@@ -93,6 +93,9 @@ export function spread(classes: number[], lo: number, hi: number): number[] {
   return out;
 }
 
+/** What a harmony is made of. How often each chord comes and how long it stays may drift freely. */
+const gist = (h: Harmony): string => JSON.stringify([h.tonic, h.scale, h.home, h.chords.map((c) => [c.bass, c.notes])]);
+
 /** Smallest interval that still sounds clear at a pitch. */
 const room = (m: number): number => (m < 43 ? 12 : m < 52 ? 7 : m < 60 ? 3 : 2);
 
@@ -116,8 +119,10 @@ export class Conductor {
   /** Moves to a new moment over `sec` seconds. Layers present in both glide, others fade. */
   aim(m: Moment, now: number, sec: number): void {
     const first = this.moment === null;
-    if (!first && JSON.stringify(m.harmony) !== JSON.stringify(this.moment!.harmony)) this.rethink(now + 1);
+    if (!first && gist(m.harmony) !== gist(this.moment!.harmony)) this.rethink(now + 1);
     this.moment = m;
+    // what is already planned will be played by these layers, so its names follow them
+    this.plan = this.plan.map((c) => (c.t > now ? { ...c, sounding: this.heard(c) } : c));
     const seen = new Set<string>();
     for (const layer of m.layers) {
       seen.add(layer.id);
@@ -210,28 +215,35 @@ export class Conductor {
     const beat = this.moment!.layers.find((l) => l.role === 'pulse' && l.step > 0);
     if (beat) dur = Math.max(4, Math.round(dur / beat.step / 4) * 4) * beat.step;
     const c = list[pick] ?? { bass: 0, notes: [0, 7] };
-    this.plan.push({
-      sounding: this.heard(c, h),
+    const next = {
       id: ++this.chordId, t, dur: Math.max(0.8, dur), tonic: h.tonic, scale: h.scale.map((s) => mod(s + h.tonic, 12)),
       bass: mod(c.bass + h.tonic, 12), notes: c.notes.map((n) => mod(n + h.tonic, 12)), home: h.home.map((n) => mod(n + h.tonic, 12)),
-    });
+    };
+    this.plan.push({ ...next, sounding: this.heard(next) });
   }
 
   /** The pitch classes the audible layers can actually play over a harmony. */
-  private heard(c: { bass: number; notes: number[] }, h: Harmony): number[] {
+  private heard(c: Pick<PlannedChord, 'bass' | 'notes' | 'home'>): number[] {
     const layers = this.moment!.layers.filter((l) => l.role !== 'hits' && l.role !== 'air');
     const loud = Math.max(...layers.map((l) => l.level));
     const out = new Set<number>();
     for (const l of layers) {
       if (l.level < loud - 26) continue;
-      if (l.role === 'bass') { out.add(mod((l.follow ? c.bass : h.home[0]) + h.tonic, 12)); continue; }
-      const classes = (l.follow ? [c.bass, ...c.notes] : h.home).map((n) => n + h.tonic);
-      const near = spread(classes, l.lo + (l.role === 'chords' ? 9 : 0), l.hi);
-      if (l.role === 'chords') out.add(mod(c.bass + h.tonic, 12));
-      for (const m of near) out.add(m % 12);
+      if (l.role === 'bass') { out.add(l.follow ? c.bass : c.home[0]); continue; }
+      if (l.role === 'chords') out.add(c.bass);
+      for (const m of spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo + (l.role === 'chords' ? 9 : 0), l.hi)) out.add(m % 12);
     }
-    if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(mod(n + h.tonic, 12));
+    if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(n);
     return [...out];
+  }
+
+  /** Level of the loudest layer, noise left out. */
+  loudest(): number { return Math.max(-60, ...(this.moment?.layers ?? []).filter((l) => l.role !== 'air').map((l) => l.level)); }
+
+  /** The layer playing on a strip. */
+  layerOn(slot: number): Layer | null {
+    for (const p of this.parts.values()) if (p.slot === slot) return p.layer;
+    return null;
   }
 
   /** Writes everything that starts before `until` and returns it. */
