@@ -129,3 +129,29 @@ Set `SYNTH_ROOT` to the repo so the renderer finds `public/samples`. Needs ffmpe
 
 It measures. It does not hear. A high score means the colour, movement, width and density are
 close; whether a sound is beautiful, or whether a piano is convincing, needs James's ears.
+
+## What listening changed (December 28, after build 27)
+
+James listened to six songs, then four more. His ears found faults that the score rewards, so the score
+no longer decides alone.
+
+- **Noise that came and went** sounded like waves. The tuning had used it to fill gaps between notes, 15 to 40 dB
+  above the noise floor of the recordings. `mend.py` lays it still and at the measured floor. `flutter` and drive
+  are turned down until the sound is no rougher than the recording.
+- **Whole songs breathe.** In All Farewells Are Sudden everything swells and falls about 18 dB every nine seconds.
+  15-second scores cannot see this. `breath.py` measures it, `Song.breath` plays it.
+- **Chords keep their own notes** and follow each other as in the recording (`chords.py`, `rechord.py`).
+- **Every part has its own tone.** `tint.py` matches six broad controls per part (`Scene.eq`).
+- **Look at the picture first.** For simple synth music the best results came from reading a spectrogram, naming
+  what is there (a hum, a pipe that slides, thuds in pairs, a wooden rattle) and modelling each thing, then
+  running `tint.py`. All three Riven pieces done this way were recognised as themselves by the second judge on
+  the first try. This beat tuning many sampled instruments, so try it first for any song that sounds wrong.
+
+New in the engine: roles `pad` (held chords that move by the nearest step), `run` (quick quiet figures) and `roll`
+(a rattle), instruments `synth` (partials given as numbers, five drifting oscillators) and `log` (modelled hollow
+wood), layer settings `tone`, `beat`, `slide` and `pump` (bellows). Bowed and blown sounds now play stretches of
+the real recording instead of a smoothed spectrum.
+
+Checks: `score.py` (one judge, used for tuning), `second.py` (another, never tuned against), `strikes.py` (how many
+notes begin, how fast, how loud), `long.py` (loudness over minutes, roughness, clicks), `breath.py`.
+None of them hears. James does.

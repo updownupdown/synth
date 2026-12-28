@@ -78,6 +78,8 @@ export interface Layer {
   beat?: number;
   /** Every note comes in this many semitones off and settles over this many seconds, as a blown pipe does. */
   slide?: { from: number; sec: number };
+  /** 0..1: noise of bow, breath or felt inside the notes. It fills the gaps between their overtones and is silent when they are. */
+  bow?: number;
   /** Pumped by hand: seconds for one stroke in and out, how much the tone gives with it (0..1), and how much of the air itself is heard (dB under the notes). */
   pump?: { every: number; give: number; air: number };
 }

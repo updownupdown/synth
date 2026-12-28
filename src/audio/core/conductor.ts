@@ -759,7 +759,7 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     layers.push({
       ...top, level: 10 * Math.log10(power + 1e-12), lo: Math.round(lin((l) => l.lo)), hi: Math.round(lin((l) => l.hi)), voices: Math.round(lin((l) => l.voices)),
       every: top.every ? log((l) => l.every || top.every) : 0, busy: lin((l) => l.busy), attack: log((l) => l.attack), release: log((l) => l.release),
-      ...(top.tone ? { tone: mixTone(group, gw), beat: lin((l) => l.beat ?? 0) } : {}), cut: log((l) => l.cut), open: lin((l) => l.open), waver: log((l) => l.waver || 0.1), depth: lin((l) => l.depth), grit: lin((l) => l.grit), width: lin((l) => l.width),
+      ...(group.some((x) => x.l.bow) ? { bow: lin((l) => l.bow ?? 0) } : {}), ...(top.tone ? { tone: mixTone(group, gw), beat: lin((l) => l.beat ?? 0) } : {}), cut: log((l) => l.cut), open: lin((l) => l.open), waver: log((l) => l.waver || 0.1), depth: lin((l) => l.depth), grit: lin((l) => l.grit), width: lin((l) => l.width),
       room: lin((l) => l.room), echo: lin((l) => l.echo), drive: lin((l) => l.drive), colour: top.role === 'pulse' ? top.colour : lin((l) => l.colour),
     });
   }

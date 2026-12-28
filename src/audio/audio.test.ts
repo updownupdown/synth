@@ -474,5 +474,16 @@ describe('the sound core', () => {
     expect(narrow.length).toBeGreaterThan(50);
     expect(narrow.every((n) => Number.isFinite(n.midi))).toBe(true);
   });
+  it('lets an old room ring out at its own pitch when the next one is another size', () => {
+    const core = new SynthCore(RATE);
+    core.setLayer(0, { ...LAYER, inst: 'sub', room: 1.4, width: 0, release: 0.05 }); core.setSpace({ ...ROOM, size: 0.7, decay: 6 }); core.setTape(TAPE); core.setMaster(1); core.setGate(true, 0.01);
+    core.play([{ t: 0, slot: 0, midi: 69, vel: 1, dur: 2 }]);
+    listen(core, 2.2);
+    core.setSpace({ ...ROOM, size: 1.6, decay: 6, echoTime: 0.31 }, 1.5);
+    const { left } = listen(core, 1);
+    const near = Math.max(...[-1, 0, 1].map((d) => strength(left, 440 + d)));
+    expect(near).toBeGreaterThan(8 * Math.max(...[418, 425, 432, 448, 455, 462].map((f) => strength(left, f))));
+    expect(core.resets).toBe(0);
+  });
   it('knows which instruments are held', () => expect(HELD.has('strings') && !HELD.has('piano')).toBe(true));
 });

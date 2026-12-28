@@ -106,6 +106,12 @@ class Slot {
   readonly drive = new Glide(0);
   readonly colour = new Glide(0.5);
   open = 0;
+  /** Noise of bow, breath or felt, which lives inside the notes and goes with them. */
+  readonly bow = new Glide(0);
+  bowA = 0;
+  bowB = 0;
+  bowC = 0;
+  bowD = 0;
   /** Bellows: where the stroke is, how long this one takes, and the noise of the air. */
   stroke = 0;
   pace = 1;
@@ -381,7 +387,7 @@ export class SynthCore {
   private readonly er = new Float32Array(BLOCK);
   private readonly wl = new Float32Array(BLOCK);
   private readonly wr = new Float32Array(BLOCK);
-  private readonly room: Room;
+  private room: Room;
   private readonly eq = TONE.map(() => new Biquad());
   private readonly eqDb = TONE.map(() => new Glide(0));
   private readonly wide = REGIONS.map(() => new Biquad());
@@ -389,13 +395,28 @@ export class SynthCore {
   private readonly diff = new Float32Array(BLOCK);
   private eqDirty = 2;
   private readonly g = {
-    decay: new Glide(4), size: new Glide(1), damp: new Glide(4000), low: new Glide(1), level: new Glide(0.5), shimmer: new Glide(0), roomWidth: new Glide(1), side: new Glide(1),
-    echoTime: new Glide(0.5), echoBack: new Glide(0.3), wow: new Glide(0), drive: new Glide(0), hiss: new Glide(0), master: new Glide(0.8), gate: new Glide(0),
+    decay: new Glide(4), damp: new Glide(4000), low: new Glide(1), level: new Glide(0.5), shimmer: new Glide(0), roomWidth: new Glide(1), side: new Glide(1),
+    echoBack: new Glide(0.3), wow: new Glide(0), drive: new Glide(0), hiss: new Glide(0), master: new Glide(0.8), gate: new Glide(0),
   };
   private readonly echoL: Float32Array;
   private readonly echoR: Float32Array;
   private echoLpL = 0;
   private echoLpR = 0;
+  private other: Room;
+  /** Size of the room that takes the sound, of the one ringing out, and of the one asked for. */
+  private roomSize = 0;
+  private otherSize = 1;
+  private sizeWant = 1;
+  /** 1 to 0 while the old room rings out. */
+  private ringing = 0;
+  private echoWant = 0.5;
+  private echoAt = 20000;
+  private echoTo = 20000;
+  private echoFade = 1;
+  private readonly ol = new Float32Array(BLOCK);
+  private readonly or = new Float32Array(BLOCK);
+  private readonly vl = new Float32Array(BLOCK);
+  private readonly vr = new Float32Array(BLOCK);
   private readonly tapeL = new Float32Array(8192);
   private readonly tapeR = new Float32Array(8192);
   private wowPhase = 0;
@@ -414,6 +435,7 @@ export class SynthCore {
     for (let i = 0; i < VOICES; i++) this.voices.push(new Voice());
     for (let i = 0; i < NOISE; i++) this.noise[i] = (this.rnd() + this.rnd() + this.rnd() - 1.5) * 0.7;
     this.room = new Room(rate);
+    this.other = new Room(rate);
     this.echoL = new Float32Array(1 << 17);
     this.echoR = new Float32Array(1 << 17);
   }
@@ -445,6 +467,7 @@ export class SynthCore {
     s.room.set(layer.room, b);
     s.echo.set(layer.echo, b);
     s.drive.set(layer.drive, b);
+    s.bow.set(layer.bow ?? 0, b);
     s.colour.set(layer.colour, b);
     s.at = (Math.max(layer.lo, 24) + Math.min(layer.hi, 100)) / 2;
     s.open = layer.open;
@@ -460,9 +483,9 @@ export class SynthCore {
 
   setSpace(p: Space, sec = 0.3): void {
     const b = this.blocks(sec);
-    this.g.decay.set(p.decay, b); this.g.size.set(p.size, b); this.g.damp.set(p.damp, b); this.g.low.set(p.low, b);
+    this.g.decay.set(p.decay, b); this.sizeWant = p.size; this.g.damp.set(p.damp, b); this.g.low.set(p.low, b);
     this.g.level.set(dbToGain(p.level), b); this.g.shimmer.set(p.shimmer, b); this.g.roomWidth.set(p.width, b);
-    this.g.echoTime.set(p.echoTime, b); this.g.echoBack.set(p.echoBack, b);
+    this.echoWant = p.echoTime; this.g.echoBack.set(p.echoBack, b);
   }
   setTape(p: Tape, sec = 0.3): void {
     const b = this.blocks(sec);
@@ -634,12 +657,14 @@ export class SynthCore {
       v.rough2 += kr * (v.rough - v.rough2);
       rub = Math.max(0, 1 + s.grit.v * v.rough2 * 3.4 / Math.sqrt(kr));
     }
+    // softer is also darker
+    const shade = v.kind === K.Held ? Math.exp(-0.026 * this.ebb) : 1;
     const target = shaped * wob * loud * rub;
     const g0 = v.gain;
     const dg = (target - g0) / n;
     v.gain = target;
     const bright = Math.pow(2, s.open * (v.vel * (v.kind === K.Struck ? 1 : 0.4 + 0.6 * shaped) * wob - 0.6));
-    const fc = Math.min(rate * 0.42, s.cut.v * bright);
+    const fc = Math.min(rate * 0.42, s.cut.v * bright * shade);
     const k = 1 - Math.exp((-TAU * fc) / rate);
     const width = s.width.v;
     const bend = v.off ? Math.pow(2, (v.off * Math.exp((-3 * v.age) / v.settle)) / 12) : 1;
@@ -665,8 +690,8 @@ export class SynthCore {
         const b = d[qi] + (d[(qi + 1) & m] - d[qi]) * (q - qi);
         p += inc; if (p >= size) p -= size;
         q += inc; if (q >= size) q -= size;
-        l1 += k * (a - l1); l2 += k * (l1 - l2);
         const y = a * wa + b * wb;
+        l1 += k * (a - l1); l2 += k * (l1 - l2);
         r1 += k * (y - r1); r2 += k * (r1 - r2);
         g += dg;
         lb[i] += l2 * g * gl; rb[i] += r2 * g * gr;
@@ -854,6 +879,21 @@ export class SynthCore {
         this.render(v, s, 0, n);
       }
       if (!any) continue;
+      const bow = s.bow.step();
+      if (bow > 0.002) {
+        const at = (this.rnd() * NOISE) | 0;
+        const kh = 1 - Math.exp((-TAU * 420) / rate);
+        const kl = 1 - Math.exp((-TAU * 45) / rate);
+        const g = bow * 9;
+        for (let j = 0; j < n; j++) {
+          s.bowA += kh * (this.noise[(at + j) & (NOISE - 1)] - s.bowA);
+          s.bowB += kl * (s.bowA - s.bowB);
+          s.bowC += kh * (this.noise[(at + j + 20011) & (NOISE - 1)] - s.bowC);
+          s.bowD += kl * (s.bowC - s.bowD);
+          lb[j] *= 1 + (s.bowA - s.bowB) * g;
+          rb[j] *= 1 + (s.bowC - s.bowD) * g;
+        }
+      }
       const pump = s.layer?.pump;
       if (pump) {
         // in and out: the tone dips where the stroke turns, and the air is loudest between
@@ -900,14 +940,25 @@ export class SynthCore {
     }
 
     // Echo: two crossed delays that lose their top each time round.
-    const eT = Math.min((1 << 17) - 200, g.echoTime.step() * rate) | 0;
+    // A new echo time is faded to, never slid to: a delay that moves while it sounds tears the sound.
+    const most = (1 << 17) - 200;
+    if (this.echoFade >= 1 && Math.abs(this.echoWant * rate - this.echoAt) > 40) { this.echoTo = Math.min(most, this.echoWant * rate) | 0; this.echoFade = 0; }
+    const eT = this.echoAt;
+    const eN = this.echoTo;
+    const fading = this.echoFade < 1;
+    const fs = 1 / (0.3 * rate);
     const eB = g.echoBack.step();
     const em = (1 << 17) - 1;
     const ek = 1 - Math.exp((-TAU * 2300) / rate);
     for (let j = 0; j < n; j++) {
       const w = this.frame + j;
-      const a = this.echoL[(w - eT) & em];
-      const b = this.echoR[(w - eT) & em];
+      let a = this.echoL[(w - eT) & em];
+      let b = this.echoR[(w - eT) & em];
+      if (fading) {
+        const q = Math.min(1, this.echoFade + j * fs);
+        a += (this.echoL[(w - eN) & em] - a) * q;
+        b += (this.echoR[(w - eN) & em] - b) * q;
+      }
       this.echoLpL += ek * (b - this.echoLpL);
       this.echoLpR += ek * (a - this.echoLpR);
       this.echoL[w & em] = el[j] + this.echoLpL * eB + 1e-18;
@@ -916,8 +967,47 @@ export class SynthCore {
       sl[j] += a * 0.4; sr[j] += b * 0.4;
     }
 
-    this.room.set(g.decay.step(), g.size.step(), g.damp.step(), g.low.step());
-    this.room.run(sl, sr, wl, wr, n, g.shimmer.step());
+    if (fading) { this.echoFade += n * fs; if (this.echoFade >= 1) { this.echoFade = 1; this.echoAt = eN; } }
+
+    // A room of another size opens beside the old one, which rings out. Stretching a room while it
+    // rings would bend the pitch of everything still in it.
+    const decay = g.decay.step();
+    const damp = g.damp.step();
+    const low = g.low.step();
+    const shimmer = g.shimmer.step();
+    if (!this.roomSize) this.roomSize = this.sizeWant;
+    if (this.ringing <= 0 && Math.abs(Math.log(this.sizeWant / this.roomSize)) > 0.05) {
+      const old = this.room;
+      this.room = this.other;
+      this.other = old;
+      this.room.clear();
+      this.otherSize = this.roomSize;
+      this.roomSize = this.sizeWant;
+      this.ringing = 1;
+    }
+    this.room.set(decay, this.roomSize, damp, low);
+    if (this.ringing > 0) {
+      // the sound moves over in a fifth of a second, the old tail is gone after three
+      const { ol, or, vl, vr } = this;
+      const step = n / rate / 3;
+      const z0 = this.ringing;
+      const z1 = Math.max(0, z0 - step);
+      for (let j = 0; j < n; j++) {
+        const z = z0 + ((z1 - z0) * j) / n;
+        const q = Math.min(1, (1 - z) * 15);
+        ol[j] = sl[j] * (1 - q); or[j] = sr[j] * (1 - q);
+        sl[j] *= q; sr[j] *= q;
+      }
+      this.room.run(sl, sr, wl, wr, n, shimmer);
+      this.other.set(Math.min(decay, 3), this.otherSize, damp, low);
+      this.other.run(ol, or, vl, vr, n, 0);
+      for (let j = 0; j < n; j++) {
+        const z = z0 + ((z1 - z0) * j) / n;
+        const e = z * z * (3 - 2 * z);
+        wl[j] += vl[j] * e; wr[j] += vr[j] * e;
+      }
+      this.ringing = z1;
+    } else this.room.run(sl, sr, wl, wr, n, shimmer);
     const wet = g.level.step();
     const near = (1 + g.roomWidth.step()) * 0.5 * wet;
     const far = wet - near;
@@ -927,6 +1017,7 @@ export class SynthCore {
     if (!(Math.abs(dl[n - 1]) + Math.abs(dr[n - 1]) < 1e4)) {
       for (const v of this.voices) v.kind = K.Off;
       this.room.clear();
+      this.other.clear();
       this.echoL.fill(0); this.echoR.fill(0); this.tapeL.fill(0); this.tapeR.fill(0);
       this.echoLpL = this.echoLpR = 0;
       dl.fill(0); dr.fill(0);
