@@ -93,8 +93,8 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
       const x = X(o.x) + dx, y = Y(o.y) + dy;
       return x - half > 4 && x + half < size.w - 4 && !names.some((n) => Math.abs(n.y + 4 - y) < 15 && Math.abs(n.x - x) < n.half + half) && !stops.some((q) => Math.abs(Y(q.y) - y + 4) < 19 && Math.abs(X(q.x) - x) < half + 14 && Math.hypot(q.x - o.x, q.y - o.y) >= 9);
     };
-    const all = [[0, on ? -23 : -9], [0, on ? 31 : 19], [far + half, 4], [-far - half, 4]] as const;
-    return all.find(free) ?? all[0];
+    const all: number[][] = [[0, on ? -23 : -9], [0, on ? 31 : 19], ...[4, 12, -4, 18, -10].flatMap((dy) => [[far + half, dy], [-far - half, dy]])];
+    return all.find(free); // with no room anywhere the dot stands alone, and the list has the name
   };
 
   return (
@@ -109,7 +109,7 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
             <path d={way} className="way" />
           </g>
           <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
-          {s.own.map((o) => { const [dx, dy] = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} /><text x={dx} y={dy}>{short(o.name)}</text></g>; })}
+          {s.own.map((o) => { const at = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} />{at && <text x={at[0]} y={at[1]}>{short(o.name)}</text>}</g>; })}
           {ringed && ringed.stray > 0 && <circle className="stray" cx={X(ringed.x)} cy={Y(ringed.y)} r={ringed.stray * m.k} pointerEvents="none" />}
           {peek && <circle className="peek" cx={X(peek[0])} cy={Y(peek[1])} r={11} pointerEvents="none" />}
           {s.playing && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={15} pointerEvents="none" />}
