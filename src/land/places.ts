@@ -4,7 +4,7 @@
  * a short way leads to many instruments. Nothing stored may rely on them: a stop keeps the name of its place.
  */
 import { keyName } from '../audio/naming';
-import { SONG_STUDIES, songById, type SongStudyDef } from '../audio/studies';
+import { currentMix, SONG_STUDIES, songById, type SongStudyDef } from '../audio/studies';
 import type { RecipeDef, SynthParams, WorldDef } from '../audio/types';
 import { WORLDS } from '../audio/worlds';
 import layout from './layout.json';
@@ -43,7 +43,7 @@ export const MOVE_SPOTS: MoveSpot[] = WORLDS.flatMap((world) => world.recipes.ma
 export interface OwnWorld { id: string; name: string; mix: Record<string, number>; set: Partial<SynthParams>; x: number; y: number }
 /** The listener's own worlds, kept by the session. They lie on the map like everything else. */
 export let OWN_SPOTS: readonly OwnWorld[] = [];
-export function setOwn(list: readonly OwnWorld[]): void { OWN_SPOTS = list; }
+export function setOwn(list: readonly OwnWorld[]): void { OWN_SPOTS = list.map((o) => ({ ...o, mix: currentMix(o.mix) })); } // a song in the mix may have been taken out since
 
 const EXACT = 9;
 interface Named { at: string; x: number; y: number }
