@@ -1,5 +1,7 @@
 # synth — Deep Sonic Architecture, Experiments, Failures & Calibration Notes
 
+> **This is history (v1 to v11).** The current reference for sound is [`SOUND_PLAN.md`](./SOUND_PLAN.md). Claims below that something was "ear-audited", "exact" or "1-to-1" were never measured; when they were, v11 averaged further from its songs than an unrelated song. The diagnoses here blame individual instruments; the main cause was the chord-loop structure.
+
 > **For any engineer or agent picking up this project:** Read this document alongside [`README.md`](../README.md) and [`docs/HANDOFF.md`](./HANDOFF.md). It records our exact artistic goals, everything we have tried from v1 to v10, every honest failure and root cause discovered through direct ear-to-ear comparison against the user's 32 reference tracks, and concrete technical hypotheses for getting closer to 1-to-1 sonic fidelity.
 
 ---

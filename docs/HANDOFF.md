@@ -4,7 +4,7 @@ This repo contains **v11** of **synth — Evolving Ambient & Chamber Soundworlds
 
 Live URL: https://updownupdown.github.io/synth/
 
-> Start with [`docs/SONIC_NOTES.md`](SONIC_NOTES.md) for the complete history of experiments (v1–v11), honest failure autopsies per reference track, and next sonic frontiers.
+> For sound, start with [`docs/SOUND_PLAN.md`](SOUND_PLAN.md). [`docs/SONIC_NOTES.md`](SONIC_NOTES.md) is the history of v1 to v11; its "ear-audited" claims were never measured.
 
 > The app installs, works offline and updates itself. Read [`docs/PWA.md`](PWA.md) before touching the build, `index.html`, `src/pwa/` or how playback starts and stops. Adding, changing or removing files in `public/` needs no extra step.
 
