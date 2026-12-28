@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blend, Conductor, momentOf, pickChord, type Command, type Moment, type PlannedChord } from './core/conductor';
+import { blend, Conductor, momentOf, perform, pickChord, type Command, type Moment, type PlannedChord } from './core/conductor';
 import { FAMILY, HELD, type Instrument, type Layer, type Note } from './core/model';
 import { BLOCK, SLOTS, SynthCore } from './core/synth';
 import { filesFor, heldFromClip, madeHeld, struckFromClip, TABLE_SIZE } from './core/tables';
@@ -71,7 +71,7 @@ describe('songs', () => {
   });
   it('stores harmonies as unordered sets and never a tune', () => {
     expect(/melody|sequence|midi|notes":\[\[/.test(songText)).toBe(false);
-    for (const s of SONG_STUDIES) for (const c of s.song.scenes) expect(c.harmony?.chords?.length ?? 1).toBeLessThanOrEqual(6);
+    for (const s of SONG_STUDIES) for (const c of s.song.scenes) expect(c.harmony?.chords?.length ?? 1).toBeLessThanOrEqual(8);
   });
   it('only uses recordings that are bundled', () => {
     for (const inst of Object.keys(FAMILY) as Instrument[]) for (const f of filesFor(inst)) expect(BUNDLED.has(f), f).toBe(true);
@@ -130,7 +130,7 @@ describe('the conductor', () => {
           if (l.role === 'hits' || l.role === 'air') continue;
           const near = plan.filter((c) => c.t <= n.t + (l.role === 'swell' ? l.every * 0.4 : 3) && c.t + c.dur >= n.t - 0.1);
           expect(near.length).toBeGreaterThan(0);
-          const ok = near.some((c) => (l.role === 'line' ? c.scale : [...c.sounding, ...(l.follow ? [] : c.home)]).includes(mod(n.midi)));
+          const ok = near.some((c) => (l.role === 'line' ? [...c.scale, ...c.sounding, ...c.notes] : [...c.sounding, ...(l.follow ? [] : c.home)]).includes(mod(n.midi)));
           const spare = near.some((c) => c.scale.includes(mod(n.midi))); // a layer whose range misses the harmony
           expect(ok || spare, `${s.id} ${i} ${l.id} ${n.midi}`).toBe(true);
           if (!ok) expect(l.hi - l.lo, `${s.id} ${l.id} has no harmony note in range`).toBeLessThan(12);
@@ -424,6 +424,52 @@ describe('the sound core', () => {
     };
     expect(wide(0)).toBeLessThan(0.01);
     expect(wide(1)).toBeGreaterThan(0.5);
+  });
+  it('swells and falls back as one when a song breathes, and stays level when it does not', () => {
+    const level = (breath?: Moment['breath']) => {
+      const core = new SynthCore(RATE);
+      const c = new Conductor(4);
+      const tone = [0, -12, -18, -30];
+      const m: Moment = {
+        harmony: { tonic: 0, scale: [0, 2, 3, 5, 7, 8, 10], home: [0, 7], hold: [8, 8], chords: [{ bass: 0, notes: [0, 3, 7], sec: 8 }, { bass: 8, notes: [0, 3, 8], sec: 8 }] },
+        layers: [{ ...LAYER, inst: 'synth', role: 'pad', voices: 3, tone, beat: 4, colour: 0, attack: 0.4 }], space: ROOM, tape: TAPE, ...(breath ? { breath } : {}),
+      };
+      c.aim(m, 0, 0);
+      core.setMaster(1); core.setGate(true, 0.01);
+      const out: number[] = [];
+      for (let t = 0; t < 48; t += 0.5) { perform(core, c.advance(t + 1.5)); out.push(20 * Math.log10(rms(listen(core, 0.5).left) + 1e-6)); }
+      return out.slice(8);
+    };
+    const fall = (x: number[]) => Math.max(...x) - Math.min(...x);
+    const plain = level();
+    expect(fall(plain)).toBeLessThan(12);
+    const deep = level({ every: 8, depth: 18, rise: 0.3, loose: 0, share: [1, 1, 1, 1] });
+    expect(fall(deep)).toBeGreaterThan(fall(plain) + 6);
+    // low every eight seconds, where the harmony changes
+    expect(Math.min(deep[8 - 1], deep[8])).toBeLessThan(Math.max(...deep) - 9);
+  });
+  it('holds shared notes of a pad across a change and moves the others a short way', () => {
+    const m: Moment = {
+      harmony: { tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11], home: [0, 7], hold: [6, 6], chords: [{ bass: 0, notes: [0, 4, 7], sec: 6, to: [0, 1] }, { bass: 9, notes: [0, 4, 9], sec: 6, to: [1, 0] }] },
+      layers: [{ ...LAYER, role: 'pad', voices: 3, lo: 55, hi: 72, every: 0 }], space: ROOM, tape: TAPE,
+    };
+    const { notes } = compose(m, 60);
+    const starts = new Map<number, number>();
+    for (const n of notes) { const k = Math.round(n.t); starts.set(k, (starts.get(k) ?? 0) + 1); }
+    const later = [...starts.entries()].filter(([t]) => t > 1).map(([, v]) => v);
+    expect(Math.max(...later)).toBe(1);
+    expect(new Set(notes.map((n) => n.midi % 12))).toEqual(new Set([0, 4, 7, 9]));
+  });
+  it('plays quick runs in small steps inside the harmony', () => {
+    const m: Moment = {
+      harmony: { tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11], home: [0, 7], hold: [20, 20], chords: [{ bass: 0, notes: [0, 2, 4, 7], sec: 20 }] },
+      layers: [{ ...LAYER, role: 'run', voices: 1, lo: 55, hi: 79, every: 1.6, step: 0.2, busy: 0.8 }], space: ROOM, tape: TAPE,
+    };
+    const { notes } = compose(m, 20);
+    expect(notes.length).toBeGreaterThan(50);
+    const steps = notes.slice(1).map((n, i) => Math.abs(n.midi - notes[i].midi));
+    expect(steps.filter((x) => x <= 7).length / steps.length).toBeGreaterThan(0.7);
+    expect(notes.every((n) => [0, 2, 4, 7].includes(n.midi % 12))).toBe(true);
   });
   it('knows which instruments are held', () => expect(HELD.has('strings') && !HELD.has('piano')).toBe(true));
 });

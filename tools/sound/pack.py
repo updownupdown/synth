@@ -8,7 +8,7 @@ import sys
 
 WORD = {'strings': 'Strings', 'violins': 'High strings', 'horn': 'Horn', 'organ': 'Organ', 'reed': 'Reeds', 'clarinet': 'Clarinet', 'glass': 'Glass', 'bowed': 'Bowed metal',
         'choir': 'Choir', 'saw': 'Synth pad', 'hollow': 'Hollow pad', 'warm': 'Warm pad', 'piano': 'Piano', 'pan': 'Steelpan', 'marimba': 'Marimba', 'wood': 'Wood', 'bar': 'Metal bar',
-        'glock': 'Bells', 'chime': 'Chimes', 'guitar': 'Guitar', 'harp': 'Harp', 'sub': 'Bass', 'drum': 'Drums', 'air': 'Air'}
+        'glock': 'Bells', 'chime': 'Chimes', 'guitar': 'Guitar', 'harp': 'Harp', 'sub': 'Bass', 'drum': 'Drums', 'air': 'Air', 'synth': 'Synth'}
 
 
 def names(song):
@@ -61,7 +61,7 @@ def main():
                 l['busy'] = 1 if l['role'] == 'drone' else l['busy']
         live = {i for c in s['scenes'] for i in c['on']}
         s['layers'] = [l for l in s['layers'] if l['id'] in live]
-        songs.append({k: s[k] for k in ('id', 'harmony', 'layers', 'space', 'tape', 'scenes')})
+        songs.append({k: s[k] for k in ('id', 'harmony', 'layers', 'space', 'tape', 'breath', 'scenes') if k in s})
     with open(dst, 'w') as f:
         f.write('[\n' + ',\n'.join(json.dumps(s, separators=(',', ':')) for s in songs) + '\n]\n')
     print(f'{used}/{len(songs)} tuned, {os.path.getsize(dst) / 1024:.0f} KB')

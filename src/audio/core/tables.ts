@@ -63,6 +63,8 @@ export const STRUCK_ZONES: Record<StruckInstrument, SampleZone[]> = {
   glock: GLOCK_ZONES, chime: CHIME_ZONES, guitar: EGUITAR_ZONES, harp: HARP_ZONES,
 };
 
+/** Instruments whose own movement matters more than an even tone. */
+const PLAYED: ReadonlySet<Instrument> = new Set<Instrument>(['strings', 'violins', 'horn', 'clarinet']);
 const MADE_HELD: HeldInstrument[] = ['choir', 'saw', 'hollow', 'warm'];
 const MADE_NOTES = [24, 29, 34, 39, 44, 49, 54, 59, 64, 69, 74, 79, 84, 90];
 
@@ -168,6 +170,81 @@ export function heldFromClip(clip: Clip, midi: number, seed: number): HeldTable 
   return { kind: 'held', midi: midi + offPitch(mag, clip.rate / TABLE_SIZE, midi), rate: clip.rate, data: fromMagnitudes(mag, seed) };
 }
 
+/**
+ * Bowed and blown notes keep what makes them real: the bow, the breath and the vibrato of the
+ * recording itself. Long stretches of its steady part are laid end to end, each joined where the
+ * waves line up, until they fill a loop that never lands on the same seam twice in a row.
+ */
+export function playedFromClip(clip: Clip, midi: number, seed: number): HeldTable {
+  const r = clip.rate;
+  const size = TABLE_SIZE * 2;
+  const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+  // rumble below the note out, both sides together
+  const kh = Math.exp((-2 * Math.PI * Math.max(30, f0 * 0.5)) / r);
+  const x = new Float32Array(clip.left.length);
+  let y1 = 0, y2 = 0, x1 = 0, x2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const a = 0.7 * clip.left[i] + 0.3 * clip.right[i];
+    const b = kh * (y1 + a - x1); x1 = a; y1 = b;
+    const c = kh * (y2 + b - x2); x2 = b; y2 = c;
+    x[i] = c;
+  }
+  // level with the slow rise and fall taken out, so that every stretch meets the next at the same loudness
+  const hop = Math.floor(0.05 * r);
+  const env: number[] = [];
+  for (let i = 0; i + hop <= x.length; i += hop) env.push(rmsOf(x, i - 3 * hop, i + 4 * hop));
+  const top = [...env].sort((a, b) => a - b)[Math.floor(env.length * 0.7)];
+  let a = Math.floor(0.4 * r / hop);
+  let b = env.length - 1;
+  while (a < b - 20 && env[a] < top * 0.6) a++;
+  while (b > a + 20 && env[b] < top * 0.45) b--;
+  for (let i = 0; i < x.length; i++) {
+    const p = Math.min(env.length - 1.001, i / hop);
+    const j = p | 0;
+    x[i] *= 0.12 / Math.max(top * 0.3, env[j] + (env[j + 1] - env[j]) * (p - j));
+  }
+  const lo = a * hop;
+  const hi = Math.min(x.length - 1, b * hop);
+  const rnd = mulberry(seed);
+  const fade = Math.floor(Math.min(0.35 * r, (hi - lo) * 0.2));
+  const out = new Float32Array(size + fade);
+  const period = Math.ceil(r / f0) + 1;
+  let at = 0;
+  let last = lo;
+  while (at < size) {
+    const len = Math.min(size + fade - at, Math.floor((0.55 + 0.4 * rnd()) * (hi - lo - period)));
+    let from = lo + Math.floor(rnd() * Math.max(1, hi - lo - len - period));
+    if (Math.abs(from - last) < 0.2 * r) from = lo + ((from - lo + Math.floor((hi - lo - len) / 2)) % Math.max(1, hi - lo - len - period));
+    last = from;
+    if (at > 0) {
+      // slide by up to one wave to where the two agree best
+      let best = -Infinity;
+      let shift = 0;
+      for (let d = 0; d < period; d++) {
+        let c = 0;
+        for (let i = 0; i < fade; i += 3) c += out[at + i] * x[from + d + i];
+        if (c > best) { best = c; shift = d; }
+      }
+      from += shift;
+    }
+    for (let i = 0; i < len; i++) {
+      const up = at > 0 && i < fade ? Math.sin((Math.PI / 2) * (i / fade)) ** 2 : 1;
+      const w = out[at + i] * (1 - up);
+      out[at + i] = (at > 0 && i < fade ? w : 0) + x[from + i] * up;
+    }
+    at += len - fade;
+  }
+  // close the loop
+  for (let i = 0; i < fade; i++) {
+    const up = (Math.PI / 2) * (i / fade);
+    out[i] = out[i] * Math.sin(up) + out[size + i] * Math.cos(up);
+  }
+  const data = out.slice(0, size);
+  const g = 0.12 / Math.max(1e-6, rmsOf(data, 0, size));
+  for (let i = 0; i < size; i++) data[i] *= g;
+  return { kind: 'held', midi: midi + offPitch(magnitudes(x, Math.max(0, Math.min(lo, x.length - TABLE_SIZE)), TABLE_SIZE), r / TABLE_SIZE, midi), rate: r, data };
+}
+
 /** Harmonic loudness of the sounds that no recording covers. */
 function madeSpectrum(inst: HeldInstrument, midi: number): (h: number, hz: number) => number {
   const peak = (hz: number, at: number, wide: number) => Math.exp(-Math.pow(Math.log2(hz / at) / wide, 2));
@@ -254,7 +331,7 @@ export function buildInstrument(inst: Instrument, clips: Map<string, Clip>, rate
   (held ?? struck ?? []).forEach((z, i) => {
     const clip = clips.get(z.file);
     if (!clip) return;
-    out.push(held ? heldFromClip(clip, z.midi, 100 + i) : struckFromClip(clip, z.midi, 500 + i));
+    out.push(held ? (PLAYED.has(inst) ? playedFromClip : heldFromClip)(clip, z.midi, 100 + i) : struckFromClip(clip, z.midi, 500 + i));
   });
   return out;
 }

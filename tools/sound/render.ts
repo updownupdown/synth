@@ -34,6 +34,7 @@ export function render(moment: Moment, sec: number, warm: number, seed: number, 
 }
 
 interface Job { out: string; seed: number; warm: number; parts: Array<{ moment?: Moment; blend?: Moment[]; weights?: number[]; sec: number }> }
+process.stdout.on('error', () => process.exit(0)); // the caller has gone
 createInterface({ input: process.stdin }).on('line', (line) => {
   const job = JSON.parse(line) as Job;
   try {
