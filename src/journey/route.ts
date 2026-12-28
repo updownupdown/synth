@@ -33,7 +33,7 @@ export const smooth = (t: number): number => { const u = clamp(t); return u * u 
 let count = 0;
 export function newStop(x: number, y: number, min = 12): Stop {
   const at = nameAt(x, y);
-  return { id: `s${Date.now().toString(36)}${(count++).toString(36)}`, x: Math.round(x), y: Math.round(y), ...(at ? { at } : {}), min, stray: /^(song|own):/.test(at ?? '') ? 0 : 40, seed: 1 + Math.floor(Math.random() * 1e6) };
+  return { id: `s${Date.now().toString(36)}${(count++).toString(36)}`, x: Math.round(x), y: Math.round(y), ...(at ? { at } : {}), min, stray: /^(song|own):/.test(at ?? '') ? 0 : 60, seed: 1 + Math.floor(Math.random() * 1e6) };
 }
 const at = (id: string, min: number): Stop => { const w = WORLD_SPOTS.find((s) => s.world.id === id)!; return newStop(w.x, w.y, min); };
 export const firstRoute = (): Route => ({ stops: [at('cathedral-strings', 17), at('midnight-felt', 12), at('tape-clarinet', 14), at('orbital-steelpan', 15), at('shadowed-vault', 19)] });

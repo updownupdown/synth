@@ -283,13 +283,14 @@ export class Session {
   /** Plays one place and nothing else, until something else is chosen. */
   stay(x: number, y: number): string {
     const s = newStop(x, y);
-    if (!this.endless) this.setAside(this.route);
+    if (!this.endless) { this.where(); this.left = this.time; this.setAside(this.route); }
     this.replace({ stops: [s] });
     if (!this.playing) void this.play();
     return s.id;
   }
-  /** Back to the journey that was set aside. */
-  resume(): void { const r = this.aside; if (!r) return; this.setAside(null); this.replace(r); }
+  /** Back to the journey that was set aside, where it was left. */
+  resume(): void { const r = this.aside; if (!r) return; this.setAside(null); this.replace(r, Math.min(this.left, lengthOf(r) - 1)); this.left = 0; }
+  private left = 0;
   addStop(x: number, y: number, after = this.route.stops.length - 1): string {
     const s = newStop(x, y, onSong({ x, y }) ? 8 : 12);
     this.edit((l) => [...l.slice(0, after + 1), s, ...l.slice(after + 1)]);
@@ -319,10 +320,10 @@ export class Session {
     this.setAside(null);
     this.replace(planRoute(close, close ? this.route.stops[this.stop] : null));
   }
-  private replace(r: Route): void {
+  private replace(r: Route, from = 0): void {
     this.removed = null;
     this.route = r;
-    this.travel(0, this.playing ? 1.75 : 0);
+    this.travel(from, this.playing ? 1.75 : 0);
     this.keep();
     this.changed();
   }

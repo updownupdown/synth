@@ -42,7 +42,7 @@ export function PlaceList({ onAdded, onStay, onOwn }: { onAdded: (id: string) =>
           <div className="chips"><button type="button" className="chip" onClick={() => onOwn(o.id)}><Icon name="sliders" size={16} />Change its sound</button></div>
         </div>
       ))}
-      {!find && s.own.length < MAX_OWN && <button type="button" className="line" onClick={() => { const p = s.route.stops[s.stop], o = s.makeOwn(p.x, p.y); if (o) onOwn(o.id); }}><Icon name="plus" size={20} /><span>Make a world of your own</span><small>Starts as a copy of where you are</small></button>}
+      {!find && s.own.length < MAX_OWN && <button type="button" className="line" onClick={() => { const p = s.route.stops[s.stop], o = s.makeOwn(p.x, p.y); if (o) onOwn(o.id); }}><Icon name="plus" size={20} /><span>Make a world of your own</span><small>From here</small></button>}
       {worlds.length > 0 && <h3>Worlds</h3>}
       {worlds.map((w) => (
         <div key={w.world.id} className="world">

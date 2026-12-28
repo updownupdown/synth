@@ -85,7 +85,7 @@ export const mapY = (b: MapBox, y: number): number => b.h / 2 + (y - b.cy) * b.k
 export const mapInv = (b: MapBox, px: number, py: number): [number, number] => [(px - b.w / 2) / b.k + b.cx, (py - b.h / 2) / b.k + b.cy];
 /** Fits every song and world into a box, leaving `top` pixels for the title. */
 export function fitMap(w: number, h: number, top = 0): MapBox {
-  const { x0, x1, y0, y1 } = BOX, k = Math.min(w / (x1 - x0), (h - top) / (y1 - y0));
+  const x0 = BOX.x0 - 22, x1 = BOX.x1 + 22, { y0, y1 } = BOX, k = Math.min(w / (x1 - x0), (h - top) / (y1 - y0));
   return { w, h, k, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - top / 2 / k };
 }
 
