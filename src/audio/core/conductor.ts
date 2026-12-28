@@ -3,7 +3,7 @@
  * and lets every layer play at its own pace over them. The output is a stream of notes and
  * strip changes, so the live app and the offline renderer perform identically.
  */
-import { dbToGain, mulberry, type Chord, type Harmony, type Layer, type Note, type Song, type Space, type Tape } from './model';
+import { dbToGain, mulberry, type Breath, type Chord, type Harmony, type Layer, type Note, type Phrase, type Song, type Space, type Tape } from './model';
 
 /** Everything that sounds at one place between the songs. */
 export interface Moment {
@@ -11,6 +11,7 @@ export interface Moment {
   layers: Layer[];
   space: Space;
   tape: Tape;
+  breath?: Breath;
 }
 
 export interface PlannedChord {
@@ -35,6 +36,7 @@ export type Command =
   | { k: 'clear'; slot: number }
   | { k: 'space'; space: Space; sec: number }
   | { k: 'tape'; tape: Tape; sec: number }
+  | { k: 'phrases'; phrases: Phrase[] }
   | { k: 'notes'; notes: Note[] }
   | { k: 'cut'; sec: number };
 
@@ -45,6 +47,8 @@ export interface Player {
   clearLayer(slot: number): void;
   setSpace(p: Space, sec?: number): void;
   setTape(p: Tape, sec?: number): void;
+  /** Phrases to come; any known one that starts at or after the first of these is replaced. */
+  setPhrases(p: Phrase[]): void;
   play(notes: Note[]): void;
   forget(slot?: number): void;
   release(slot: number, sec: number): void;
@@ -58,6 +62,7 @@ export function perform(p: Player, commands: Command[]): void {
       case 'clear': p.clearLayer(c.slot); break;
       case 'space': p.setSpace(c.space, c.sec); break;
       case 'tape': p.setTape(c.tape, c.sec); break;
+      case 'phrases': p.setPhrases(c.phrases); break;
       case 'notes': p.play(c.notes); break;
       case 'cut': p.forget(); p.release(-1, c.sec); break;
     }
@@ -85,6 +90,7 @@ const hash = (s: string): number => {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h | 0;
 };
+const TAU = Math.PI * 2;
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
 
 /** Every note of the given pitch classes between two pitches. */
@@ -148,6 +154,8 @@ export class Conductor {
   plan: PlannedChord[] = [];
   private out: Command[] = [];
   private notes: Note[] = [];
+  /** The swells to come, laid over the harmonies. */
+  private phrases: Phrase[] = [];
   /** The plan was written beforehand, so nothing here may change it. */
   private written = false;
   /** What the strands are holding, so that they can keep out of each other's way. */
@@ -162,6 +170,7 @@ export class Conductor {
   aim(m: Moment, now: number, sec: number): void {
     const first = this.moment === null;
     if (!first && !this.written && gist(m.harmony) !== gist(this.moment!.harmony)) this.rethink(now + 1);
+    if (!first && breathOf(m) !== breathOf(this.moment!)) this.phrases = this.phrases.filter((q) => q.t <= now + 0.5);
     this.moment = m;
     // what is already planned will be played by these layers, so its names follow them
     if (!this.written) this.plan = this.plan.map((c) => (c.t > now ? { ...c, sounding: heardIn(m, c) } : c));
@@ -207,12 +216,16 @@ export class Conductor {
     const is = this.chordAt(now);
     if (!was || !is || (was.bass === is.bass && was.tonic === is.tonic && was.notes.join() === is.notes.join())) return;
     this.held = [];
+    this.phrases = [];
     this.out.push({ k: 'cut', sec: 0.6 });
     for (const p of this.parts.values()) { p.next = now; p.due = []; }
   }
 
   /** Throws away harmonies that start after `t`, so a new moment is heard soon. */
-  rethink(t: number): void { this.plan = this.plan.filter((c) => c.t <= t); }
+  rethink(t: number): void {
+    this.plan = this.plan.filter((c) => c.t <= t);
+    this.phrases = this.phrases.filter((q) => q.t <= t);
+  }
 
   /** Jumps to a harmony that is already planned. */
   skipTo(id: number, t: number): void {
@@ -220,6 +233,7 @@ export class Conductor {
     if (i < 0) return;
     const by = t - this.plan[i].t;
     this.plan = this.plan.slice(i).map((c) => ({ ...c, t: c.t + by }));
+    this.phrases = [];
     this.out.push({ k: 'cut', sec: 0.5 });
     for (const p of this.parts.values()) { p.next = t; p.due = []; }
   }
@@ -227,6 +241,7 @@ export class Conductor {
   /** Stops what is sounding and starts afresh at `t`. */
   restart(t: number, fade = 0.6): void {
     this.plan = [];
+    this.phrases = [];
     this.notes = [];
     this.held = [];
     this.out.push({ k: 'cut', sec: fade });
@@ -288,6 +303,7 @@ export class Conductor {
     const t0 = Math.min(...[...this.parts.values()].map((p) => p.next), until);
     while (this.plan.length === 0 || this.plan[this.plan.length - 1].t + this.plan[this.plan.length - 1].dur < until + 40) this.compose(t0);
     while (this.plan.length > 2 && this.plan[1].t < until - 60) this.plan.shift();
+    this.breathe(t0, until + 1);
     this.held = this.held.filter((n) => n.until > t0);
     for (const [id, p] of this.parts) {
       if (p.gone < until) {
@@ -301,6 +317,42 @@ export class Conductor {
     if (this.notes.length) { this.notes.sort((a, b) => a.t - b.t); this.out.push({ k: 'notes', notes: this.notes }); this.notes = []; }
     return this.take();
   }
+
+  /**
+   * Lays phrases over the harmonies: a phrase begins with a harmony wherever one changes near
+   * the right moment, so that the music breathes in on the new chord.
+   */
+  private breathe(from: number, until: number): void {
+    const b = this.moment!.breath;
+    while (this.phrases.length > 1 && this.phrases[0].t + this.phrases[0].len < from - 4) this.phrases.shift();
+    if (!b || b.depth < 1) { if (this.phrases.length) { this.phrases = []; this.out.push({ k: 'phrases', phrases: [{ t: from, len: 1e9, depth: 0, rise: 0.5, share: [1, 1, 1, 1] }] }); } return; }
+    const fresh: Phrase[] = [];
+    for (;;) {
+      const last = this.phrases[this.phrases.length - 1];
+      const c0 = this.chordAt(from)!;
+      const t = last ? last.t + last.len : c0.t + Math.floor(Math.max(0, from - c0.t) / b.every) * b.every;
+      if (t > until) break;
+      // the same moment of the same evening always breathes the same way
+      const r = mulberry(Math.round(t * 50) ^ this.seed);
+      let len = b.every * Math.exp((r() - 0.5) * 1.1 * b.loose);
+      let miss = 0.28 * b.every;
+      for (const c of this.plan) {
+        for (const e of [c.t, c.t + c.dur]) {
+          const d = Math.abs(e - t - len);
+          if (d < miss && e - t > 0.45 * b.every) { miss = d; len = e - t; }
+        }
+      }
+      const q = { t, len, depth: b.depth * (1 + (r() - 0.5) * 0.9 * b.loose), rise: Math.max(0.08, Math.min(0.8, b.rise * (1 + (r() - 0.5) * 0.6 * b.loose))), share: b.share };
+      this.phrases.push(q);
+      fresh.push(q);
+    }
+    if (fresh.length) this.out.push({ k: 'phrases', phrases: fresh });
+  }
+  private phraseAt(t: number): Phrase | null {
+    for (const q of this.phrases) if (t < q.t + q.len - 0.05) return q;
+    return null;
+  }
+
   private take(): Command[] { const o = this.out; this.out = []; return o; }
 
   private put(p: Part, t: number, midi: number, vel: number, dur: number, attack?: number, release?: number): void {
@@ -390,7 +442,60 @@ export class Conductor {
         p.next = Math.min(...p.due);
         break;
       }
+      case 'pad': {
+        const n = Math.max(1, Math.round(l.voices));
+        for (let i = 0; i < n; i++) p.due[i] ??= p.next;
+        for (let guard = 0; guard < 400; guard++) {
+          let i = 0;
+          for (let k = 1; k < n; k++) if (p.due[k] < p.due[i]) i = k;
+          const t = p.due[i];
+          if (t >= until) break;
+          const c = this.chordAt(t + 0.02)!;
+          const pool = this.pool(l, c);
+          const holding = p.held.filter((_, k) => k !== i && k < n && p.due[k] > t + 0.05);
+          // the nearest note of the chord that nobody holds yet, notes still missing first
+          const near = p.held[i] ?? l.lo + ((l.hi - l.lo) * (i + 0.5)) / n;
+          let m = -1;
+          let least = Infinity;
+          for (const q of pool) {
+            let s = Math.abs(q - near);
+            if (holding.includes(q)) s += 60;
+            else if (holding.some((o) => o % 12 === q % 12)) s += 8;
+            for (const o of holding) if (Math.abs(o - q) < room(Math.min(o, q))) s += 7;
+            if (s < least) { least = s; m = q; }
+          }
+          // it stays for as long as the harmonies to come contain it
+          let end = l.every > 0 ? t + l.every * 4 : Infinity;
+          for (const q of this.plan) {
+            if (q.t <= t + 0.02) continue;
+            if (q.t >= end) break;
+            const tones = l.follow ? [q.bass, ...q.notes] : q.home;
+            if (!tones.includes(m % 12) || !this.clear([m], q).length) { end = q.t; break; }
+          }
+          // a note that every known harmony shares is taken up again now and then, one voice at a time
+          const last = this.plan[this.plan.length - 1];
+          end = Math.min(end, Math.max(t + 8, last.t + last.dur - 5 - 6.1 * i));
+          p.held[i] = m;
+          if (least < 60) this.put(p, t, m, 0.8 + 0.12 * r(), Math.max(0.3, end - t));
+          p.due[i] = Math.max(t + 0.3, end);
+        }
+        p.due.length = n; p.held.length = Math.min(p.held.length, n);
+        p.next = Math.min(...p.due);
+        break;
+      }
       case 'swell':
+        while (p.next < until && (this.moment!.breath?.depth ?? 0) >= 5) {
+          // bowed together: every phrase is one stroke
+          const q = this.phraseAt(p.next);
+          if (!q) break;
+          const at = Math.max(q.t, p.next);
+          const len = q.t + q.len - at;
+          const c = this.chordAt(at + Math.min(1, len * 0.2))!;
+          const v = this.voicing(p, this.pool(l, c), Math.max(1, Math.round(l.voices)));
+          v.forEach((m) => this.put(p, at + r() * 0.06 * len, m, 0.85 + 0.15 * r(), len * 0.96, Math.min(l.attack, len * 0.3), Math.min(l.release, len * 0.5)));
+          p.held = v;
+          p.next = q.t + q.len;
+        }
         while (p.next < until) {
           const len = Math.max(0.8, l.every * (0.88 + 0.24 * r()));
           const c = this.chordAt(p.next + len * 0.3)!;
@@ -453,7 +558,15 @@ export class Conductor {
       }
       case 'chords':
         while (p.next < until) {
-          const len = l.every * (0.985 + 0.03 * r());
+          let len = l.every * (0.985 + 0.03 * r());
+          const wave = this.moment!.breath;
+          if (wave && wave.depth >= 9 && l.every > wave.every * 0.6 && l.every < wave.every * 1.6) {
+            // struck where the swell arrives, once in each
+            const q = this.phrases.find((k) => k.t + k.rise * k.len >= p.next - 0.05);
+            if (!q || q.t + q.rise * q.len >= until) break;
+            p.next = q.t + q.rise * q.len;
+            len = q.len * (1 - q.rise) + 0.2;
+          }
           const strike = (at: number, vel: number, n: number, low: boolean) => {
             const c = this.chordAt(at + 0.05)!;
             const b = spread([l.lo < 48 ? this.root(c) : c.bass], l.lo, l.lo + 11)[0];
@@ -501,6 +614,47 @@ export class Conductor {
         }
         break;
       }
+      case 'run': {
+        // a figure of quick quiet notes, repeated and slowly reshaped, always fitted to the harmony of the moment
+        const step = Math.max(0.05, l.step || 0.2);
+        const n = Math.max(3, Math.min(32, Math.round((l.every || step * 8) / step)));
+        while (p.next < until) {
+          const c = this.chordAt(p.next)!;
+          const pool = this.pool(l, c);
+          const span = Math.max(1, pool.length - 1);
+          const at = p.count % n;
+          if (p.cycles.length !== n) {
+            p.cycles = []; p.offsets = [];
+            let w = r() * span;
+            let way = r() < 0.5 ? 1 : -1;
+            for (let i = 0; i < n; i++) {
+              p.cycles.push(w);
+              p.offsets.push(r());
+              if (r() < 0.3) way = -way;
+              w += way * (r() < 0.75 ? 1 : 2);
+              if (w > span) { w = span - 1; way = -1; }
+              if (w < 0) { w = 1; way = 1; }
+            }
+          } else if (at === 0 && r() < 0.6) {
+            const i = (r() * n) | 0;
+            p.cycles[i] = Math.max(0, Math.min(span, p.cycles[i] + (r() < 0.5 ? 1 : -1)));
+            p.offsets[(r() * n) | 0] = r();
+          }
+          const arc = 0.5 - 0.5 * Math.cos((TAU * (p.next % 11.3)) / 11.3);
+          if (p.offsets[at] < l.busy * (0.88 + 0.16 * arc) && pool.length) {
+            const m = pool[Math.max(0, Math.min(span, Math.round(p.cycles[at])))];
+            const vel = (at === 0 ? 0.62 : 0.36 + 0.2 * r()) + 0.12 * arc;
+            this.put(p, p.next + (r() - 0.5) * 0.012, m, vel, step * 1.5);
+            if (l.voices > 1.5 && at % 4 === 0 && r() < 0.6) {
+              const o = pool.find((q) => q > m + 4);
+              if (o !== undefined) this.put(p, p.next + r() * 0.015, o, vel * 0.8, step * 1.5);
+            }
+          }
+          p.count++;
+          p.next += step;
+        }
+        break;
+      }
       case 'hits':
         while (p.next < until) {
           const len = Math.max(0.25, l.every);
@@ -510,6 +664,11 @@ export class Conductor {
         }
         break;
       case 'air':
+        while (p.next < until && l.busy <= 0) {
+          // a still bed: the same air all along, renewed without a seam
+          this.put(p, p.next, (l.lo + l.hi) / 2, 0.8, 56, 6, 3);
+          p.next += 56;
+        }
         while (p.next < until) {
           const len = Math.max(0.6, l.every * (0.75 + 0.5 * r()));
           const m = l.lo + (l.hi - l.lo) * r();
@@ -523,6 +682,14 @@ export class Conductor {
 
 const mixLog = (v: number[], w: number[]): number => Math.exp(v.reduce((s, x, i) => s + w[i] * Math.log(Math.max(1e-4, x)), 0));
 const mixLin = (v: number[], w: number[]): number => v.reduce((s, x, i) => s + w[i] * x, 0);
+
+/** Tones meet half-way partial by partial, missing ones counting as silent. */
+function mixTone(group: Array<{ l: Layer }>, w: number[]): number[] {
+  const n = Math.max(...group.map((g) => g.l.tone?.length ?? 0));
+  return Array.from({ length: n }, (_, i) => Math.round(mixLin(group.map((g) => g.l.tone?.[i] ?? -80), w) * 2) / 2);
+}
+
+const breathOf = (m: Moment): string => { const b = m.breath; return b ? [b.every.toFixed(1), b.depth.toFixed(0), b.loose.toFixed(1)].join() : ''; };
 
 /**
  * A place between songs. Layers with the same instrument and role become one layer with
@@ -578,13 +745,19 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     layers.push({
       ...top, level: 10 * Math.log10(power + 1e-12), lo: Math.round(lin((l) => l.lo)), hi: Math.round(lin((l) => l.hi)), voices: Math.round(lin((l) => l.voices)),
       every: top.every ? log((l) => l.every || top.every) : 0, busy: lin((l) => l.busy), attack: log((l) => l.attack), release: log((l) => l.release),
-      cut: log((l) => l.cut), open: lin((l) => l.open), waver: log((l) => l.waver || 0.1), depth: lin((l) => l.depth), grit: lin((l) => l.grit), width: lin((l) => l.width),
+      ...(top.tone ? { tone: mixTone(group, gw), beat: lin((l) => l.beat ?? 0) } : {}), cut: log((l) => l.cut), open: lin((l) => l.open), waver: log((l) => l.waver || 0.1), depth: lin((l) => l.depth), grit: lin((l) => l.grit), width: lin((l) => l.width),
       room: lin((l) => l.room), echo: lin((l) => l.echo), drive: lin((l) => l.drive), colour: top.role === 'pulse' ? top.colour : lin((l) => l.colour),
     });
   }
   const sp = (k: keyof Space, lg = false) => (lg ? mixLog : mixLin)(keep.map((x) => x.m.space[k]), w);
   const tp = (k: 'wow' | 'drive' | 'hiss' | 'side') => mixLin(keep.map((x) => x.m.tape[k]), w);
+  const deep = keep.map((x) => x.m.breath?.depth ?? 0);
+  const bw = w.map((v, i) => (deep[i] > 0 ? v : 0));
+  const bs = bw.reduce((s, v) => s + v, 0);
+  const bn = bw.map((v) => v / (bs || 1));
+  const br = (f: (b: Breath) => number, lg = false) => (lg ? mixLog : mixLin)(keep.map((x) => (x.m.breath ? f(x.m.breath) : 1)), bn);
   return {
+    ...(bs > 0 ? { breath: { every: br((b) => b.every, true), depth: mixLin(deep, w), rise: br((b) => b.rise), loose: br((b) => b.loose), share: [0, 1, 2, 3].map((i) => br((b) => b.share[i] ?? 1)) } } : {}),
     harmony: { ...lead.m.harmony, chords, hold: [mixLog(keep.map((x) => x.m.harmony.hold[0]), w), mixLog(keep.map((x) => x.m.harmony.hold[1]), w)], ...key },
     layers: layers.sort((a, b) => b.level - a.level).slice(0, 20),
     space: {
@@ -603,5 +776,6 @@ export function momentOf(song: Song, scene: number): Moment {
     layers: song.layers.filter((l) => !s || (s.on[l.id] ?? -99) > -60).map((l) => ({ ...l, level: l.level + (s?.on[l.id] ?? 0) })),
     space: song.space,
     tape: song.tape,
+    ...(song.breath ? { breath: song.breath } : {}),
   };
 }

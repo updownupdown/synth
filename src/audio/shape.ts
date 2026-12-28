@@ -119,6 +119,7 @@ export function reshape(m: Moment, natural: SynthParams, t: Touched): Moment {
       shimmer: clamp(m.space.shimmer + diff('shimmer') * 0.7, 0, 0.7),
     },
     tape: { ...m.tape, wow: clamp(m.tape.wow + diff('tapeWow')), drive: clamp(m.tape.drive + diff('warmth') * 0.6, 0, 0.6) },
+    ...(m.breath ? { breath: { ...m.breath, every: m.breath.every * slow } } : {}),
   };
 }
 

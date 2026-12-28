@@ -6,7 +6,7 @@
  * it plays.
  */
 import {
-  dbToGain, HELD, mulberry, type Instrument, type Layer, type Note, type Space, type Tape,
+  dbToGain, HELD, mulberry, type Instrument, type Layer, type Note, type Phrase, type Space, type Tape,
 } from './model';
 import type { HeldTable, SoundTable, StruckTable } from './tables';
 
@@ -18,8 +18,13 @@ const SPARE = 8;
 const LINES = 16;
 const NOISE = 1 << 16;
 const TAU = Math.PI * 2;
+/** Samples in one turn of a synth wave, and how many oscillators play it for one note. */
+const CYCLE = 2048;
+const OSC = 5;
+const OSC_SIDE = [-0.9, 0.7, 0, -0.6, 0.95];
+const OSC_GAIN = Math.SQRT2 / Math.sqrt(OSC);
 
-const enum K { Off, Held, Struck, Sub, Drum, Air }
+const enum K { Off, Held, Struck, Sub, Drum, Air, Synth }
 
 /** A number that glides to its target. */
 class Glide {
@@ -65,6 +70,10 @@ class Voice {
   pos = 0;
   posR = 0;
   inc = 0;
+  /** How far a synth voice's oscillators reach up and down, as a share of its pitch, and where each is in its turn. */
+  inc2 = 0;
+  readonly turns = new Float64Array(OSC);
+  readonly shake = new Float64Array(OSC);
   panL = 1;
   panR = 1;
   lfo = 0;
@@ -94,9 +103,33 @@ class Slot {
   readonly drive = new Glide(0);
   readonly colour = new Glide(0.5);
   open = 0;
+  /** Middle of its range as a note, and its gain from the shared breathing. */
+  at = 60;
+  air = 1;
   waver = 0;
   energy = 0;
   used = false;
+}
+
+const waves = new Map<string, Float32Array>();
+/** One turn of a wave with the given partials, one sample longer so that reading between samples is easy. */
+function wave(tone: number[] = [0, -12, -20]): Float32Array {
+  const key = tone.join();
+  let w = waves.get(key);
+  if (w) return w;
+  w = new Float32Array(CYCLE + 1);
+  let e = 0;
+  tone.forEach((db, h) => {
+    const a = dbToGain(db);
+    e += (a * a) / 2;
+    const ph = h * h * 2.4;
+    for (let i = 0; i <= CYCLE; i++) w![i] += a * Math.sin((TAU * (h + 1) * i) / CYCLE + ph);
+  });
+  const g = 0.11 / Math.sqrt(e);
+  for (let i = 0; i <= CYCLE; i++) w[i] *= g;
+  if (waves.size > 200) waves.clear();
+  waves.set(key, w);
+  return w;
 }
 
 type Shape = ['low' | 'bell' | 'high', number];
@@ -404,6 +437,7 @@ export class SynthCore {
     s.echo.set(layer.echo, b);
     s.drive.set(layer.drive, b);
     s.colour.set(layer.colour, b);
+    s.at = (Math.max(layer.lo, 24) + Math.min(layer.hi, 100)) / 2;
     s.open = layer.open;
     s.waver = layer.waver;
   }
@@ -447,6 +481,37 @@ export class SynthCore {
     this.queue.sort((a, b) => a.t - b.t);
   }
   /** Drops notes that have not started; with `slot`, only that strip's. */
+  private readonly mixL = new Float64Array(BLOCK);
+  private readonly mixR = new Float64Array(BLOCK);
+  private phrases: Phrase[] = [];
+  setPhrases(p: Phrase[]): void {
+    this.phrases = [...this.phrases.filter((q) => q.t < p[0].t - 1e-3), ...p];
+  }
+  /** How far below its fullest the sound is right now, dB. */
+  private ebb = 0;
+  private share: number[] = [1, 1, 1, 1];
+  private breathe(sec: number): void {
+    const t = this.now;
+    while (this.phrases.length > 1 && this.phrases[1].t <= t) this.phrases.shift();
+    const q = this.phrases[0];
+    let to = 0;
+    if (q && t >= q.t && q.depth > 0.5) {
+      const u = Math.min(1, (t - q.t) / q.len);
+      const crest = q.rise + 0.22 * (1 - q.rise);
+      const x = u < q.rise ? 1 - u / q.rise : u < crest ? 0 : (u - crest) / (1 - crest);
+      to = q.depth * (0.5 - 0.5 * Math.cos(Math.PI * x));
+      this.share = q.share;
+    }
+    this.ebb += (to - this.ebb) * (1 - Math.exp(-sec / 0.12));
+  }
+  private airOf(s: Slot): number {
+    if (this.ebb < 0.05) return 1;
+    const x = Math.max(0, Math.min(3, (s.at - 45) / 13));
+    const i = Math.min(2, x | 0);
+    const h = this.share;
+    return dbToGain(-this.ebb * (h[i] + (h[i + 1] - h[i]) * (x - i)));
+  }
+
   forget(slot = -1): void { this.queue = slot < 0 ? [] : this.queue.filter((n) => n.slot !== slot); }
   release(slot: number, sec: number): void {
     for (const v of this.voices) if (v.kind !== K.Off && (slot < 0 || v.slot === slot)) this.let(v, sec);
@@ -505,6 +570,7 @@ export class SynthCore {
     const pan = (this.rnd() * 2 - 1) * 0.75;
     v.panL = pan;
     if (inst === 'sub') { v.kind = K.Sub; v.pos = 0; v.posR = this.rnd() * TAU * layer.width * layer.width; return; }
+    if (inst === 'synth') { v.kind = K.Synth; v.data = wave(layer.tone); v.drift = this.rnd() * 100; for (let o = 0; o < OSC; o++) v.turns[o] = this.rnd() * CYCLE; v.inc = (hz * CYCLE) / this.rate; v.inc2 = Math.pow(2, (layer.beat ?? 0) / 2400) - 1; return; }
     if (inst === 'drum') { v.kind = K.Drum; v.pos = 0; v.posR = (this.rnd() * NOISE) | 0; return; }
     if (inst === 'air') { v.kind = K.Air; v.pos = (this.rnd() * NOISE) | 0; v.posR = (this.rnd() * NOISE) | 0; return; }
     const zones = this.tables.get(inst);
@@ -644,6 +710,37 @@ export class SynthCore {
       }
       v.pos = p; v.tailPos = tp % 32768; v.tailR = tq % 32768;
       if (p >= last && (!t || tg < 2e-4)) v.kind = K.Off;
+    } else if (v.kind === K.Synth) {
+      // several oscillators a little apart, each wandering by itself, spread from side to side
+      const d = v.data;
+      const kf = 1 / OSC;
+      const kq = 1 - Math.exp(-TAU * 25 * sec);
+      const shiver = (0.03 * s.colour.v) / Math.sqrt(kq);
+      v.drift += sec;
+      const ga = g0;
+      for (let o = 0; o < OSC; o++) {
+        const at = (o + 0.5) * kf * 2 - 1; // -1..1 in pitch
+        const lean = OSC_SIDE[o] * width;
+        const kl = Math.sqrt(0.5 - 0.5 * lean) * OSC_GAIN;
+        const kr = Math.sqrt(0.5 + 0.5 * lean) * OSC_GAIN;
+        // a trace of unevenness from moment to moment, as every real machine has
+        v.shake[o] += kq * ((this.rnd() * 2 - 1) * shiver - v.shake[o]);
+        const inc = v.inc * (1 + v.shake[o] + v.inc2 * (at + 0.45 * Math.sin(v.drift * (0.31 + 0.17 * o) + o * 1.9 + v.midi)));
+        let p = v.turns[o];
+        for (let i = 0; i < n; i++) {
+          const pi = p | 0;
+          const a = d[pi] + (d[pi + 1] - d[pi]) * (p - pi);
+          p += inc; if (p >= CYCLE) p -= CYCLE;
+          this.mixL[i] += a * kl; this.mixR[i] += a * kr;
+        }
+        v.turns[o] = p;
+      }
+      for (let i = 0; i < n; i++) {
+        l1 += k * (this.mixL[i] - l1); r1 += k * (this.mixR[i] - r1);
+        const g = ga + dg * (i + 1);
+        lb[from + i] += l1 * g; rb[from + i] += r1 * g;
+        this.mixL[i] = 0; this.mixR[i] = 0;
+      }
     } else if (v.kind === K.Sub) {
       const w = (TAU * v.f0) / rate;
       const h2 = s.colour.v * 1.3;
@@ -726,11 +823,13 @@ export class SynthCore {
     const end = (this.frame + n) / rate;
     while (this.queue.length && this.queue[0].t < end) this.start(this.queue.shift() as Note);
 
+    this.breathe(n / rate);
     for (let i = 0; i < SLOTS; i++) {
       const s = this.slots[i];
       if (!s.used) continue;
-      const gain0 = s.level.v * s.trim.v;
-      const gain1 = s.level.step() * s.trim.step();
+      const gain0 = s.level.v * s.trim.v * s.air;
+      s.air = this.airOf(s);
+      const gain1 = s.level.step() * s.trim.step() * s.air;
       s.cut.step(); s.depth.step(); s.grit.step(); s.width.step(); s.colour.step();
       const room = s.room.step();
       const echo = s.echo.step();

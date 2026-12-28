@@ -4,7 +4,7 @@ import type { Instrument } from '../core/model';
 import type { SampleBankState } from '../samples';
 import type { Built, BuildJob } from './builder';
 
-const READY_MADE: ReadonlySet<Instrument> = new Set<Instrument>(['sub', 'drum', 'air']);
+const READY_MADE: ReadonlySet<Instrument> = new Set<Instrument>(['sub', 'drum', 'air', 'synth']);
 
 export class Loader {
   private readonly worker: Worker;

@@ -16,14 +16,16 @@ export type HeldInstrument =
 export type StruckInstrument =
   | 'piano' | 'pan' | 'marimba' | 'wood' | 'bar' | 'glock' | 'chime' | 'guitar' | 'harp';
 /** Sounds made from scratch. */
-export type MadeInstrument = 'sub' | 'drum' | 'air';
+export type MadeInstrument = 'sub' | 'drum' | 'air' | 'synth';
 export type Instrument = HeldInstrument | StruckInstrument | MadeInstrument;
 
 /** How a layer behaves in time. */
 export type Role =
   | 'drone' // a few held notes that change one at a time
+  | 'pad' // a chord held as it is: notes the next chord shares stay, the others step to the nearest
   | 'swell' // the whole layer breathes in and out together
   | 'bass' // one low note per harmony, optionally re-struck
+  | 'run' // quick quiet notes that wander up and down the harmony in small steps
   | 'pulse' // short notes on a steady grid; each pitch keeps its own cycle
   | 'chords' // struck chords with loose inner notes
   | 'line' // a sparse, newly made melody
@@ -69,6 +71,10 @@ export interface Layer {
   drive: number;
   /** Instrument-specific colour 0..1 (second harmonic of the sub, noise in the drum, sweep of the air). */
   colour: number;
+  /** For the synth: loudness of each partial in dB, the first one 0. This is its whole tone. */
+  tone?: number[];
+  /** For the synth: how far its oscillators are spread, in cents. The slow beating is their doing. */
+  beat?: number;
 }
 
 export interface Space {
@@ -128,6 +134,26 @@ export interface Harmony {
   hold: [number, number];
 }
 
+/**
+ * How the whole sound swells and falls back together, phrase by phrase. Many of the songs do
+ * this far more than their single parts do, and it is what makes held notes sound played.
+ */
+export interface Breath {
+  /** Seconds from one swell to the next. */
+  every: number;
+  /** How far the sound falls back between them, dB. */
+  depth: number;
+  /** Where in the phrase it is at its fullest, 0..1. */
+  rise: number;
+  /** 0 = like a clock, 1 = every phrase a different length and depth. */
+  loose: number;
+  /** How much of it each register takes: lows, low middle, high middle, highs. */
+  share: number[];
+}
+
+/** One such phrase on the engine's clock. */
+export interface Phrase { t: number; len: number; depth: number; rise: number; share: number[] }
+
 export interface Scene {
   name: string;
   /** Seconds the scene lasts when a song plays through. */
@@ -143,6 +169,7 @@ export interface Song {
   layers: Layer[];
   space: Space;
   tape: Tape;
+  breath?: Breath;
   scenes: Scene[];
 }
 
@@ -153,7 +180,7 @@ export const FAMILY: Record<Instrument, VoiceKey> = {
   pan: 'malletMix', marimba: 'malletMix',
   wood: 'xyloMix',
   bar: 'bellMix', glock: 'bellMix', chime: 'bellMix', glass: 'bellMix', bowed: 'bellMix',
-  choir: 'choirMix', saw: 'choirMix', hollow: 'choirMix', warm: 'choirMix',
+  choir: 'choirMix', saw: 'choirMix', hollow: 'choirMix', warm: 'choirMix', synth: 'choirMix',
   clarinet: 'clarinetMix',
   guitar: 'pluckMix', harp: 'pluckMix',
   organ: 'subMix', reed: 'subMix', sub: 'subMix',
@@ -161,7 +188,7 @@ export const FAMILY: Record<Instrument, VoiceKey> = {
 };
 
 export const HELD: ReadonlySet<Instrument> = new Set<Instrument>([
-  'strings', 'violins', 'horn', 'organ', 'reed', 'clarinet', 'glass', 'bowed', 'choir', 'saw', 'hollow', 'warm',
+  'strings', 'violins', 'horn', 'organ', 'reed', 'clarinet', 'glass', 'bowed', 'choir', 'saw', 'hollow', 'warm', 'synth',
 ]);
 
 /** Something for the audio thread to play. Times are seconds on the engine's own clock. */
