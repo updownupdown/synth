@@ -60,7 +60,7 @@ class SynthProcessor extends AudioWorkletProcessor {
     switch (m.k) {
       case 'tables': core.setInstrument(m.inst, m.tables); break;
       case 'aim':
-        if (m.fresh && this.running) { conductor.restart(core.now + 0.12, 1.2); this.drop(); }
+        if (m.fresh && this.running) { conductor.restart(core.now + 0.08, 0.3); this.drop(); }
         conductor.aim(m.moment, core.now, this.running ? m.sec : 0.02);
         this.running = true;
         this.write();

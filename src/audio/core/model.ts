@@ -92,10 +92,12 @@ export interface Space {
 }
 
 export interface Tape {
-  /** Five-band tone in dB: 80 Hz shelf, 240, 700, 2200 Hz bells, 6 kHz shelf. */
-  eq: [number, number, number, number, number];
+  /** Tone in dB: shelf at 95 Hz, bells at 240, 700 and 2200 Hz, shelf at 5.2 kHz, bell at 3.6 kHz. */
+  eq: number[];
   /** Loudness of the difference between left and right, 1 = unchanged, up to 2 for very wide records. */
   side: number;
+  /** The same by region, in dB: below 200 Hz, to 700 Hz, to 2.5 kHz, above. Keeps a bass centred under wide strings. */
+  sides: number[];
   /** Pitch drift 0..1 and saturation 0..1. */
   wow: number;
   drive: number;

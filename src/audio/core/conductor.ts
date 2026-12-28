@@ -110,6 +110,8 @@ export class Conductor {
   plan: PlannedChord[] = [];
   private out: Command[] = [];
   private notes: Note[] = [];
+  /** What the strands are holding, so that they can keep out of each other's way. */
+  private held: Array<{ slot: number; midi: number; until: number }> = [];
 
   constructor(private seed = 1, slots = 24) {
     this.rnd = mulberry(seed);
@@ -161,7 +163,7 @@ export class Conductor {
     if (i < 0) return;
     const by = t - this.plan[i].t;
     this.plan = this.plan.slice(i).map((c) => ({ ...c, t: c.t + by }));
-    this.out.push({ k: 'cut', sec: 1.6 });
+    this.out.push({ k: 'cut', sec: 0.5 });
     for (const p of this.parts.values()) { p.next = t; p.due = []; }
   }
 
@@ -169,6 +171,7 @@ export class Conductor {
   restart(t: number, fade = 0.6): void {
     this.plan = [];
     this.notes = [];
+    this.held = [];
     this.out.push({ k: 'cut', sec: fade });
     for (const p of this.parts.values()) { p.next = t; p.held = []; p.due = []; p.left = 0; p.count = 0; }
   }
@@ -252,6 +255,7 @@ export class Conductor {
     const t0 = Math.min(...[...this.parts.values()].map((p) => p.next), until);
     while (this.plan.length === 0 || this.plan[this.plan.length - 1].t + this.plan[this.plan.length - 1].dur < until + 40) this.compose(t0);
     while (this.plan.length > 2 && this.plan[1].t < until - 60) this.plan.shift();
+    this.held = this.held.filter((n) => n.until > t0);
     for (const [id, p] of this.parts) {
       if (p.gone < until) {
         this.out.push({ k: 'clear', slot: p.slot });
@@ -268,11 +272,27 @@ export class Conductor {
 
   private put(p: Part, t: number, midi: number, vel: number, dur: number, attack?: number, release?: number): void {
     this.notes.push({ t, slot: p.slot, midi, vel: Math.max(0.05, Math.min(1, vel)), dur: Math.max(0.02, dur), attack, release });
+    if (p.layer.role !== 'air' && p.layer.role !== 'hits') this.held.push({ slot: p.slot, midi, until: t + dur });
   }
 
   private pool(l: Layer, c: PlannedChord): number[] {
-    const v = spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo, l.hi);
-    return v.length ? v : spread(c.scale, l.lo, Math.max(l.hi, l.lo + 11));
+    const v = this.clear(spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo, l.hi), c);
+    return v.length ? v : this.clear(spread(c.scale, l.lo, Math.max(l.hi, l.lo + 11)), c);
+  }
+  /**
+   * Keeps the bottom clean: close intervals down there beat against each other and turn to mud.
+   * The lowest octaves hold the bass note alone, the next few notes at most a fifth above it.
+   */
+  private clear(pool: number[], c: PlannedChord): number[] {
+    const low = this.root(c);
+    const v = pool.filter((m) => m >= 53 || m % 12 === low || (m >= 45 && (m - low + 144) % 12 === 7));
+    return v.length ? v : pool.filter((m) => m >= 45);
+  }
+
+  /** The note the bottom of the music rests on: the pedal where there is one, otherwise the chord's bass. */
+  private root(c: PlannedChord): number {
+    const b = this.moment!.layers.reduce<Layer | null>((x, l) => (l.role === 'bass' && (!x || l.level > x.level) ? l : x), null);
+    return b && !b.follow ? c.home[0] : c.bass;
   }
 
   /** A pitch near `near` that leaves the other voices space. */
@@ -282,6 +302,12 @@ export class Conductor {
     for (const m of pool) {
       let s = Math.abs(m - near) * 0.5 + p.rnd() * 5;
       for (const o of others) { const d = Math.abs(o - m); if (d < room(Math.min(o, m))) s += d === 0 ? 40 : 14; }
+      // other strands count too: a semitone rubs anywhere, a whole tone low down
+      for (const o of this.held) {
+        if (o.slot === p.slot) continue;
+        const d = Math.abs(o.midi - m);
+        if (d === 1) s += 24; else if ((d === 2 && m < 60) || (d === 13 && m < 72)) s += 9;
+      }
       if (m === near) s += 1.5;
       if (s < score) { score = s; best = m; }
     }
@@ -337,7 +363,7 @@ export class Conductor {
           const c = this.chordAt(p.next + len * 0.3)!;
           const v = this.voicing(p, this.pool(l, c), Math.max(1, Math.round(l.voices)));
           const loud = 1 - l.busy * 0.6 * r();
-          v.forEach((m) => this.put(p, p.next + r() * 0.08 * len, m, loud * (0.85 + 0.15 * r()), len * 0.52, Math.min(l.attack, len * 0.55), Math.min(l.release, len)));
+          v.forEach((m) => this.put(p, p.next + r() * 0.08 * len, m, loud * (0.85 + 0.15 * r()), len * (0.95 - 0.45 * l.busy), Math.min(l.attack, len * 0.55), Math.min(l.release, len)));
           p.held = v;
           p.next += len;
         }
@@ -397,8 +423,8 @@ export class Conductor {
           const len = l.every * (0.985 + 0.03 * r());
           const strike = (at: number, vel: number, n: number, low: boolean) => {
             const c = this.chordAt(at + 0.05)!;
-            const b = spread([c.bass], l.lo, l.lo + 11)[0];
-            if (low && b !== undefined) this.put(p, at, b, vel, len, undefined, undefined);
+            const b = spread([l.lo < 48 ? this.root(c) : c.bass], l.lo, l.lo + 11)[0];
+            if (low && b !== undefined) this.put(p, at, b, vel * (b < 48 ? 0.62 : 0.85), len);
             const pool = this.pool(l, c).filter((m) => m >= l.lo + 9);
             if (!pool.length) return;
             const v = this.voicing(p, pool, n);
@@ -513,7 +539,7 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
       decay: sp('decay', true), size: sp('size', true), damp: sp('damp', true), low: sp('low', true), level: sp('level'),
       width: sp('width'), shimmer: sp('shimmer'), echoTime: lead.m.space.echoTime, echoBack: sp('echoBack'),
     },
-    tape: { eq: [0, 1, 2, 3, 4].map((i) => mixLin(keep.map((x) => x.m.tape.eq[i]), w)) as Tape['eq'], side: tp('side'), wow: tp('wow'), drive: tp('drive'), hiss: tp('hiss') },
+    tape: { eq: [0, 1, 2, 3, 4, 5].map((i) => mixLin(keep.map((x) => x.m.tape.eq[i] ?? 0), w)), sides: [0, 1, 2, 3].map((i) => mixLin(keep.map((x) => x.m.tape.sides?.[i] ?? 0), w)), side: tp('side'), wow: tp('wow'), drive: tp('drive'), hiss: tp('hiss') },
   };
 }
 

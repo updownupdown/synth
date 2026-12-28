@@ -50,10 +50,13 @@ def bands(x):
     return 10 * np.log10(np.array([p[:, b].mean() * len(b) for b in BANDS]) + 1e-9)
 
 
+EQ_LIMIT = (-14, 14)
+
+
 def eq_basis():
     f = CENTERS
     bell = lambda c, w: np.exp(-(np.log2(f / c) / w) ** 2)
-    return np.stack([1 / (1 + (f / 95) ** 2.2), bell(240, 1.1), bell(700, 1.1), bell(2200, 1.1), 1 / (1 + (5200 / f) ** 2.2)])
+    return np.stack([1 / (1 + (f / 95) ** 2.2), bell(240, 1.1), bell(700, 1.1), bell(2200, 1.1), 1 / (1 + (5200 / f) ** 2.2), bell(3600, 1.1)])
 
 
 def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5, ruler=None):
@@ -62,7 +65,7 @@ def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5, ruler=None):
     nl, ns = len(L), len(S)
     solo = np.full((nl, ns, len(BANDS)), -90.0)
     flat = copy.deepcopy(song)
-    flat['tape'] = {**song['tape'], 'eq': [0] * 5, 'hiss': -90, 'drive': 0}
+    flat['tape'] = {**song['tape'], 'eq': [0] * 6, 'hiss': -90, 'drive': 0}
     for l in range(nl):
         parts = []
         for s in range(ns):
@@ -81,7 +84,7 @@ def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5, ruler=None):
         care = np.sqrt(ruler.weight['timbre'][:k]) / ruler.scale['timbre'][:k]
         w = w ** 0.5 * (care / care.mean())[None]
     hiss = 10 * np.log10(np.array([len(b) for b in BANDS]) * 1.0) - 6  # a floor under everything
-    prior = np.array([[l['level'] + S[s]['on'][l['id']] for s in range(ns)] for l in L]) if song.get('fitted') else None
+    prior = np.array([[l['level'] + S[s]['on'].get(l['id'], -99) for s in range(ns)] for l in L]) if song.get('fitted') else None
 
     def unpack(v):
         return v[:nl], v[nl:nl + nl * ns].reshape(nl, ns), v[nl + nl * ns:]
@@ -106,8 +109,8 @@ def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5, ruler=None):
     rng = np.random.default_rng(1)
     for k in range(4):
         g0 = np.median(R.max(1) - solo.max(2), 1) - 6 + rng.normal(0, 4, nl) * (k > 0) if prior is None or k else prior.mean(1)
-        v0 = np.concatenate([g0, np.zeros(nl * ns), np.zeros(5)])
-        r = minimize(loss, v0, jac=True, method='L-BFGS-B', bounds=[(-60, 30)] * nl + [(-45, 20)] * (nl * ns) + [(-14, 14)] * 5, options={'maxiter': 600})
+        v0 = np.concatenate([g0, np.zeros(nl * ns), np.zeros(6)])
+        r = minimize(loss, v0, jac=True, method='L-BFGS-B', bounds=[(-60, 30)] * nl + [(-45, 20)] * (nl * ns) + [EQ_LIMIT] * 6, options={'maxiter': 600})
         if best is None or r.fun < best.fun:
             best = r
     g, d, eq = unpack(best.x)
@@ -158,7 +161,7 @@ def knobs(song):
         if l['follow'] and l['role'] not in ('hits', 'air', 'bass'):
             out += [('int', i, 'lo', 0, 3, 24, l['hi'] - 7), ('int', i, 'hi', 0, 3, l['lo'] + 7, 100)]
     out += [('hold', None, None, 1, .3, 1.8, 24)]
-    out += [('space', None, *k) for k in SPACE] + [('tape', None, *k) for k in TAPE] + [('eq', i, None, 0, 1.5, -14, 14) for i in range(5)]
+    out += [('space', None, *k) for k in SPACE] + [('tape', None, *k) for k in TAPE] + [('eq', i, None, 0, 1.5, -14, 14) for i in range(6)] + [('sides', i, None, 0, 2.5, -30, 14) for i in range(4)]
     return out
 
 
@@ -171,8 +174,8 @@ def get(song, k):
         return song['layers'][k[1]][k[2]]
     if k[0] == 'on':
         return song['scenes'][k[1]]['on'][k[2]]
-    if k[0] == 'eq':
-        return song['tape']['eq'][k[1]]
+    if k[0] in ('eq', 'sides'):
+        return song['tape'][k[0]][k[1]]
     return song[k[0]][k[2]]
 
 
@@ -190,8 +193,8 @@ def put(song, k, v):
         song['layers'][k[1]][k[2]] = v
     elif k[0] == 'on':
         song['scenes'][k[1]]['on'][k[2]] = v
-    elif k[0] == 'eq':
-        song['tape']['eq'][k[1]] = v
+    elif k[0] in ('eq', 'sides'):
+        song['tape'][k[0]][k[1]] = v
     else:
         song[k[0]][k[2]] = v
 
@@ -208,6 +211,105 @@ def sweep(song, rng):
         l[name] = float(f'{float(np.clip(v, lo, hi)):.3g}')
 
 
+def solve_sides(song, render, ruler, seed=7):
+    """Sets the width of each region to what the recording has. Two passes, since the regions overlap a little."""
+    c = copy.deepcopy(song)
+    want = np.median(ruler.refs[song['id']]['space'][:, ::2], 0)
+    for _ in range(2):
+        got = np.median(describe(render(parts_of(c), seed=seed))['space'][:, ::2], 0)
+        c['tape']['sides'] = [round(float(np.clip(s + 0.9 * (w - g), -30, 14)), 1) for s, w, g in zip(c['tape']['sides'], want, got)]
+    return c
+
+
+FLOOR = [('low', 35, 200), ('lowmid', 200, 700), ('mid', 700, 2500), ('high', 2500, 10000)]
+SPEED = [.28, .87, 2.5, 6, 13]
+
+
+def share_in(song, region):
+    """How much each layer can matter in a region: its loudness, if its notes or its brightness reach there."""
+    _, a, b = FLOOR[region]
+    out = []
+    for l in song['layers']:
+        lo, hi = 440 * 2 ** ((l['lo'] - 69) / 12), 440 * 2 ** ((l['hi'] - 69) / 12)
+        reach = 1.0 if lo < b and hi > a else 0.25 if lo < a and l['cut'] > a * .7 else 0.02
+        loud = max(l['level'] + c['on'].get(l['id'], -99) for c in song['scenes'])
+        out.append(reach * 10 ** (np.clip(loud, -40, 40) / 20))
+    out = np.array(out) + 1e-9
+    return out / out.sum()
+
+
+def nudge(song, X, ruler, rng):
+    """One change aimed at whatever separates the song most from its recording just now."""
+    worst, signed = [], []
+    for g in ('movement', 'attack', 'harmony', 'timbre'):
+        Y = ruler.refs[song['id']][g]
+        D = (X[g][:, None] - Y[None]) / ruler.scale[g]
+        near = (D ** 2 * ruler.weight[g]).sum(-1).argmin(1)
+        d = np.array([D[i, near[i]] for i in range(len(near))]).mean(0)
+        for k, v in enumerate(d):
+            if g == 'timbre' and k < len(BANDS):
+                continue  # the level solver looks after these
+            worst.append((g, k)); signed.append((v, v * v * ruler.weight[g][k] * W[g]))
+    p = np.array([c for _, c in signed]); p /= p.sum()
+    i = rng.choice(len(worst), p=p)
+    (g, k), over = worst[i], signed[i][0] > 0
+    z = abs(rng.normal()) * .7 + .3
+    L = song['layers']
+    pick = lambda region, ok=lambda l: True: (lambda w: L[rng.choice(len(L), p=w / w.sum())])(share_in(song, region) * np.array([1.0 if ok(l) else 1e-6 for l in L]))
+    held = lambda l: l['inst'] not in STRUCK and l['role'] != 'air'
+    clip = lambda l, key, v, lo, hi: l.__setitem__(key, float(f'{float(np.clip(v, lo, hi)):.3g}'))
+    if g == 'movement' and k < 20:
+        region, f = k // 5, SPEED[k % 5]
+        l = pick(region, held)
+        if over:
+            if k % 5 == 4: clip(l, 'grit', l['grit'] - .12 * z, 0, 1)
+            clip(l, 'depth', l['depth'] - .2 * z, 0, .95)
+            if k % 5 < 2: clip(l, 'every', l['every'] * np.exp(.3 * z), .4, 40)
+        else:
+            if k % 5 == 4: clip(l, 'grit', l['grit'] + .12 * z, 0, 1)
+            clip(l, 'waver', f * np.exp(rng.normal() * .25), .05, 14)
+            clip(l, 'depth', l['depth'] + .25 * z, 0, .95)
+    elif g == 'movement':
+        s = -1 if over else 1
+        for c in song['scenes']:
+            for q in c['on']:
+                if c['on'][q] > -60: c['on'][q] = round(float(np.clip(c['on'][q] * (1 + .25 * s * z), -50, 0)), 1)
+    elif g == 'attack' and k < 3:
+        l = pick(int(rng.integers(1, 4)), lambda l: l['role'] not in ('drone', 'air'))
+        clip(l, 'busy', l['busy'] + (-.2 if over else .2) * z, .05, 1)
+        if l['role'] in ('swell', 'line'): clip(l, 'every', l['every'] * np.exp((.25 if over else -.25) * z), .4, 40)
+    elif g == 'attack' and k < 7:
+        l = pick(k - 3, held)
+        clip(l, 'attack', l['attack'] * np.exp((.5 if over else -.5) * z), .002, 9)
+    elif g == 'attack':
+        l = pick(k - 7)
+        clip(l, 'release', l['release'] * np.exp((.5 if over else -.5) * z), .08, 14)
+    elif g == 'timbre':  # noise between the partials
+        l = pick(k - len(BANDS), lambda l: l['role'] == 'air') if rng.random() < .5 else None
+        if l: clip(l, 'level', l['level'] + (-3 if over else 3) * z, -60, 34)
+        else:
+            l = pick(k - len(BANDS), held); clip(l, 'grit', l['grit'] + (-.1 if over else .1) * z, 0, 1)
+    elif k in (6, 7):  # how fast the notes change
+        f = np.exp((.35 if over else -.35) * z)
+        put(song, ('hold',), 5.0 * f)
+        for l in L:
+            if l['role'] == 'drone': clip(l, 'every', l['every'] * f, .4, 40)
+    elif k == 8:
+        l = pick(int(rng.integers(0, 3)), lambda l: l['follow'] and l['role'] not in ('air', 'hits', 'bass'))
+        by = int(round((-3 if over else 3) * z))
+        if l['lo'] + by >= 24 and l['hi'] + by <= 100: l['lo'] += by; l['hi'] += by
+    elif k == 9:
+        l = pick(int(rng.integers(0, 3)), lambda l: l['follow'] and l['role'] not in ('air', 'hits', 'bass'))
+        by = max(1, int(round(3 * z)))
+        if over and l['hi'] - l['lo'] - 2 * by >= 7: l['lo'] += by; l['hi'] -= by
+        elif not over: l['lo'] = max(24, l['lo'] - by); l['hi'] = min(100, l['hi'] + by)
+    else:  # how many notes, and which intervals
+        l = pick(int(rng.integers(0, 3)), lambda l: l['role'] in ('drone', 'swell', 'chords', 'pulse'))
+        more = -1 if (over if k == 10 else rng.random() < .4) else 1
+        l['voices'] = int(np.clip(round(l['voices']) + more, 1, 9))
+    return f'{g}{k}'
+
+
 def parts_of(song, sec=15):
     return [{'moment': moment(song, i), 'sec': sec + 0.02} for i in range(len(song['scenes']))]
 
@@ -217,9 +319,9 @@ def evaluate(song, render, ruler, seed=7, sec=15):
     pk = np.abs(x).max()
     f = describe(x)
     if len(f['timbre']) == 0:
-        return -200, {}
+        return -200, {}, f
     s = ruler.score(f, song['id'])
-    return total(s) - (3 if pk > 0.97 else 0), s
+    return total(s) - (3 if pk > 0.97 else 0), s, f
 
 
 def main():
@@ -241,43 +343,59 @@ def main():
     ruler = Ruler(load_dir(refdir))
     render = Renderer(rend, name)
     t0 = time.time()
-    seeds = (seed, seed + 31)
+    seeds = (seed, seed + 31, seed + 62)
+    song['tape']['eq'] = (song['tape']['eq'] + [0])[:6]
+    song['tape'].setdefault('sides', [0, 0, 0, 0])
+
+    last = [None]  # measures of the last song judged in full
 
     def judge(c, bar=None):
-        """Mean score over two performances. The second is skipped when the first is already worse."""
-        a, d = evaluate(c, render, ruler, seeds[0])
-        if bar is not None and a <= bar[0] - 1.5:
-            return (a, a), -999, d
-        b_, d2 = evaluate(c, render, ruler, seeds[1])
-        return (a, b_), (a + b_) / 2, {g: (d[g] + d2[g]) / 2 for g in GROUPS if g in d and g in d2}
+        """Mean score over three performances. Stops early when the first ones are clearly worse."""
+        got, ds, xs = [], [], []
+        for n, sd in enumerate(seeds):
+            v, d, x = evaluate(c, render, ruler, sd)
+            got.append(v); ds.append(d); xs.append(x)
+            if bar is not None and n < 2 and np.mean(got) <= np.mean(bar[:n + 1]) - (2.5, 1)[n]:
+                return got, -999, d
+        last[0] = {g: np.concatenate([x[g] for x in xs]) for g in GROUPS}
+        return got, float(np.mean(got)), {g: float(np.mean([d[g] for d in ds])) for g in GROUPS}
 
     if not song.get('fitted'):
         song, _ = solve_levels(song, render, seed, ruler=ruler)
-        each, best, detail = judge(song)
-    else:
-        each, best, detail = judge(song)
-        if evals:  # start a new round from fresh levels if they are better
-            c, _ = solve_levels(song, render, seed, ruler=ruler)
-            e2, v, d = judge(c, each)
-            if v > best:
-                song, each, best, detail = c, e2, v, d
-    start = best
+    each, best, detail = judge(song)
+    start, seen = best, last[0]
+    if evals:  # start a new round from fresh levels if they are better
+        c, _ = solve_levels(song, render, seed, ruler=ruler)
+        e2, v, d = judge(c, each)
+        if v > best:
+            song, each, best, detail, seen = c, e2, v, d, last[0]
+    c = solve_sides(song, render, ruler, seed)
+    e2, v, d = judge(c, each)
+    if v > best:
+        song, each, best, detail, seen = c, e2, v, d, last[0]
     rng = np.random.default_rng(seed + len(name))
     ks = knobs(song)
     gain = np.ones(len(ks))
     scale = 1.0
+    hits = [0, 0]
     for e in range(evals):
-        if e and e % 40 == 0:  # moved filters change the balance, so solve levels again and keep it if it helps
+        if e and e % 25 == 0:  # moved filters change the balance, so solve levels again and keep it if it helps
             c, _ = solve_levels(song, render, seed, ruler=ruler)
+            c = solve_sides(c, render, ruler, seed)
             e2, v, d = judge(c, each)
             if v > best:
-                song, each, best, detail = c, e2, v, d
+                song, each, best, detail, seen = c, e2, v, d, last[0]
                 ks = knobs(song)
                 gain = np.ones(len(ks))
         c = copy.deepcopy(song)
         n = 1 + rng.poisson(max(1.0, len(ks) * 0.05))
         pick = rng.choice(len(ks), size=min(n, len(ks)), replace=False, p=gain / gain.sum())
-        if rng.random() < 0.3:
+        way = rng.random()
+        if way < 0.55:
+            for _ in range(1 + (rng.random() < .4)):
+                nudge(c, seen, ruler, rng)
+            pick = pick[:0]
+        elif way < 0.7:
             sweep(c, rng)
             pick = pick[:rng.integers(0, 3)]
         for i in pick:
@@ -287,17 +405,20 @@ def main():
             put(c, k, v * np.exp(z) if k[3] else v + z)
         e2, v, d = judge(c, each)
         if v > best:
-            song, each, best, detail = c, e2, v, d
+            song, each, best, detail, seen = c, e2, v, d, last[0]
+            hits[way < 0.55] += 1
             gain[pick] *= 1.5
             scale = min(1.6, scale * 1.15)
         else:
             gain[pick] *= 0.96
             scale = max(0.4, scale * 0.985)
-    check, cd = evaluate(song, render, ruler, seed + 100)
+    ch = [evaluate(song, render, ruler, seed + 100 + i) for i in range(2)]
+    check, cd = np.mean([x[0] for x in ch]), {g: np.mean([x[1][g] for x in ch]) for g in GROUPS}
+    check = float(check)
     render.close()
     song['score'] = {'fit': round(best, 1), 'check': round(check, 1), **{g: round(cd[g]) for g in GROUPS}}
     json.dump(song, open(os.path.join(outdir, name + '.json'), 'w'))
-    print(f"{name:22s} start {start:6.1f} fit {best:6.1f} new-seed {check:6.1f} | " + ' '.join(f'{g} {cd[g]:.0f}' for g in GROUPS) + f" | {time.time() - t0:.0f}s", flush=True)
+    print(f"{name:22s} start {start:6.1f} fit {best:6.1f} new-seed {check:6.1f} | " + ' '.join(f'{g} {cd[g]:.0f}' for g in GROUPS) + f" | {time.time() - t0:.0f}s, wins {hits[1]} aimed {hits[0]} random", flush=True)
 
 
 if __name__ == '__main__':

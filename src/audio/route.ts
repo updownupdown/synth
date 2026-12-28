@@ -15,7 +15,7 @@ export interface RouteStop {
   mix: Mix;
   /** Time spent here, crossings not included. The last stop goes on until something changes. */
   minutes: number;
-  /** Seconds the crossing from the previous stop takes (default 90). Unused on the first stop. */
+  /** Seconds the crossing from the previous stop takes (default 22). Unused on the first stop. */
   cross?: number;
   /** Sliders that differ here only. */
   with?: Partial<SynthParams>;
@@ -40,7 +40,7 @@ export interface CueSheet {
 }
 
 export const TURN = 80;
-const CROSS = 90;
+const CROSS = 22;
 const MOST = 5;
 
 /** Weights adding up to 1, unknown songs and crumbs left out. */
@@ -77,7 +77,7 @@ export class Route {
     this.stops = stops.map((s) => ({ ...s, mix: tidyMix(s.mix) }));
     let t = 0;
     this.stops.forEach((stop, i) => {
-      const cross = i ? Math.max(4, stop.cross ?? CROSS) : 0;
+      const cross = i ? Math.max(1, stop.cross ?? CROSS) : 0;
       const arrive = t + cross;
       const last = i === this.stops.length - 1;
       const leave = last ? Infinity : arrive + Math.max(0.1, stop.minutes) * 60;
@@ -196,7 +196,7 @@ export class Route {
           t += sceneSec(s[k].dur);
           k = k + 1 < s.length ? k + 1 : 1;
           if (t > end + 0.01 || (next && t >= end)) break;
-          add(t, 14);
+          add(t, 3.5);
         }
       } else {
         const start = leg.arrive - leg.cross;
@@ -207,10 +207,10 @@ export class Route {
           loop = { from: base, to: base + round };
           end = loop.to;
         }
-        for (let t = start + (Math.floor((leg.arrive - start) / TURN) + 1) * TURN; t < end || (!next && t <= end + 0.01); t += TURN) add(t, 18);
+        for (let t = start + (Math.floor((leg.arrive - start) / TURN) + 1) * TURN; t < end || (!next && t <= end + 0.01); t += TURN) add(t, 4.5);
       }
       if (next) {
-        const n = Math.max(3, Math.min(16, Math.round(next.cross / 6)));
+        const n = Math.max(2, Math.min(16, Math.round(next.cross / 1.5)));
         const step = next.cross / n;
         for (let j = 0; j < n; j++) add(leg.leave + j * step, step, leg.leave + (j + 1) * step);
       }

@@ -12,7 +12,9 @@ import type { HeldTable, SoundTable, StruckTable } from './tables';
 
 export const BLOCK = 128;
 export const SLOTS = 24;
-const VOICES = 72;
+const VOICES = 96;
+/** Voices kept free, so that a new note never has to cut a sounding one. */
+const SPARE = 8;
 const LINES = 16;
 const NOISE = 1 << 16;
 const TAU = Math.PI * 2;
@@ -50,6 +52,7 @@ class Voice {
   rise = 0;
   fall = 1;
   releasing = false;
+  leaving = false;
   gain = 0;
   data: Float32Array = EMPTY;
   dataR: Float32Array = EMPTY;
@@ -96,6 +99,12 @@ class Slot {
   used = false;
 }
 
+type Shape = ['low' | 'bell' | 'high', number];
+/** Where the tape's tone controls sit. */
+const TONE: Shape[] = [['low', 95], ['bell', 240], ['bell', 700], ['bell', 2200], ['high', 5200], ['bell', 3600]];
+/** Where the width controls sit. */
+const REGIONS: Shape[] = [['low', 170], ['bell', 370], ['bell', 1320], ['high', 2900]];
+
 class Biquad {
   b0 = 1; b1 = 0; b2 = 0; a1 = 0; a2 = 0;
   xl1 = 0; xl2 = 0; yl1 = 0; yl2 = 0; xr1 = 0; xr2 = 0; yr1 = 0; yr2 = 0;
@@ -119,6 +128,16 @@ class Biquad {
     this.b2 = (A * (A + 1 - d * (A - 1) * c - q)) / n;
     this.a1 = (d * -2 * (A - 1 + d * (A + 1) * c)) / n;
     this.a2 = (A + 1 + d * (A - 1) * c - q) / n;
+  }
+  one(X: Float32Array, n: number): void {
+    const { b0, b1, b2, a1, a2 } = this;
+    let { xl1, xl2, yl1, yl2 } = this;
+    for (let i = 0; i < n; i++) {
+      const x = X[i];
+      const y = b0 * x + b1 * xl1 + b2 * xl2 - a1 * yl1 - a2 * yl2;
+      xl2 = xl1; xl1 = x; yl2 = yl1; yl1 = y; X[i] = y;
+    }
+    this.xl1 = xl1; this.xl2 = xl2; this.yl1 = yl1 + 1e-18; this.yl2 = yl2;
   }
   run(L: Float32Array, R: Float32Array, n: number): void {
     const { b0, b1, b2, a1, a2 } = this;
@@ -321,8 +340,11 @@ export class SynthCore {
   private readonly wl = new Float32Array(BLOCK);
   private readonly wr = new Float32Array(BLOCK);
   private readonly room: Room;
-  private readonly eq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()];
-  private readonly eqDb = [0, 0, 0, 0, 0].map((v) => new Glide(v));
+  private readonly eq = TONE.map(() => new Biquad());
+  private readonly eqDb = TONE.map(() => new Glide(0));
+  private readonly wide = REGIONS.map(() => new Biquad());
+  private readonly wideDb = REGIONS.map(() => new Glide(0));
+  private readonly diff = new Float32Array(BLOCK);
   private eqDirty = 2;
   private readonly g = {
     decay: new Glide(4), size: new Glide(1), damp: new Glide(4000), low: new Glide(1), level: new Glide(0.5), shimmer: new Glide(0), roomWidth: new Glide(1), side: new Glide(1),
@@ -401,7 +423,8 @@ export class SynthCore {
   }
   setTape(p: Tape, sec = 0.3): void {
     const b = this.blocks(sec);
-    p.eq.forEach((db, i) => this.eqDb[i].set(db, b));
+    this.eqDb.forEach((g, i) => g.set(p.eq[i] ?? 0, b));
+    this.wideDb.forEach((g, i) => g.set(p.sides?.[i] ?? 0, b));
     this.eqDirty = Math.ceil(b) + 2;
     this.g.side.set(p.side, b); this.g.wow.set(p.wow, b); this.g.drive.set(p.drive, b); this.g.hiss.set(p.hiss <= -89 ? 0 : dbToGain(p.hiss), b);
   }
@@ -429,6 +452,24 @@ export class SynthCore {
     for (const v of this.voices) if (v.kind !== K.Off && (slot < 0 || v.slot === slot)) this.let(v, sec);
   }
 
+  /** Lets the faintest voices go, quickly but without a click, when nearly all are in use. */
+  private spare(): void {
+    let used = 0;
+    for (const v of this.voices) if (v.kind !== K.Off && !v.leaving) used++;
+    while (used > VOICES - SPARE) {
+      let least: Voice | null = null;
+      let score = Infinity;
+      for (const v of this.voices) {
+        if (v.kind === K.Off || v.leaving) continue;
+        const q = v.env * v.vel * this.slots[v.slot].level.v * (v.releasing ? 0.3 : 1) * (v.kind === K.Struck ? Math.exp(-v.age * 0.7) : 1);
+        if (q < score) { score = q; least = v; }
+      }
+      if (!least) return;
+      this.let(least, 0.08);
+      least.leaving = true;
+      used--;
+    }
+  }
   private let(v: Voice, sec: number): void {
     v.releasing = true;
     v.fall = Math.exp(-BLOCK / this.rate / Math.max(0.004, sec / 4.6));
@@ -450,7 +491,7 @@ export class SynthCore {
     const inst = s.inst;
     const hz = 440 * Math.pow(2, (n.midi - 69) / 12);
     v.slot = n.slot; v.midi = n.midi; v.vel = n.vel; v.born = this.frame; v.age = 0;
-    v.env = 0; v.gain = 0; v.releasing = false;
+    v.env = 0; v.gain = 0; v.releasing = false; v.leaving = false;
     v.l1 = v.l2 = v.r1 = v.r2 = v.n1 = v.n2 = v.n3 = v.n4 = 0;
     v.lfo = this.rnd() * TAU;
     v.lfoRate = 0.86 + this.rnd() * 0.28;
@@ -508,7 +549,7 @@ export class SynthCore {
     const wob = 1 - depth * (0.5 + 0.5 * Math.sin(v.lfo + 0.6 * Math.sin(v.lfo * 0.37)));
     const loud = Math.pow(v.vel, 1.4);
     let rub = 1;
-    if (s.grit.v > 0.005) {
+    if (s.grit.v > 0.005 && v.kind === K.Held) {
       // noise slowed to about 14 Hz, scaled to unit strength
       const kr = 1 - Math.exp(-TAU * 14 * sec);
       v.rough += kr * ((this.rnd() * 2 - 1) - v.rough);
@@ -681,6 +722,7 @@ export class SynthCore {
     const n = BLOCK;
     const { rate, lb, rb, dl, dr, sl, sr, el, er, wl, wr, g } = this;
     dl.fill(0); dr.fill(0); sl.fill(0); sr.fill(0); el.fill(0); er.fill(0);
+    this.spare();
     const end = (this.frame + n) / rate;
     while (this.queue.length && this.queue[0].t < end) this.start(this.queue.shift() as Note);
 
@@ -778,13 +820,15 @@ export class SynthCore {
     }
     if (this.eqDirty > 0) {
       this.eqDirty--;
-      const at: Array<['low' | 'bell' | 'high', number]> = [['low', 95], ['bell', 240], ['bell', 700], ['bell', 2200], ['high', 5200]];
-      for (let i = 0; i < 5; i++) this.eq[i].shape(at[i][0], at[i][1], this.eqDb[i].step(), rate);
+      for (let i = 0; i < TONE.length; i++) this.eq[i].shape(TONE[i][0], TONE[i][1], this.eqDb[i].step(), rate);
+      for (let i = 0; i < REGIONS.length; i++) this.wide[i].shape(REGIONS[i][0], REGIONS[i][1], this.wideDb[i].step(), rate);
     }
     for (const q of this.eq) q.run(dl, dr, n);
-    const same = (1 + g.side.step()) * 0.5;
-    const other = 1 - same;
-    if (other !== 0) for (let j = 0; j < n; j++) { const a = dl[j]; const b = dr[j]; dl[j] = a * same + b * other; dr[j] = b * same + a * other; }
+    const side = g.side.step() * 0.5;
+    const { diff } = this;
+    for (let j = 0; j < n; j++) { const a = dl[j]; const b = dr[j]; diff[j] = (a - b) * side; dl[j] = (a + b) * 0.5; }
+    for (const q of this.wide) q.one(diff, n);
+    for (let j = 0; j < n; j++) { const m = dl[j]; dl[j] = m + diff[j]; dr[j] = m - diff[j]; }
 
     const dv = g.drive.step();
     const pre = 1 + dv * 5;

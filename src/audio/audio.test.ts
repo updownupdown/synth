@@ -50,7 +50,7 @@ const LAYER: Layer = {
   waver: 0.2, depth: 0, grit: 0, width: 0.5, room: 0, echo: 0, drive: 0, colour: 0.4,
 };
 const ROOM = { decay: 3, size: 1, damp: 4000, low: 1, level: 0, width: 1, shimmer: 0, echoTime: 0.4, echoBack: 0.3 };
-const TAPE = { eq: [0, 0, 0, 0, 0] as [number, number, number, number, number], side: 1, wow: 0, drive: 0, hiss: -90 };
+const TAPE = { eq: [0, 0, 0, 0, 0, 0], sides: [0, 0, 0, 0], side: 1, wow: 0, drive: 0, hiss: -90 };
 
 describe('songs', () => {
   it('has 33 studies whose layers, scenes and numbers are complete', () => {
@@ -249,9 +249,9 @@ describe('a journey', () => {
     expect(r.place(0)).toMatchObject({ stop: 0, sec: 0, crossing: 0 });
     expect(r.place(630)).toMatchObject({ stop: 0, crossing: 0.5 });
     expect(r.place(660)).toMatchObject({ stop: 1, sec: 0, crossing: 0 });
-    expect(r.place(660 + 300 + 45)).toMatchObject({ stop: 1, crossing: 0.5 });
+    expect(r.place(660 + 300 + 11)).toMatchObject({ stop: 1, crossing: 0.5 });
     expect(r.place(1e6)).toMatchObject({ stop: 2, crossing: 0 });
-    for (const t of [0, 100, 610, 655, 700, 980, 5000]) { const p = r.place(t); expect(r.timeOf(p.stop, p.sec)).toBeCloseTo(t, 5); }
+    for (const t of [0, 100, 610, 655, 700, 965, 5000]) { const p = r.place(t); expect(r.timeOf(p.stop, p.sec)).toBeCloseTo(t, 5); }
   });
   it('always has weights that add up to one and accepts study ids', () => {
     expect(tidyMix({ 'study-atomos': 1, atomos: 1, pei: 2 })).toEqual({ atomos: 0.5, pei: 0.5 });
@@ -266,9 +266,9 @@ describe('a journey', () => {
       expect(cues.every((c, i) => c.at > from && (!i || c.at >= cues[i - 1].at))).toBe(true);
       expect(cues.filter((c) => c.at > loop.from).length).toBeGreaterThan(0);
       // between glides, the last cue is what the route says should sound
-      for (let t = from + 1; t < loop.to; t += 7) {
+      for (let t = from + 1.3; t < loop.to; t += 7) {
         const last = cues.filter((c) => c.at <= t).pop();
-        if (last && r.place(t).crossing === 0) expect(last.moment).toEqual(r.moment(t));
+        if (last && r.place(t).crossing === 0) expect([from, t, JSON.stringify(last.moment)]).toEqual([from, t, JSON.stringify(r.moment(t))]);
       }
       // going round lands on the same place
       expect(r.moment(loop.to + 1)).toEqual(r.moment(loop.from + 1));

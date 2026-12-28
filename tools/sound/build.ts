@@ -44,7 +44,7 @@ for (const s of SPECS) {
     harmony: { tonic, scale, home: s.home.split(' ').map((n) => mod(pc(n) - tonic)), chords: scenes[0].harmony!.chords!, hold: scenes[0].harmony!.hold! },
     layers: s.layers as Layer[],
     space: { decay: s.decay ?? 5, size: 1, damp: 3500, low: 1, level: -4, width: wide, shimmer: s.shimmer ?? 0.05, echoTime: s.echoTime ?? 0.5, echoBack: 0.35 },
-    tape: { eq: [0, 0, 0, 0, 0], side: 1, wow: 0.2, drive: 0.05, hiss: s.hiss ?? -60 },
+    tape: { eq: [0, 0, 0, 0, 0, 0], sides: [0, 0, 0, 0], side: 1, wow: 0.2, drive: 0.05, hiss: s.hiss ?? -60 },
     scenes, refs: found.map((f) => ({ band: f.band, side: f.side, sec: f.t1 - f.t0 })),
   });
 }

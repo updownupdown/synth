@@ -193,7 +193,7 @@ export class SynthEngine {
     this.director.selectStudy(null);
     this.mark = { t: begin, core: this.coreNow() };
     this.loader?.want(this.routeInstruments(), false);
-    this.aim(opts.sec ?? (opts.fresh ? 3 : 6), opts.fresh ?? false);
+    this.aim(opts.sec ?? (opts.fresh ? 0.8 : 1.5), opts.fresh ?? false);
     return this.getParams();
   }
 
@@ -233,7 +233,7 @@ export class SynthEngine {
     const p = this.getPlace();
     if (p) {
       const to = p.stop + by;
-      if (to >= 0 && to < this.route!.stops.length) this.travel(this.getRoute(), { from: { stop: to }, sec: 8 });
+      if (to >= 0 && to < this.route!.stops.length) this.travel(this.getRoute(), { from: { stop: to }, sec: 2 });
     } else if (d.study) this.jumpToStudySection((d.scene + by + d.study.sections.length) % d.study.sections.length);
     else this.selectRecipe((d.recipe + by + d.world.recipes.length) % d.world.recipes.length);
   }
@@ -253,21 +253,21 @@ export class SynthEngine {
     this.leave();
     this.director.selectWorld(worldId, recipe);
     this.touched = { ...this.director.world.recipes[this.director.recipe].with };
-    this.aim(4, true);
+    this.aim(1, true);
     return this.getParams();
   }
   selectRecipe(recipe: number): SynthParams {
     this.leave();
     this.director.selectWorld(this.director.world.id, recipe);
     this.touched = { ...this.director.world.recipes[this.director.recipe].with };
-    this.aim(10);
+    this.aim(2.5);
     return this.getParams();
   }
   selectSongStudy(id: string | null): SynthParams {
     this.leave();
     this.director.selectStudy(id);
     this.touched = id ? {} : { ...this.director.world.recipes[this.director.recipe].with };
-    this.aim(3, true);
+    this.aim(0.8, true);
     return this.getParams();
   }
   /** Leans the current song toward another one: 0 = this song, 1 = the other. */
@@ -275,14 +275,14 @@ export class SynthEngine {
     this.leave();
     const had = this.director.toward?.study.id;
     this.director.lean(id, amount);
-    this.aim(had === id ? 1.5 : 5);
+    this.aim(had === id ? 0.4 : 1.3);
   }
-  jumpToStudySection(i: number): void { this.leave(); this.director.jumpScene(i); this.aim(5); this.send({ k: 'replan' }); }
+  jumpToStudySection(i: number): void { this.leave(); this.director.jumpScene(i); this.aim(1.3); this.send({ k: 'replan' }); }
   jumpToSessionChapter(i: number): SynthParams | null {
     if (!this.director.jumpChapter(i)) return null;
     this.leave();
     this.touched = {};
-    this.aim(8);
+    this.aim(2);
     return this.getParams();
   }
   setSessionScope(scope: SessionScope): void { this.director.scope = scope; this.director.plan(); this.emit(); }
@@ -326,13 +326,13 @@ export class SynthEngine {
       } else if (next.evolveKeys) this.keyLock = null;
       else { const c = this.visible()[0]; if (c) this.keyLock = { tonic: c.tonic, scale: c.scale }; }
     }
-    if (moved || mood || lock) this.aim(moved ? 0.15 : 6);
+    if (moved || mood || lock) this.aim(moved ? 0.15 : 1.5);
   }
   /** Forgets changes: the ones made here, or all of them. */
   resetParams(where: 'everywhere' | 'here' = 'everywhere'): SynthParams {
     if (this.route) for (const s of where === 'here' ? [this.stopInCharge()] : this.route.stops) delete s.with;
     if (where === 'everywhere' || !this.route) this.touched = {};
-    this.aim(1.5);
+    this.aim(0.4);
     return this.getParams();
   }
   /** The stop a change made now belongs to: the nearer one while crossing. */
@@ -351,7 +351,7 @@ export class SynthEngine {
       await this.ensureStarted();
       window.clearTimeout(this.sleep);
       await this.ctx!.resume();
-      this.send({ k: 'gate', open: true, sec: 1.2 });
+      this.send({ k: 'gate', open: true, sec: 0.4 });
       this.playing = true;
       this.lastTick = performance.now();
       window.clearInterval(this.timer);
@@ -360,8 +360,8 @@ export class SynthEngine {
       this.playing = false;
       this.background.stop();
       window.clearInterval(this.timer);
-      this.send({ k: 'gate', open: false, sec: 0.9 });
-      this.sleep = window.setTimeout(() => { if (!this.playing) void this.ctx?.suspend(); }, 1300);
+      this.send({ k: 'gate', open: false, sec: 0.25 });
+      this.sleep = window.setTimeout(() => { if (!this.playing) void this.ctx?.suspend(); }, 450);
     }
     this.emit();
     return this.playing;

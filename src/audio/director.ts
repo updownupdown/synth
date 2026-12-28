@@ -9,7 +9,7 @@ import { buildSessionMetaArc, getWorldById } from './worlds';
 
 /** Seconds a movement of a world lasts, and how long the glide into the next one takes. */
 const MOVEMENT = 210;
-const GLIDE = 75;
+const GLIDE = 19;
 
 export class Director {
   study: SongStudyDef | null = null;
@@ -101,7 +101,7 @@ export class Director {
       if (this.scene < n - 1) this.scene++;
       else if (n > 2) this.scene = 1 + Math.floor(this.rnd() * (n - 2)); // round again, never back to the bare opening
       else this.scene = (this.scene + 1) % n;
-      return 14;
+      return 3.5;
     }
     const before = this.progress;
     this.age += s;
@@ -116,10 +116,10 @@ export class Director {
       const last = this.world.id;
       this.arc = this.arc.slice(1);
       this.enter(this.arc[0]);
-      if (this.world.id !== last) return 45 / Math.max(1, this.speed / 2);
+      if (this.world.id !== last) return 11 / Math.max(1, this.speed / 2);
     }
-    if (Math.floor(this.clock / 80) !== turn) return 18;
-    return Math.floor(this.progress * 12) !== Math.floor(before * 12) ? 7 : 0;
+    if (Math.floor(this.clock / 80) !== turn) return 4.5;
+    return Math.floor(this.progress * 12) !== Math.floor(before * 12) ? 2 : 0;
   }
 
   /** The songs in play and their weights. */
