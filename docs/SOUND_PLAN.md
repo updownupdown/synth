@@ -187,6 +187,13 @@ the real recording instead of a smoothed spectrum.
 - **Instruments that are in the recording and were missed.** A Symphonie Pathetique has a slow piano from half a minute
   in, and All Farewells Are Sudden a piano in its later parts. `heard.py` found the first by counting struck notes.
 
+- **Strings that switched on and off.** Every swell ended with its chord, all voices together, with a gap before the next
+  stroke. `gaps.py` plays each held part alone and found it in 12 songs. `Layer.legato` gives every voice its own bow:
+  strokes keep their length, last across chords their note belongs to, and the next begins before the last is gone.
+  A bow never starts just before a change it can't survive (that made stubs of notes). Parts of such songs also turn
+  into each other over 9 seconds instead of 3.5. The scores fell a little in Puppet, Bless This Morning Year and
+  Sometimes; it stays because James named the fault.
+
 `heard.py` scores only what James has pointed out by ear: how many notes begin, how fast and how loud, register,
 steps, swells, jumps in loudness, a low end that hits, clicks and roughness. It says in words what is furthest off,
 so read it first when a song sounds wrong. Furthest off on December 28: Atrus' Theme (too few notes), Catherine (James

@@ -216,13 +216,15 @@ export class Route {
           loop = { from: base, to: base + round };
           end = loop.to;
         }
+        // strings that are held should not seem to start or stop there
+        const turn = songById(ids[0]).layers.some((l) => l.legato) ? 9 : 3.5;
         let t = leg.arrive;
         let k = first;
         for (let guard = 0; guard < 5000 && s.length > 1; guard++) {
           t += sceneSec(s[k].dur);
           k = k + 1 < s.length ? k + 1 : 1;
           if (t > end + 0.01 || (next && t >= end)) break;
-          add(t, 3.5);
+          add(t, turn); // from one part of the song to the next
         }
       } else {
         const start = leg.arrive;

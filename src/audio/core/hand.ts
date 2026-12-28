@@ -197,7 +197,7 @@ export class Hand {
       struck.set(f.slot, [...(struck.get(f.slot) ?? []), m]);
       if (t < from - 0.02) continue;
       const vel = f.vel * arc * (quiet ? 0.86 : 1) * (0.92 + 0.16 * r()), dur = Math.max(0.3, Math.min(end - t, f.band === 0 ? sec * 1.05 : sec));
-      put(t, m, vel, dur);
+      put(t, m, m < 50 && h.soft ? vel * Math.pow(10, -h.soft / 28) : vel, dur);
       if (f.twin && m + 12 <= reach.hi + 5) put(t + 0.012, m + 12, vel * 0.8, dur);
     }
     if (h.tune) {

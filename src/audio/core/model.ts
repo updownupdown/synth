@@ -27,6 +27,8 @@ export interface HandSpec {
   fill: number[][];
   /** How faithfully the figure is repeated, 0..1. */
   keep: number;
+  /** How much quieter the lowest notes are struck (under D3), in dB. */
+  soft?: number;
   /** How freely time bends, 0 = strictly even. */
   free: number;
   /** The tune: its range, the part of the time it is heard, and how many notes an idea has. */
@@ -49,6 +51,8 @@ export type Role =
   | 'air'; // noise that drifts
 
 export interface Layer {
+  /** For the roles 'swell' and 'drone': bows that overlap, so the part never stops and starts. */
+  legato?: boolean;
   /** For the role 'hand'. */
   hand?: HandSpec;
   id: string;

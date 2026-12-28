@@ -438,7 +438,7 @@ export class Conductor {
                 if (q.bass !== m % 12 && !q.notes.includes(m % 12)) { dur = q.t - t + r() * 0.5 * Math.min(1, l.attack); break; }
               }
             }
-            if (r() < l.busy) this.put(p, t, m, 0.72 + 0.28 * r(), dur);
+            if (r() < l.busy) this.put(p, t, m, 0.72 + 0.28 * r(), dur, undefined, l.legato ? Math.max(l.release, Math.min(3.5, l.attack * 1.2)) : undefined); // it lets go as slowly as the next note comes
             p.due[i] = t + dur;
           }
         }
@@ -500,7 +500,54 @@ export class Conductor {
           p.held = v;
           p.next = q.t + q.len;
         }
-        while (p.next < until) {
+        if (l.legato && p.next < until) {
+          // every player has a bow of their own: strokes keep their tuned length, last across the changes of
+          // harmony their note belongs to, and the next one has begun before the last is gone
+          const n = Math.max(1, Math.round(l.voices));
+          for (let i = 0; i < n; i++) p.due[i] ??= p.next + (i * l.every * 0.6) / n;
+          for (let guard = 0; guard < 400; guard++) {
+            let i = 0;
+            for (let k = 1; k < n; k++) if (p.due[k] < p.due[i]) i = k;
+            const t = p.due[i];
+            if (t >= until) break;
+            const c = this.chordAt(t + 0.05)!;
+            const want = Math.max(1.5, l.every * (0.86 + 0.28 * r()));
+            // how long each note stays right, up to one stroke
+            const lasts = (m: number): number => {
+              if (!l.follow) return want;
+              for (const q of this.plan) {
+                if (q.t <= t + 0.05) continue;
+                if (q.t >= t + want) break;
+                if (q.bass !== m % 12 && !q.notes.includes(m % 12)) return q.t - t;
+              }
+              return want;
+            };
+            const near = p.held[i] ?? l.lo + ((l.hi - l.lo) * (i + 0.5)) / n;
+            const others = p.held.filter((_, k) => k !== i && k < n && p.due[k] > t + 0.3);
+            const pool = this.pool(l, c);
+            const longest = Math.max(...pool.map(lasts));
+            if (longest < want * 0.3) {
+              // the harmony is about to move on: the last bow is still fading, so this one waits for the new chord instead of a stub of a note
+              p.due[i] = Math.max(t + 0.05, t + longest + 0.25 * r());
+              continue;
+            }
+            const m = this.choose(p, pool.filter((q) => lasts(q) >= Math.min(longest, want * 0.75) - 0.01), near, others);
+            p.held[i] = m;
+            let len = Math.min(want, lasts(m));
+            for (const q of this.plan) { const d = q.t - t; if (d > want * 0.7 && d < want * 1.25 && lasts(m) >= Math.min(d, want) - 0.01) { len = d; break; } } // it turns with the harmony where one is near
+            const rise = Math.min(Math.max(l.attack, len * 0.28), 5, len * 0.45);
+            const fall = Math.min(Math.max(l.release, rise * 1.3), 7);
+            // together they still swell, in long waves that never come at quite the same distance
+            const u = t + len * 0.3;
+            const wave = 0.5 + 0.3 * Math.sin((TAU * u) / (l.every * 1.45) + p.slot) + 0.2 * Math.sin((TAU * u) / (l.every * 2.6) + 1.7 * p.slot);
+            const loud = (1 - 0.2 * l.busy * r()) * (0.45 + 0.55 * Math.max(0, wave));
+            this.put(p, t, m, loud * (0.85 + 0.15 * r()), len, rise, fall);
+            p.due[i] = t + Math.max(1, len - rise * 0.35); // the bows overlap
+          }
+          p.due.length = n; p.held.length = Math.min(p.held.length, n);
+          p.next = Math.min(...p.due);
+        }
+        while (!l.legato && p.next < until) {
           // a stroke belongs to one harmony: it starts with it and is over before the next one is heard
           const c = this.chordAt(p.next + 0.05)!;
           const left = l.follow ? c.t + c.dur - p.next : l.every * (0.88 + 0.24 * r());

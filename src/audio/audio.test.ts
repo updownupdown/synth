@@ -480,6 +480,23 @@ describe('the sound core', () => {
       for (const [slot, l] of layers) if (l.role === 'bass' && l.step <= 0) expect(notes.filter((n) => n.slot === slot).length, song.id).toBeLessThan(50);
     }
   });
+  it('never lets bowed parts marked legato stop and start again', () => {
+    let seen = 0;
+    for (const song of SONG_STUDIES) {
+      if ((song.song.breath?.depth ?? 0) >= 5) continue;
+      song.song.scenes.forEach((_, i) => {
+        const { notes, layers } = compose(momentOf(song.song, i), 90, 5 + i);
+        for (const [slot, l] of layers) {
+          if (l.role !== 'swell' || !l.legato) continue;
+          seen++;
+          const own = notes.filter((n) => n.slot === slot);
+          for (let t = 12; t < 80; t += 0.5) expect(own.some((n) => n.t <= t && n.t + n.dur + 0.5 * (n.release ?? 0) > t), `${song.id} ${l.id} silent at ${t}`).toBe(true);
+          for (const n of own) { expect(n.release ?? l.release, song.id).toBeGreaterThan(1.5); expect(n.dur, `${song.id} ${l.id} a stub at ${n.t}`).toBeGreaterThan(1); }
+        }
+      });
+    }
+    expect(seen).toBeGreaterThan(20);
+  });
   it('strikes a chord with the harmony, never just before or after it changes', () => {
     let near = 0;
     let all = 0;
