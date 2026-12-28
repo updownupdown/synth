@@ -64,6 +64,42 @@ Each song is rendered by the shipped code from settings in `songs.json`, on perf
 tuning never saw. Totals weigh the five groups 32/18/18/14/18, each held between -150 and 100.
 
 <!-- scores -->
+| song | v11 | now | timbre | movement | attack | space | harmony | nearest recording |
+|---|---|---|---|---|---|---|---|---|
+| all-farewells | 9 | **79** | 79 | 56 | 94 | 81 | 88 | itself |
+| noumenon | -4 | **79** | 85 | 80 | 85 | 63 | 76 | itself |
+| atomos | 26 | **78** | 75 | 86 | 112 | 55 | 72 | itself |
+| caden-cotard | 17 | **78** | 69 | 88 | 99 | 80 | 61 | itself |
+| midwayer | 64 | **77** | 105 | 101 | 41 | 75 | 48 | itself |
+| broken-harbors | 40 | **75** | 86 | 73 | 82 | 33 | 83 | itself |
+| atrus-theme | 13 | **75** | 67 | 74 | 63 | 91 | 92 | itself |
+| ballade-alain | -11 | **73** | 100 | 64 | 63 | 18 | 87 | itself |
+| atomos-v | -36 | **70** | 53 | 87 | 73 | 59 | 88 | itself |
+| lord-debussy | 21 | **69** | 67 | 52 | 74 | 92 | 64 | itself |
+| symphonie-pathetique | 38 | **69** | 69 | 33 | 84 | 77 | 86 | itself |
+| gateroom | -31 | **69** | 70 | 49 | 68 | 90 | 71 | itself |
+| for-steven | -10 | **65** | 93 | 54 | 71 | 20 | 57 | itself |
+| dont-bother | 24 | **62** | 63 | 67 | 80 | 84 | 20 | atomos |
+| dervish | 51 | **61** | 82 | 53 | 28 | 52 | 73 | itself |
+| first-sleep | -72 | **60** | 53 | 99 | 43 | 23 | 77 | itself |
+| wear-seatbelt | -57 | **60** | 35 | 109 | 27 | 57 | 105 | itself |
+| paris | 9 | **60** | 71 | 61 | 56 | 84 | 24 | itself |
+| bridgets-theme | 5 | **58** | 88 | 51 | 95 | -80 | 81 | caden-cotard |
+| proton-accel | -16 | **57** | 28 | 90 | 82 | 71 | 38 | itself |
+| sometimes | -39 | **57** | 79 | 69 | 95 | -25 | 30 | itself |
+| moiety-caves | -55 | **56** | 59 | 55 | 38 | 104 | 38 | atrus-theme |
+| dont-blow-it | -42 | **53** | 45 | 74 | 47 | 17 | 80 | itself |
+| pei | -25 | **53** | 35 | 41 | 96 | 80 | 32 | lord-debussy |
+| bless-morning | new | **52** | 83 | 86 | 25 | 17 | 19 | itself |
+| shade-wings | 18 | **50** | 85 | 41 | 19 | -11 | 74 | caden-cotard |
+| gehn-speaks | -17 | **49** | 45 | 48 | 57 | 57 | 44 | itself |
+| puppet | -22 | **47** | 51 | 43 | 39 | 46 | 51 | itself |
+| aegina-airlines | -80 | **46** | 77 | 53 | 57 | -3 | 12 | itself |
+| death-dominion | 13 | **45** | 19 | 52 | 89 | 86 | 8 | proton-accel |
+| impermanence | 5 | **42** | 91 | 39 | 13 | -27 | 42 | caden-cotard |
+| taco-de-macque | -32 | **30** | 55 | 35 | 53 | 4 | -20 | sometimes |
+| catherine | -22 | **23** | 31 | -37 | 8 | 89 | 30 | symphonie-pathetique |
+| **mean** | -7 | **60** | 66 | 61 | 62 | 47 | 55 | itself 24 of 33 |
 <!-- /scores -->
 
 Cost of the heaviest place in the app (three dense songs blended): 7.5% of one server core, 80 MB
