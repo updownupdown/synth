@@ -48,7 +48,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   study("study-atomos-v", "atomos-v", "Atomos V", "A Winged Victory for the Sullen", "Atomos", "#dfb97e",
     "A still reed chord with gently falling inner notes. Wide strings enter, then a deep bass that rocks between two notes."),
   study("study-all-farewells", "all-farewells", "All Farewells Are Sudden", "A Winged Victory for the Sullen", "A Winged Victory for the Sullen", "#c9a977",
-    "Strings and horn breathe in and out about every nine seconds over a deep floor. Nothing is struck."),
+    "Strings and horn breathe in and out about every nine seconds over a deep floor, almost to silence. Later a piano sets a chord on each swell."),
   study("study-lord-debussy", "lord-debussy", "Our Lord Debussy", "A Winged Victory for the Sullen", "The Undivided Five", "#d8be89",
     "Slow piano notes and bass, one every second and a half, with strings that rise behind them."),
   study("study-symphonie-pathetique", "symphonie-pathetique", "A Symphonie Pathetique", "A Winged Victory for the Sullen", "A Winged Victory for the Sullen", "#c9ad78",

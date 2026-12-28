@@ -474,6 +474,30 @@ describe('the sound core', () => {
     expect(narrow.length).toBeGreaterThan(50);
     expect(narrow.every((n) => Number.isFinite(n.midi))).toBe(true);
   });
+  it('strikes a chord with the harmony, never just before or after it changes', () => {
+    let near = 0;
+    let all = 0;
+    for (const song of SONG_STUDIES) {
+      song.song.scenes.forEach((_, i) => {
+        if (i > 2) return;
+        const m = momentOf(song.song, i);
+        const { notes, plan, layers } = compose(m, 60);
+        for (const [slot, l] of layers) {
+          if (l.role !== 'chords' || !l.follow || l.every < 1 || (m.breath?.depth ?? 0) >= 9) continue;
+          const first = [...new Set(notes.filter((n) => n.slot === slot && n.t > 1).map((n) => Math.round(n.t * 20) / 20))].sort((x, y) => x - y)
+            .filter((t, k, v) => k === 0 || t - v[k - 1] > 0.3);
+          for (const c of plan) {
+            if (c.t < 2 || c.t > 55) continue;
+            const d = Math.min(...first.map((t) => Math.abs(t - c.t)));
+            all++;
+            if (d > 0.2 && d < 1.2) near++;
+          }
+        }
+      });
+    }
+    expect(all).toBeGreaterThan(100);
+    expect(near / all).toBeLessThan(0.15); // it was 0.63 when chords kept their own time
+  });
   it('lets an old room ring out at its own pitch when the next one is another size', () => {
     const core = new SynthCore(RATE);
     core.setLayer(0, { ...LAYER, inst: 'sub', room: 1.4, width: 0, release: 0.05 }); core.setSpace({ ...ROOM, size: 0.7, decay: 6 }); core.setTape(TAPE); core.setMaster(1); core.setGate(true, 0.01);

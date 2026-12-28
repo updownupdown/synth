@@ -152,6 +152,18 @@ New in the engine: roles `pad` (held chords that move by the nearest step), `run
 wood), layer settings `tone`, `beat`, `slide` and `pump` (bellows). Bowed and blown sounds now play stretches of
 the real recording instead of a smoothed spectrum.
 
+- **A chord arrived, and another a second later.** Struck chords and swells kept their own clock. In 63% of the
+  changes the piano struck between 0.2 and 1.2 seconds away from the new harmony. Now the strike is the change.
+- **Aimless shifting.** The chord reader counted a note coming or going over one held chord as a new chord. James heard
+  it in Moiety Caves, where one low note is held and single pipe tones overlap above it. `calm.py` joins such
+  harmonies and moves how long they last halfway to a second, independent reading. The second judge preferred it.
+- **Quick moves between songs sounded broken**, because the ringing room was resized and the echo slid to its new time,
+  which bends pitch. A new room now opens while the old one rings out (`cross.ts` renders such moves).
+- **Held notes were too clean**, not too still: `held.py` found their slow and quick movement about right. Real ones
+  carry a little noise of bow, breath or felt that comes and goes with the note. `Layer.bow` adds it, `bowfit.py`
+  finds how much, and it is kept at 0.1 or less (0.05 where James heard harshness), because the score alone would
+  take more than sounds clean.
+
 Checks: `score.py` (one judge, used for tuning), `second.py` (another, never tuned against), `strikes.py` (how many
 notes begin, how fast, how loud), `long.py` (loudness over minutes, roughness, clicks), `breath.py`.
 None of them hears. James does.

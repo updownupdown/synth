@@ -137,6 +137,7 @@ export function holdOf(m: Moment, pick: number, rnd: () => number): number {
   const c = h.chords[pick];
   const dur = c?.sec ? c.sec * (0.92 + 0.16 * rnd()) : h.hold[0] + (h.hold[1] - h.hold[0]) * rnd();
   const beat = m.layers.find((l) => l.role === 'pulse' && l.step > 0);
+  if (beat && beat.step >= 1) return Math.max(2, Math.round(dur / beat.step)) * beat.step; // slow broken chords: a harmony is one figure, of any length
   return Math.max(0.8, beat ? Math.max(4, Math.round(dur / beat.step / 4) * 4) * beat.step : dur);
 }
 
@@ -498,8 +499,13 @@ export class Conductor {
           p.next = q.t + q.len;
         }
         while (p.next < until) {
-          const len = Math.max(0.8, l.every * (0.88 + 0.24 * r()));
-          const c = this.chordAt(p.next + len * 0.3)!;
+          let len = Math.max(0.8, l.every * (0.88 + 0.24 * r()));
+          if (l.follow) {
+            // it lets go where the harmony moves on, when that is near anyway
+            const q = this.plan.find((k) => k.t > p.next + len * 0.45 && k.t < p.next + len * 1.5);
+            if (q) len = Math.max(0.8, q.t - p.next);
+          }
+          const c = this.chordAt(p.next + Math.min(len, l.every) * 0.3)!;
           const v = this.voicing(p, this.pool(l, c), Math.max(1, Math.round(l.voices)));
           const loud = 1 - l.busy * 0.6 * r();
           v.forEach((m) => this.put(p, p.next + r() * 0.08 * len, m, loud * (0.85 + 0.15 * r()), len * (0.95 - 0.45 * l.busy), Math.min(l.attack, len * 0.55), Math.min(l.release, len)));
@@ -567,6 +573,15 @@ export class Conductor {
             if (!q || q.t + q.rise * q.len >= until) break;
             p.next = q.t + q.rise * q.len;
             len = q.len * (1 - q.rise) + 0.2;
+          }
+          else if (l.follow && l.every >= 1) {
+            // a new harmony and the chord that states it are one event: strike with the change, not a moment before or after it
+            const near = l.every * 0.55;
+            const q = this.plan.find((k) => k.t > p.next - 0.02 && k.t - p.next < near);
+            if (q) p.next = Math.max(p.next, q.t);
+            if (p.next >= until) break;
+            const then = this.plan.find((k) => k.t > p.next + near && k.t - p.next < len + near);
+            if (then) len = then.t - p.next;
           }
           const strike = (at: number, vel: number, n: number, low: boolean) => {
             const c = this.chordAt(at + 0.05)!;
