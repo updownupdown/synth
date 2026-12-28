@@ -27,16 +27,19 @@ import {
   computeStringLayerWeights,
   EGUITAR_ZONES,
   GLASS_ZONES,
+  GLOCK_ZONES,
   HARMONIUM_ZONES,
   HARP_ZONES,
   HORN_ZONES,
   MARIMBA_ZONES,
   ORGAN_ZONES,
   PIANO_ZONES,
+  REED_ZONES,
   SampleBank,
   selectNearestZone,
   STEELPAN_ZONES,
   VIOLA_ZONES,
+  VIOLIN_ZONES,
 } from './samples';
 import {
   createHannWindow,
@@ -45,7 +48,7 @@ import {
   StereoRingBuffer,
   synthesizePaulStretchCloud,
 } from './shimmer';
-import { applyHumanRubato, arrangeStudyBar, SONG_STUDIES } from './studies';
+import { applyHumanRubato, arrangeStudyBar, flattenStudyBars, SONG_STUDIES } from './studies';
 import { explainChordTheory, getChordVisualSpec } from './theory';
 import { encodeWavPCM16 } from './wav';
 import {
@@ -321,8 +324,8 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
   });
 });
 
-describe('Session -> 8 Album Worlds -> 20 Song Studies, Human Rubato & Chord Visuals (v8)', () => {
-  it('defines 8 cohesive Album Worlds (24 presets), 6 Instrument Voices, and 87 verified CC0/PD zones', () => {
+describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Rubato & Chord Visuals (v9)', () => {
+  it('defines 8 cohesive Album Worlds (24 presets), 6 Instrument Voices, and 103 verified CC0/PD zones', () => {
     expect(WORLDS).toHaveLength(8);
     expect(DRY_VOICES).toHaveLength(6);
     expect(TONE_MOODS).toHaveLength(6);
@@ -341,6 +344,9 @@ describe('Session -> 8 Album Worlds -> 20 Song Studies, Human Rubato & Chord Vis
     expect(CHIME_ZONES).toHaveLength(4);
     expect(STEELPAN_ZONES).toHaveLength(7);
     expect(EGUITAR_ZONES).toHaveLength(7);
+    expect(GLOCK_ZONES).toHaveLength(5);
+    expect(VIOLIN_ZONES).toHaveLength(6);
+    expect(REED_ZONES).toHaveLength(5);
     expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
     expect(HORN_ZONES.map((z) => z.midi)).toEqual([36, 43, 50, 57, 60]);
     expect(ORGAN_ZONES.map((z) => z.midi)).toEqual([36, 42, 48, 54, 66, 78]);
@@ -350,32 +356,48 @@ describe('Session -> 8 Album Worlds -> 20 Song Studies, Human Rubato & Chord Vis
     expect(CHIME_ZONES.map((z) => z.midi)).toEqual([60, 66, 72, 78]);
     expect(STEELPAN_ZONES.map((z) => z.midi)).toEqual([60, 64, 67, 69, 72, 76, 81]);
     expect(EGUITAR_ZONES.map((z) => z.midi)).toEqual([40, 45, 48, 51, 57, 60, 69]);
+    expect(GLOCK_ZONES.map((z) => z.midi)).toEqual([79, 84, 91, 96, 103]);
+    expect(VIOLIN_ZONES.map((z) => z.midi)).toEqual([55, 62, 69, 76, 83, 86]);
+    expect(REED_ZONES.map((z) => z.midi)).toEqual([60, 64, 72, 79, 84]);
 
     const bank = new SampleBank('./');
-    expect(bank.getState().total).toBe(87);
+    expect(bank.getState().total).toBe(103);
   });
 
-  it('defines all 20 measured reference Song Studies with human rubato phrasing', () => {
-    expect(SONG_STUDIES).toHaveLength(20);
+  it('defines all 32 whole-song multi-section Song Studies (excluding Bless This Morning Year) with human rubato', () => {
+    expect(SONG_STUDIES).toHaveLength(32);
+    expect(SONG_STUDIES.some((s) => s.id === 'study-bless-morning')).toBe(false);
+
     for (const st of SONG_STUDIES) {
-      expect(st.chords.length).toBeGreaterThanOrEqual(6);
-      const eventsBar0 = arrangeStudyBar(st, 0, st.chords[0]);
-      const eventsBar1 = arrangeStudyBar(st, 1, st.chords[1]);
-      if (st.id === 'study-dont-bother') {
-        expect(eventsBar0).toHaveLength(0); // Pure glacial drone, zero percussive attacks
-      } else {
-        expect(eventsBar0.length + eventsBar1.length).toBeGreaterThan(0);
+      expect(st.sections.length).toBeGreaterThanOrEqual(4);
+      const bars = flattenStudyBars(st);
+      expect(bars.length).toBeGreaterThanOrEqual(12);
+      const eventsBar0 = arrangeStudyBar(st, 0, bars[0].chord, bars[0].arrangement);
+      const eventsMid = arrangeStudyBar(st, Math.floor(bars.length / 2), bars[Math.floor(bars.length / 2)].chord, bars[Math.floor(bars.length / 2)].arrangement);
+      if (st.id !== 'study-dont-bother' && st.id !== 'study-broken-harbors') {
+        expect(eventsBar0.length + eventsMid.length).toBeGreaterThan(0);
       }
       for (const e of eventsBar0) {
         expect(e.timeMs).toBeGreaterThanOrEqual(0);
-        expect(e.timeMs).toBeLessThan(st.chords[0].durationMs);
+        expect(e.timeMs).toBeLessThan(bars[0].chord.durationMs);
       }
     }
 
-    const helios = SONG_STUDIES.find((s) => s.id === 'study-bless-morning')!;
-    const heliosEvents = arrangeStudyBar(helios, 0, helios.chords[0]);
-    expect(heliosEvents.some((e) => e.voice === 'pluck' && e.bendFromMidi !== undefined)).toBe(true);
-    expect(heliosEvents.some((e) => e.voice === 'pulse')).toBe(true);
+    // First Sleep exact 5-section arc: 124 BPM dry steelpan -> 0:30 distorted glock -> 2:02 soaring violins
+    const fs = SONG_STUDIES.find((s) => s.id === 'study-first-sleep')!;
+    expect(fs.bpm).toBe(124);
+    expect(fs.sections).toHaveLength(5);
+    const fsBars = flattenStudyBars(fs);
+    const fsSec1 = fsBars.find((b) => b.sectionIndex === 1)!;
+    const fsSec3 = fsBars.find((b) => b.sectionIndex === 3)!;
+    const glockEvents = arrangeStudyBar(fs, fsSec1.barIndex, fsSec1.chord, fsSec1.arrangement);
+    const violinEvents = arrangeStudyBar(fs, fsSec3.barIndex, fsSec3.chord, fsSec3.arrangement);
+    expect(glockEvents.some((e) => e.voice === 'glock' && (e.drive ?? 0) > 0.3)).toBe(true);
+    expect(violinEvents.some((e) => e.voice === 'violin')).toBe(true);
+
+    // Atomos I has 4 sections with high harmonium/organ oomph
+    const atomos = SONG_STUDIES.find((s) => s.id === 'study-atomos')!;
+    expect(atomos.sections).toHaveLength(4);
 
     // Human rubato introduces organic non-robotic micro-timing and velocity variance
     const flat = [
@@ -557,7 +579,12 @@ describe('Session -> 8 Album Worlds -> 20 Song Studies, Human Rubato & Chord Vis
     engine.selectSongStudy('study-first-sleep');
     expect(engine.getProgression()).toHaveLength(8);
     expect(engine.getProgression()[0].symbol).toBe('Em(add9)');
-    expect(engine.getProgression()[1].symbol).toBe('Cmaj7');
-    expect(engine.getProgression()[2].symbol).toBe('Am9');
+    expect(engine.getProgression()[1].symbol).toBe('Em7');
+    expect(engine.getProgression()[2].symbol).toBe('Cmaj7');
+
+    // Jumping directly to section 3 ("2:02 High Violin Climax") switches the progression & applies section mix patch
+    engine.jumpToStudySection(3);
+    expect(engine.getProgression()[0].symbol).toBe('Cmaj7');
+    expect(engine.getParams().droneMix).toBeGreaterThan(0.8);
   });
 });

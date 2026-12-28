@@ -1,30 +1,27 @@
 # synth — Handoff & Next Iterations
 
-This repo contains **v8** of **synth — Evolving Ambient & Chamber Soundworlds**, a phone-first, offline-capable Web Audio PWA featuring **all 20 measured reference Song Studies**, **8 Album Worlds (24 movements)**, a **100% Public Domain / CC0-1.0 87-file 320kbps studio sample library** (newly upgraded with real mid-side studio rubber-mallet steelpan + Renaissance 8' bellows harmonium & church pedal), a **human micro-rubato phrasing engine**, and a redesigned **glitch-free 2.5D/3D Harmonic Graph** & **bottom-transport spatial layout**.
+This repo contains **v9** of **synth — Evolving Ambient & Chamber Soundworlds**, a phone-first, offline-capable Web Audio PWA featuring **all 32 Whole-Song Multi-Section Reference Studies**, **8 Album Worlds (24 movements)**, a **100% Public Domain / CC0-1.0 103-file 320kbps studio sample library** (newly upgraded with **Full-Stop Renaissance Organ + Real Free-Reed Metal Harmonium Whine**, **Saturated Metallic Glockenspiel / Xylophone**, and **Soaring High Chamber Violins**), a **human micro-rubato phrasing engine**, and a **glitch-free 2.5D/3D Harmonic Graph** with **clickable Multi-Section Song Study navigation**.
 
 Live URL: https://updownupdown.github.io/synth/
 
-## What's Built (v8)
+## What's Built (v9)
 
 - `src/audio/` (framework-free, unit-tested in `src/audio/audio.test.ts` — 26/26 passing tests):
-  - `samples.ts` — **87-File 100% Public Domain / CC0-1.0 320kbps Stereo Pack** (`public/samples/`, DFT pitch-verified):
-    - **7× Studio Soft-Mallet Tenor Steel Drum (`jlearman.SteelDrum`, Public Domain / Unlicense):** mid-side stereo AT4033a+B3 Layer 2 mellow rubber mallet (`steel_c4` .. `steel_a5`), replacing GM steel drums so *First Sleep* and *Don't Blow It* retain singing `520–1500Hz` steelpan tone without calypso harshness or muffled synth airiness.
-    - **7× Renaissance 8' Bellows Organ / Harmonium & Open Church Pedal (`VCSL`, CC0-1.0):** (`harm_c2` .. `harm_c5`) delivering chest-resonating bellows-organ weight for *Atomos I*, *Greg Haines*, *Noumenon*, *Catherine's Theme*, and *Stars of the Lid*.
-    - Plus Knight Felt Upright Piano + key-bed/pedal foley, Chamber Cello & Viola Sections, Orchestral French Horn, Quiet Pipe Organ, Concert Clarinet, Clean Studio Electric Guitar (`Emilyguitar`), Outrigger Marimba, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes, and Concert Harp.
-  - `studies.ts` — **All 20 Measured Reference Song Studies** + **`applyHumanRubato()`** human expression engine (phrase-arch micro-timing, end-of-bar breath ritardando, and per-finger hand-weight velocity breathing):
-    - Stars of the Lid (*Don't Bother They're Here*), Greg Haines (*Caden Cotard*), Adam Wiltzie (*Bridget's Theme*), Cliff Martinez (*First Sleep*, *Is That What Everybody Wants*, *Don't Blow It*, *Hi Energy Proton Accelerator*), Goldmund (*Sometimes*), Hammock (*Pei*), Helios (*Bless This Morning Year* — retuned to measured E♭m/G♭ 61% low-mid warmth!), Max Richter (*They Will Shade Us With Their Wings*), Robyn Miller (*Catherine's Theme* — retuned to measured Gm 85% sub!), A Winged Victory for the Sullen (*Atomos I*, *Our Lord Debussy*, *A Symphonie Pathetique*), Joep Beving (*Noumenon*, *Impermanence*, *Midwayer*, *Paris s'enflamme*), and The Dead Texan (*Taco DE Macque*).
-  - `theory.ts` — **Plain-English Music Theory Decoder & Harmonic Quality Visual Classifier** (`getChordVisualSpec`): maps chord qualities (`m`, `maj7`, `add9`, `sus`, `ø7`, `5`) to distinct colors, geometric node shapes, and 2.5D depth cues.
-  - `engine.ts` — **8-Step Lookahead Queue (`QUEUE_LENGTH = 8`) + Synchronous Atomic State Emits** (eliminating timeline jumps and right-edge curve kinks), wired `HARMONIUM_ZONES` into both pedal and low-mid sustained voices, single musical warm LPF (`1480–3400Hz`) with intact `0.0s` rubber-mallet attack on `triggerMalletNote()`, live `manualOverrides` lock, zero-crackle `cancelAndHoldAtTime`, and 1s silent pause.
-- `src/components/LivingStage.tsx`, `src/App.tsx`, `src/styles.css`:
-  - **Removed top title/logo bar** for a clean, focused instrument layout.
-  - **Exact Vertical Spatial Hierarchy:**
-    1. **Top Row:** Left = **2.5D/3D Glitch-Free Harmonic Graph** (strict SVG `<clipPath>` & canvas bounds, zero black text borders, 8-step buffered smooth scrolling, single-color main curve, clean non-cheesy riding dot, subtle receding perspective floor & bottom fade, meaningful chord-quality color curtains & shapes, and real Bass/Mid/Top voiced-note lines) + **Collapsible Chord Theory Explainer** with smooth **0.5s fade-out → 0.5s fade-in** transition; Right = Simplified **`Acoustics`** panel combining **`Room` / `Hall` / `Cathedral` / `Cloud` / `Custom`** presets with sliders.
-    2. **Middle Band:** **Session Controls** + Library modal (`20 Song Studies` & `8 Album Worlds`).
-    3. **Lower Band:** **Instruments** (6 interactive live-pulsing voice sliders).
-    4. **Pinned Bottom Transport Bar:** **Play/Pause**, **Mute/Unmute + Volume slider**, **Save Mix**, **Sample Credits**, and mobile **Acoustics** drawer toggle.
+  - `samples.ts` — **103-File 100% Public Domain / CC0-1.0 320kbps Stereo Pack** (`public/samples/`, DFT pitch-verified & ear-auditioned):
+    - **5× Metallic Glockenspiel / Xylophone (`VCSL`, CC0-1.0):** (`glock_g4..glock_g6`, sounding MIDI `79..103`), routed through warm `WaveShaper` tube overdrive + `2550Hz` metallic presence for *First Sleep* (`0:30` & `2:10`) and Solaris bell sparkle.
+    - **6× High Chamber Violin Section (`VSCO-2-CE`, CC0-1.0):** (`violin_g3..violin_d6`, MIDI `55..86`), delivering soaring upper-register violins for *First Sleep* (`2:02` climax), *Atomos I* & *V*, *All Farewells Are Sudden*, and *Max Richter*.
+    - **Upgraded 5× Full-Stop Renaissance Organ (`VCSL`, CC0-1.0) + 5× Real Free-Reed Metal Harmonium Whine (`VCSL Hohner-Special20`, CC0-1.0):** (`harm_c3..c5` + `reed_c3..c5`), layered with `210Hz` chest oomph + `1280Hz` nasal reed formant + warm saturation so *Atomos I* finally has unmistakable bellows heft and vibrating free-reed whine!
+    - Plus 7× Studio Soft-Mallet Tenor Steel Drum (`jlearman.SteelDrum`), Knight Felt Upright Piano + Foley, Chamber Cello & Viola, Orchestral French Horn, Quiet Pipe Organ, Concert Clarinet, Clean Electric Guitar, Marimba, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes, and Concert Harp.
+  - `studies.ts` — **All 32 Whole-Song Multi-Section Reference Studies** (`sections: StudySection[]`, `flattenStudyBars()`, `arrangeStudyBar()`, `applyHumanRubato()`):
+    - **Dropped *Bless This Morning Year* (Helios)** per user decision.
+    - **Added all 13 newly supplied reference tracks** (AWVFTS *All Farewells Are Sudden* & *Atomos V*; Joep Beving *Dervish* & *For Steven*; Robyn Miller *Atrus' Theme*, *Gateroom*, *Moiety Caves*, *Gehn Speaks*; Cliff Martinez *Death Shall Have No Dominion* & *Wear Your Seatbelt*; Stars of the Lid *Broken Harbors*; The Dead Texan *Aegina Airlines* & *La Ballade D'alain Georges*).
+    - **Whole-Song Multi-Section Evolution:** Every study now progresses across 4–5 distinct sections (`Intro → Layer Entry / Build → Climax → Resolve`) with live `paramsPatch` instrument/acoustics shifts and arrangement changes — including exact 5-section *First Sleep* (`0:00 Dry Steelpan Intro` at crisp 124 BPM → `0:30 Distorted Metal Bell` → `1:30 Mid Strings Bloom` → `2:02 High Violin Climax` → `2:10 Metallic Bell Cadence`) and exact 4-section *Atomos I* (`0:00 Quiet Bellows Inhale` → `1:45 Reedy Harmonium Surge` → `4:45 Cathedral Brass & Violin Wall` → `7:30 Deep Sub Resolve`).
+  - `engine.ts` — Multi-section Song Study playback (`selectSongStudy`, `jumpToStudySection`), `'glock'` (`triggerGlockNote` with warm saturation) and `'violin'` (`triggerSoaringViolinNote`) voice dispatch, upgraded full-stop + free-reed harmonium synthesis in `triggerDroneVoice()`, `8`-step lookahead queue, live `manualOverrides` lock, zero-crackle `cancelAndHoldAtTime`, and exact `1.0s` silent pause.
+- `src/components/LivingStage.tsx` & `src/App.tsx`:
+  - **Clickable Multi-Section Song Study Pills** in the stage header (e.g., click straight to `0:30 Distorted Metal Bell` or `2:02 High Violin Climax` in *First Sleep*!) + dynamic `32` Studies & `103` CC0 sample credits display.
 
-## Recommended Next Iterations (v9)
+## Recommended Next Iterations (v10)
 
-1. **Continuous Morph Between Song Studies (2D/Macro Interpolation):** let users pick any 2 or 3 Song Studies (e.g. *First Sleep* ↔ *Atomos I* ↔ *Impermanence*) and continuously blend their exact instrument/acoustics/rubato DNA across the spaces in between.
-2. **Real Recorded Acoustic Slide Guitar & Bowed Double Bass Layers:** add CC0 acoustic/slide guitar and contrabass harmonics for even closer acoustic fidelity on *Helios* and *Hammock*.
-3. **Offline PWA Service Worker Pre-Cache:** pre-cache all 87 `public/samples/*.mp3` files for zero-latency airplane-mode listening.
+1. **Full Layout Overhaul (from user's selected v9 Mockup Concept):** Move the next-gen 3D Harmonic Graph full-width to the bottom directly above the redesigned Play bar (`Save / Credits` left, wider/taller hero `Play/Pause` center, `Mute + Volume` right), remove Library/Save modals in favor of inline panels/popovers, polish the Credits modal, and use single-panel tabs on mobile with the compact graph always pinned at the bottom.
+2. **Continuous Morph Between Song Studies:** Pick any 2–3 studies (e.g. *First Sleep* ↔ *Atomos I* ↔ *Impermanence*) and continuously interpolate their exact DSP/instrument/rubato DNA across the spaces in between.
+3. **Offline PWA Service Worker Pre-Cache:** Pre-cache all 103 `public/samples/*.mp3` files for zero-latency offline listening.

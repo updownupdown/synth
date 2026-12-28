@@ -23,13 +23,17 @@ export type PhrasingGrammar =
 
 export interface ScheduledNoteEvent {
   timeMs: number;
-  voice: 'piano' | 'mallet' | 'pluck' | 'clarinet' | 'chime' | 'pulse';
+  voice: 'piano' | 'mallet' | 'glock' | 'violin' | 'pluck' | 'clarinet' | 'chime' | 'pulse';
   midi: number;
   velocity: number;
   /** Optional swell-in flag (e.g., Hammock volume-pedal electric guitar swell). */
   swelled?: boolean;
-  /** Optional starting MIDI pitch for expressive slide/bend guitar glides (Helios). */
+  /** Optional starting MIDI pitch for expressive slide/bend guitar glides. */
   bendFromMidi?: number;
+  /** Optional warm tube-overdrive bite (0..1) for First Sleep's sharp distorted metallic glockenspiel. */
+  drive?: number;
+  /** Optional sustain duration in seconds for expressive soaring violin / clarinet melody notes. */
+  durSec?: number;
 }
 
 export interface MotifMemory {

@@ -37,6 +37,8 @@ interface LivingStageProps {
   driftSpeed: number;
   sessionArc: SessionArcChapter[];
   activeStudyId: string | null;
+  activeSectionIdx: number;
+  activeSectionName: string;
   manualOverrides: string[];
   params: SynthParams;
   progression: PlannedChordStep[];
@@ -50,6 +52,7 @@ interface LivingStageProps {
   onSelectWorld: (worldId: string, recipeIdx?: number) => void;
   onSelectRecipe: (recipeIdx: number) => void;
   onSelectStudy: (studyId: string | null) => void;
+  onJumpStudySection: (sectionIdx: number) => void;
   onJumpChapter: (index: number) => void;
   onChangeScope: (scope: SessionScope) => void;
   onChangeDriftSpeed: (mult: number) => void;
@@ -249,6 +252,8 @@ export function LivingStage({
   driftSpeed,
   sessionArc,
   activeStudyId,
+  activeSectionIdx,
+  activeSectionName,
   manualOverrides,
   params,
   progression,
@@ -262,6 +267,7 @@ export function LivingStage({
   onSelectWorld,
   onSelectRecipe,
   onSelectStudy,
+  onJumpStudySection,
   onJumpChapter,
   onChangeScope,
   onChangeDriftSpeed,
@@ -706,7 +712,29 @@ export function LivingStage({
                 </span>
               </div>
 
-              {!activeStudy && (
+              {activeStudy ? (
+                <div className="stage-movements" role="group" aria-label="Song study sections">
+                  {activeStudy.sections.map((sec, idx) => {
+                    const isCurrent = idx === activeSectionIdx;
+                    return (
+                      <button
+                        key={`${activeStudy.id}-sec-${idx}`}
+                        type="button"
+                        className={`recipe-pill ${isCurrent ? 'active' : ''}`}
+                        onClick={() => onJumpStudySection(idx)}
+                        title={`Jump to section: ${sec.name}`}
+                      >
+                        {sec.name}
+                      </button>
+                    );
+                  })}
+                  {activeSectionName && (
+                    <span className="recipe-status mono">
+                      Section {activeSectionIdx + 1}/{activeStudy.sections.length}
+                    </span>
+                  )}
+                </div>
+              ) : (
                 <div className="stage-movements">
                   {activeWorld.recipes.map((r, idx) => {
                     const isCurrent = idx === activeRecipeIdx;
@@ -1172,7 +1200,7 @@ export function LivingStage({
               {libraryTab === 'studies' ? (
                 <>
                   <p className="helper">
-                    All <strong>{SONG_STUDIES.length} reference tracks</strong> measured for key, spectral weight, tempo &amp; human micro-rubato — with random phrase generation off so you can evaluate tone and move between any soundworld.
+                    All <strong>{SONG_STUDIES.length} whole-song reference studies</strong> — each structured into distinct evolving sections (Intro → Build → Climax → Resolve) with custom instrument mixes, measured key, tempo &amp; micro-rubato.
                   </p>
                   <div className="library-grid">
                     {SONG_STUDIES.map((st) => {
@@ -1193,7 +1221,7 @@ export function LivingStage({
                             <span className="world-card-name serif">{st.title}</span>
                           </div>
                           <span className="world-rich-lineage mono">
-                            {st.artist} · {st.album} ({st.bpm} BPM)
+                            {st.artist} · {st.album} ({st.sections.length} sections · {st.bpm} BPM)
                           </span>
                           <p className="world-rich-desc">{st.summary}</p>
                         </button>

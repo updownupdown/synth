@@ -631,10 +631,10 @@ export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   },
   {
     id: 'hybrid-strings',
-    name: 'Chamber Cello, Viola, French Horn, Harmonium & Pipe Organ',
+    name: 'Chamber Cello, Viola, High Violins, French Horn & Re-Amped Harmonium',
     kind: 'hybrid-sample-live',
     license: 'CC0-1.0 · Versilian Studios VSCO-2-CE & VCSL',
-    notes: '11 cello & viola zones, 5 orchestral French horn sustains, 7 Renaissance 8’ bellows-organ/harmonium & open church pedal zones, and 6 quiet pipe organ zones (320kbps stereo).',
+    notes: '17 cello, viola & soaring violin section zones, 5 French horn zones, 7 full-stop Renaissance organ & open pedal zones, 5 vibrating metal free-reed harmonium whine zones, and 6 quiet pipe organ zones (320kbps stereo).',
   },
   {
     id: 'hybrid-clarinet',
@@ -645,10 +645,10 @@ export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   },
   {
     id: 'hybrid-steelpan-vibe',
-    name: 'Studio Tenor Steel Drum, Marimba, Chimes & Glass',
+    name: 'Studio Tenor Steel Drum, Saturated Glockenspiel, Marimba, Chimes & Glass',
     kind: 'hybrid-sample-live',
     license: 'Public Domain (Unlicense) jlearman.SteelDrum + CC0-1.0 Versilian VCSL',
-    notes: '7 mellow rubber-mallet mid-side stereo tenor steel drum zones paired with 6 Outrigger Marimba, 4 Hand Chimes, 5 Bowed Vibraphone, and 4 Bowed Wine Glass zones (320kbps stereo).',
+    notes: '7 rubber-mallet mid-side stereo tenor steel drum zones paired with 5 Glockenspiel metallic xylophone zones (with optional warm overdrive), 6 Outrigger Marimba, 4 Hand Chimes, 5 Bowed Vibraphone, and 4 Bowed Wine Glass zones.',
   },
   {
     id: 'hybrid-eguitar',

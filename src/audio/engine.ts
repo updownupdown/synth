@@ -22,19 +22,22 @@ import {
   computeStringLayerWeights,
   EGUITAR_ZONES,
   GLASS_ZONES,
+  GLOCK_ZONES,
   HARMONIUM_ZONES,
   HARP_ZONES,
   HORN_ZONES,
   MARIMBA_ZONES,
   ORGAN_ZONES,
   PIANO_ZONES,
+  REED_ZONES,
   SampleBank,
   type SampleBankState,
   STEELPAN_ZONES,
   VIOLA_ZONES,
+  VIOLIN_ZONES,
 } from './samples';
 import { synthesizePaulStretchCloud } from './shimmer';
-import { arrangeStudyBar, getSongStudyById, type SongStudyDef } from './studies';
+import { arrangeStudyBar, flattenStudyBars, getSongStudyById, type SongStudyDef } from './studies';
 import type {
   PlannedChordStep,
   ReverbSpace,
@@ -132,8 +135,12 @@ export interface EngineStateInfo {
   instrumentDrift: boolean;
   driftSpeed: number;
   sessionArc: SessionArcChapter[];
-  /** Non-null when playing a faithful, deterministic Song Study instead of Session auto-generation. */
+  /** Non-null when playing a faithful multi-section Song Study instead of Session auto-generation. */
   activeStudyId: string | null;
+  /** Active section name in a multi-section Song Study (e.g. "0:30 Distorted Metal Bell"). */
+  activeSectionName: string;
+  activeSectionIdx: number;
+  sectionCount: number;
   /** Parameter keys currently locked by manual user edits so Auto Drift never fights the user. */
   manualOverrides: string[];
 }
@@ -183,6 +190,9 @@ export class SynthEngine {
   private activeStudyId: string | null = null;
   private studyBarIndex = 0;
   private studyTotalBars = 0;
+  private activeSectionName = '';
+  private activeSectionIdx = 0;
+  private sectionCount = 0;
   private manualOverrides = new Set<keyof SynthParams>();
 
   // Hybrid CC0/CC-BY sample bank + mechanical foley + AudioWorklet shimmer/capture
@@ -403,10 +413,13 @@ export class SynthEngine {
 
   // ============== SESSION -> WORLD -> RECIPE & SONG STUDY CONTROLS ==============
 
-  /** Enters a faithful, deterministic Song Study (disables random phrase generation & Auto Drift). */
+  /** Enters a faithful multi-section Song Study (evolves through Intro -> Build -> Climax -> Resolve!). */
   selectSongStudy(studyId: string | null): SynthParams | null {
     if (!studyId) {
       this.activeStudyId = null;
+      this.activeSectionName = '';
+      this.activeSectionIdx = 0;
+      this.sectionCount = 0;
       this.manualOverrides.clear();
       this.rebuildUpcomingQueue(false);
       this.emitState();
@@ -420,8 +433,14 @@ export class SynthEngine {
     this.studyTotalBars = 0;
     this.manualOverrides.clear();
     this.activeScaleKey = study.params.scaleKey;
+    const firstSec = study.sections[0];
+    this.activeSectionName = firstSec?.name ?? '';
+    this.activeSectionIdx = 0;
+    this.sectionCount = study.sections.length;
+
     const nextParams: SynthParams = {
       ...study.params,
+      ...(firstSec?.paramsPatch ?? {}),
       source: this.params.source,
       master: this.params.master,
       allowedChords: [],
@@ -443,9 +462,50 @@ export class SynthEngine {
     return nextParams;
   }
 
+  /** Jumps cleanly to any section of the active multi-section Song Study (e.g. 0:30 Distorted Bell or 2:02 Climax!). */
+  jumpToStudySection(sectionIdx: number): void {
+    if (!this.activeStudyId) return;
+    const study = getSongStudyById(this.activeStudyId);
+    if (!study || sectionIdx < 0 || sectionIdx >= study.sections.length) return;
+    const flat = flattenStudyBars(study);
+    const hit = flat.find((b) => b.sectionIndex === sectionIdx);
+    if (!hit) return;
+
+    this.studyBarIndex = hit.barIndex;
+    this.studyTotalBars += 1;
+    this.activeSectionIdx = hit.sectionIndex;
+    this.activeSectionName = hit.sectionName;
+    this.sectionCount = study.sections.length;
+    this.progression = this.buildStudyQueue(study, this.studyBarIndex);
+
+    const merged: SynthParams = {
+      ...study.params,
+      ...hit.paramsPatch,
+      source: this.params.source,
+      master: this.params.master,
+      allowedChords: [],
+    };
+    for (const key of this.manualOverrides) {
+      (merged as unknown as Record<string, unknown>)[key] = this.params[key];
+    }
+    this.applyAudioParamsInternal(merged);
+    this.onParamsDrift?.(merged);
+
+    if (this.isAutoComposing) {
+      if (this.autoComposeTimer) window.clearTimeout(this.autoComposeTimer);
+      this.clearMelodyTimers();
+      this.triggerCurrentPlannedStep(true);
+    } else {
+      this.emitState();
+    }
+  }
+
   selectWorld(worldId: string, recipeIdx = 0): SynthParams {
     const world = getWorldById(worldId);
     this.activeStudyId = null;
+    this.activeSectionName = '';
+    this.activeSectionIdx = 0;
+    this.sectionCount = 0;
     this.manualOverrides.clear();
     this.activeWorldId = world.id;
     this.activeRecipeIdx = recipeIdx % world.recipes.length;
@@ -1396,25 +1456,43 @@ export class SynthEngine {
           if (violaHit) {
             const rate = violaHit.selection.playbackRate * Math.pow(2, spread / 1200);
             loopStoppers.push(
-              this.startCrossfadedSampleLoop(ctx, lpf, violaHit.buffer, rate, weights.viola * 0.9 * stringWeight)
+              this.startCrossfadedSampleLoop(ctx, lpf, violaHit.buffer, rate, weights.viola * 0.85 * stringWeight)
             );
           }
+          // Soaring High Chamber Violin Section (VSCO-2-CE CC0 — First Sleep 1:30/2:02, AWVFTS, Solaris, Richter!)
+          if ((midi >= 60 || p.formant >= 0.56) && this.sampleBank.hasAnyViolin()) {
+            let vMidi = midi;
+            while (vMidi < 55) vMidi += 12;
+            while (vMidi > 86) vMidi -= 12;
+            const vHit = this.sampleBank.getNearestLoadedZone(VIOLIN_ZONES, vMidi);
+            if (vHit) {
+              const vWeight =
+                Math.min(0.95, Math.max(0.22, (p.formant - 0.32) * 1.45) + (midi >= 67 ? 0.3 : 0)) *
+                stringWeight;
+              if (vWeight > 0.05) {
+                const rate = vHit.selection.playbackRate * Math.pow(2, (spread * 0.6) / 1200);
+                loopStoppers.push(
+                  this.startCrossfadedSampleLoop(ctx, lpf, vHit.buffer, rate, vWeight)
+                );
+              }
+            }
+          }
           // Warm Orchestral French Horn bloom (Stars of the Lid / AWVFTS / Greg Haines / Riven)
-          if (p.droneMix > 0.38 && p.formant < 0.62 && this.sampleBank.hasAnyHorn()) {
+          if (p.droneMix > 0.38 && p.formant < 0.68 && this.sampleBank.hasAnyHorn()) {
             let hornMidi = midi;
             while (hornMidi > 60) hornMidi -= 12;
             while (hornMidi < 36) hornMidi += 12;
             const hornHit = this.sampleBank.getNearestLoadedZone(HORN_ZONES, hornMidi);
             if (hornHit) {
               const hornAmt =
-                Math.max(0, 1 - p.formant * 1.15) *
+                Math.max(0, 1 - p.formant * 1.05) *
                 Math.min(1, (p.droneMix - 0.34) * 1.55) *
                 0.56 *
                 stringWeight;
               if (hornAmt > 0.04) {
                 const hornLp = ctx.createBiquadFilter();
                 hornLp.type = 'lowpass';
-                hornLp.frequency.value = 780 + p.brightness * 900;
+                hornLp.frequency.value = 920 + p.brightness * 1200;
                 hornLp.Q.value = 0.6;
                 hornLp.connect(lpf);
                 extraNodes.push(hornLp);
@@ -1430,33 +1508,73 @@ export class SynthEngine {
               }
             }
           }
-          // Breathing Renaissance 8' Bellows Harmonium body (Atomos I / Haines / Noumenon / SotL heft!)
-          if (p.subMix > 0.44 && p.formant < 0.58 && this.sampleBank.hasAnyHarmonium()) {
+          // Re-Amped Full-Stop Bellows Harmonium + Vibrating Free-Reed Whine (Atomos I, Atomos V, Haines, Noumenon!)
+          if (p.subMix > 0.44 && p.formant < 0.68 && this.sampleBank.hasAnyHarmonium()) {
             let hMidi = midi;
             while (hMidi < 42) hMidi += 12;
             while (hMidi > 72) hMidi -= 12;
             const harmHit = this.sampleBank.getNearestLoadedZone(HARMONIUM_ZONES, hMidi);
             if (harmHit) {
-              const harmAmt =
-                Math.min(0.64, (p.subMix - 0.38) * 0.96) *
-                Math.max(0.35, 1 - p.formant * 0.85) *
-                stringWeight;
+              const harmAmt = Math.min(0.84, (p.subMix - 0.34) * 1.15) * stringWeight;
               if (harmAmt > 0.04) {
+                // Warm bellows chest oomph (210Hz) + open reedy upper harmonics (NO 640Hz muffling!)
+                const bellowsEq = ctx.createBiquadFilter();
+                bellowsEq.type = 'peaking';
+                bellowsEq.frequency.value = 210;
+                bellowsEq.Q.value = 0.9;
+                bellowsEq.gain.value = 3.8;
+
                 const harmLp = ctx.createBiquadFilter();
                 harmLp.type = 'lowpass';
-                harmLp.frequency.value = 640 + p.brightness * 960;
-                harmLp.Q.value = 0.68;
-                harmLp.connect(lpf);
-                extraNodes.push(harmLp);
+                harmLp.frequency.value = 1350 + p.brightness * 2400;
+                harmLp.Q.value = 0.72;
+                bellowsEq.connect(harmLp).connect(lpf);
+                extraNodes.push(bellowsEq, harmLp);
                 loopStoppers.push(
                   this.startCrossfadedSampleLoop(
                     ctx,
-                    harmLp,
+                    bellowsEq,
                     harmHit.buffer,
                     harmHit.selection.playbackRate,
                     harmAmt
                   )
                 );
+              }
+            }
+            // Authentic Free-Reed Metal Whine layer (VCSL CC0 Hohner Free-Reed + nasal 1280Hz reed buzz + warm amp drive!)
+            if (p.subMix >= 0.68 && this.sampleBank.hasAnyReed()) {
+              let rMidi = midi;
+              while (rMidi < 57) rMidi += 12;
+              while (rMidi > 84) rMidi -= 12;
+              const reedHit = this.sampleBank.getNearestLoadedZone(REED_ZONES, rMidi);
+              if (reedHit) {
+                const reedAmt = Math.min(0.56, (p.subMix - 0.58) * 1.25) * (0.55 + p.warmth * 0.6) * stringWeight;
+                if (reedAmt > 0.03) {
+                  const reedDrive = ctx.createGain();
+                  reedDrive.gain.value = 1.6 + p.warmth * 1.1;
+                  const reedShaper = ctx.createWaveShaper();
+                  reedShaper.curve = makeFixedTapeCurve(1024);
+                  const reedFormant = ctx.createBiquadFilter();
+                  reedFormant.type = 'peaking';
+                  reedFormant.frequency.value = 1280;
+                  reedFormant.Q.value = 1.35;
+                  reedFormant.gain.value = 4.6;
+                  const reedLp = ctx.createBiquadFilter();
+                  reedLp.type = 'lowpass';
+                  reedLp.frequency.value = 1750 + p.brightness * 1850;
+                  reedLp.Q.value = 0.7;
+                  reedDrive.connect(reedShaper).connect(reedFormant).connect(reedLp).connect(lpf);
+                  extraNodes.push(reedDrive, reedShaper, reedFormant, reedLp);
+                  loopStoppers.push(
+                    this.startCrossfadedSampleLoop(
+                      ctx,
+                      reedDrive,
+                      reedHit.buffer,
+                      reedHit.selection.playbackRate,
+                      reedAmt
+                    )
+                  );
+                }
               }
             }
           }
@@ -1820,6 +1938,136 @@ export class SynthEngine {
       p.release,
       this.hammerBuf
     );
+  }
+
+  /**
+   * Triggers a bright, sharp, slightly overdriven metallic Glockenspiel / Metal Xylophone note
+   * (Cliff Martinez First Sleep 0:30 & 2:10 counter-voice, Wear Your Seatbelt, Death Shall Have No Dominion!).
+   */
+  triggerGlockNote(midi: number, velocity = 0.62, drive = 0.55): void {
+    if (!this.ctx || !this.voiceBus) return;
+    const p = this.params;
+    if (p.malletMix <= 0.015) return;
+    this.pulseVoice('malletMix', Math.min(1, p.malletMix * velocity * 1.15));
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vel = Math.max(0.15, Math.min(1, velocity));
+    let gMidi = midi;
+    while (gMidi < 74) gMidi += 12;
+    while (gMidi > 100) gMidi -= 12;
+
+    const hit =
+      p.source === 'hybrid' && this.sampleBank.hasAnyGlock()
+        ? this.sampleBank.getNearestLoadedZone(GLOCK_ZONES, gMidi)
+        : null;
+
+    if (hit) {
+      const src = ctx.createBufferSource();
+      src.buffer = hit.buffer;
+      src.playbackRate.value = hit.selection.playbackRate * Math.pow(2, (Math.random() * 2.4 - 1.2) / 1200);
+
+      // Subtle warm tube-overdrive bite (gives First Sleep's exact sharp distorted metallic character!)
+      const preDrive = ctx.createGain();
+      preDrive.gain.value = 1.0 + Math.max(0, Math.min(1, drive)) * 2.6;
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = makeFixedTapeCurve(1024);
+      shaper.oversample = '2x';
+
+      const brightPeak = ctx.createBiquadFilter();
+      brightPeak.type = 'peaking';
+      brightPeak.frequency.value = 2550;
+      brightPeak.Q.value = 1.1;
+      brightPeak.gain.value = 3.2;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 3800 + p.brightness * 3600;
+      lp.Q.value = 0.6;
+
+      const g = ctx.createGain();
+      const dur = Math.min(3.1, Math.max(0.6, hit.buffer.duration / hit.selection.playbackRate - 0.04));
+      const amp = p.malletMix * 0.42 * vel;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.2, dur - 0.05));
+      g.gain.linearRampToValueAtTime(0, now + dur);
+
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.62, Math.min(0.62, ((gMidi - 84) / 14) * 0.65));
+
+      src.connect(preDrive).connect(shaper).connect(brightPeak).connect(lp).connect(g).connect(pan).connect(this.voiceBus);
+      src.start(now);
+      src.stop(now + dur + 0.04);
+      window.setTimeout(() => {
+        preDrive.disconnect();
+        shaper.disconnect();
+        brightPeak.disconnect();
+        lp.disconnect();
+        g.disconnect();
+        pan.disconnect();
+      }, (dur + 0.2) * 1000);
+      return;
+    }
+
+    // Fallback to hand chime if glock zones haven't decoded yet
+    this.triggerChimeNote(gMidi - 12, vel);
+  }
+
+  /**
+   * Triggers a clear, expressive soaring Chamber Violin phrase swell (First Sleep 1:30 & 2:02, Atomos I climax, Solaris).
+   */
+  triggerSoaringViolinNote(midi: number, velocity = 0.68, durSec = 3.6): void {
+    if (!this.ctx || !this.voiceBus) return;
+    const p = this.params;
+    if (p.droneMix <= 0.03) return;
+    this.pulseVoice('droneMix', Math.min(1, p.droneMix * velocity * 1.1));
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vel = Math.max(0.18, Math.min(1, velocity));
+    let vMidi = midi;
+    while (vMidi < 60) vMidi += 12;
+    while (vMidi > 86) vMidi -= 12;
+
+    const hit =
+      p.source === 'hybrid' && this.sampleBank.hasAnyViolin()
+        ? this.sampleBank.getNearestLoadedZone(VIOLIN_ZONES, vMidi)
+        : null;
+    if (!hit) return;
+
+    const src = ctx.createBufferSource();
+    src.buffer = hit.buffer;
+    src.playbackRate.value = hit.selection.playbackRate * Math.pow(2, (Math.random() * 2.5 - 1.25) / 1200);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2600 + p.brightness * 3000;
+    lp.Q.value = 0.65;
+
+    const dur = Math.min(Math.max(1.2, durSec), Math.max(1.2, hit.buffer.duration / hit.selection.playbackRate - 0.1));
+    const atk = Math.min(0.75, dur * 0.28);
+    const rel = Math.min(0.95, dur * 0.34);
+    const amp = p.droneMix * 0.32 * vel;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(amp, now + atk);
+    g.gain.setValueAtTime(amp * 0.92, now + Math.max(atk, dur - rel));
+    g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(atk + 0.1, dur - 0.05));
+    g.gain.linearRampToValueAtTime(0, now + dur);
+
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = Math.max(-0.55, Math.min(0.55, (Math.random() - 0.5) * 0.7));
+
+    src.connect(lp).connect(g).connect(pan).connect(this.stringsBus ?? this.voiceBus);
+    src.start(now, 0.12);
+    src.stop(now + dur + 0.05);
+    window.setTimeout(() => {
+      lp.disconnect();
+      g.disconnect();
+      pan.disconnect();
+    }, (dur + 0.2) * 1000);
   }
 
   /**
@@ -2569,18 +2817,41 @@ export class SynthEngine {
   private triggerCurrentPlannedStep(playHeadNow = false): void {
     if (!this.isAutoComposing) return;
 
-    // A. FAITHFUL SONG STUDY MODE (deterministic arrangement with human rubato!)
+    // A. FAITHFUL MULTI-SECTION SONG STUDY MODE (full song arc: Intro -> Layer Entry -> Build -> Climax -> Resolve!)
     if (this.activeStudyId) {
       const study = getSongStudyById(this.activeStudyId);
       if (study) {
+        const flat = flattenStudyBars(study);
         if (!playHeadNow) {
-          this.studyBarIndex = (this.studyBarIndex + 1) % study.chords.length;
+          this.studyBarIndex = (this.studyBarIndex + 1) % flat.length;
           this.studyTotalBars++;
         }
+        const barInfo = flat[this.studyBarIndex % flat.length];
+        const prevSec = this.activeSectionIdx;
+        this.activeSectionIdx = barInfo.sectionIndex;
+        this.activeSectionName = barInfo.sectionName;
+        this.sectionCount = study.sections.length;
+
+        // Smoothly shift instrument mix & acoustics when entering a new song section (respecting manualOverrides!)
+        if (playHeadNow || barInfo.sectionIndex !== prevSec) {
+          const merged: SynthParams = {
+            ...study.params,
+            ...barInfo.paramsPatch,
+            source: this.params.source,
+            master: this.params.master,
+            allowedChords: [],
+          };
+          for (const key of this.manualOverrides) {
+            (merged as unknown as Record<string, unknown>)[key] = this.params[key];
+          }
+          this.applyAudioParamsInternal(merged);
+          this.onParamsDrift?.(merged);
+        }
+
         this.progression = this.buildStudyQueue(study, this.studyBarIndex);
         this.phraseStepIndex = 0;
 
-        const studyChord = study.chords[this.studyBarIndex];
+        const studyChord = barInfo.chord;
         const step = this.progression[0];
         const p = this.params;
         this.activeScaleKey = studyChord.scaleKey;
@@ -2598,10 +2869,12 @@ export class SynthEngine {
         this.emitState(step.label, step.roman, step.symbol, step.feeling);
         void this.playChord(studyChord.midi, step.label, step.roman, true, step.symbol, step.feeling, true);
 
-        const events = arrangeStudyBar(study, this.studyBarIndex, {
-          ...studyChord,
-          durationMs: chordMs,
-        });
+        const events = arrangeStudyBar(
+          study,
+          this.studyBarIndex,
+          { ...studyChord, durationMs: chordMs },
+          barInfo.arrangement
+        );
         for (const ev of events) {
           const id = window.setTimeout(() => {
             if (!this.isAutoComposing || !this.outputAwake) return;
@@ -2611,6 +2884,12 @@ export class SynthEngine {
                 break;
               case 'mallet':
                 this.triggerMalletNote(ev.midi, ev.velocity);
+                break;
+              case 'glock':
+                this.triggerGlockNote(ev.midi, ev.velocity, ev.drive ?? 0.58);
+                break;
+              case 'violin':
+                this.triggerSoaringViolinNote(ev.midi, ev.velocity, ev.durSec ?? 3.6);
                 break;
               case 'pluck':
                 this.triggerPluckNote(ev.midi, ev.velocity, Boolean(ev.swelled), ev.bendFromMidi);
@@ -2700,6 +2979,12 @@ export class SynthEngine {
             break;
           case 'mallet':
             this.triggerMalletNote(ev.midi, ev.velocity);
+            break;
+          case 'glock':
+            this.triggerGlockNote(ev.midi, ev.velocity, ev.drive ?? 0.55);
+            break;
+          case 'violin':
+            this.triggerSoaringViolinNote(ev.midi, ev.velocity, ev.durSec ?? 3.6);
             break;
           case 'pluck':
             this.triggerPluckNote(ev.midi, ev.velocity, Boolean(ev.swelled), ev.bendFromMidi);
@@ -2817,6 +3102,9 @@ export class SynthEngine {
       driftSpeed: this.driftSpeed,
       sessionArc: [...this.sessionArc],
       activeStudyId: this.activeStudyId,
+      activeSectionName: this.activeSectionName,
+      activeSectionIdx: this.activeSectionIdx,
+      sectionCount: this.sectionCount,
       manualOverrides: Array.from(this.manualOverrides),
     });
   }

@@ -199,6 +199,8 @@ export default function App() {
   const [driftSpeed, setDriftSpeed] = useState(1);
   const [sessionArc, setSessionArc] = useState<SessionArcChapter[]>([]);
   const [activeStudyId, setActiveStudyId] = useState<string | null>(null);
+  const [activeSectionIdx, setActiveSectionIdx] = useState(0);
+  const [activeSectionName, setActiveSectionName] = useState('');
   const [manualOverrides, setManualOverrides] = useState<string[]>([]);
 
   const [autoComposing, setAutoComposing] = useState(false);
@@ -209,7 +211,7 @@ export default function App() {
   const [sampleState, setSampleState] = useState<SampleBankState>({
     status: 'idle',
     loaded: 0,
-    total: 87,
+    total: 103,
   });
 
   const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches(initialParams));
@@ -246,6 +248,8 @@ export default function App() {
       setDriftSpeed(info.driftSpeed);
       setSessionArc(info.sessionArc);
       setActiveStudyId(info.activeStudyId);
+      setActiveSectionIdx(info.activeSectionIdx);
+      setActiveSectionName(info.activeSectionName);
       setManualOverrides(info.manualOverrides);
     };
     engine.onParamsDrift = (drifted) => {
@@ -380,6 +384,14 @@ export default function App() {
     }
   };
 
+  const handleJumpStudySection = (sectionIdx: number) => {
+    const eng = engineRef.current;
+    if (!eng || !activeStudy) return;
+    eng.jumpToStudySection(sectionIdx);
+    const sec = activeStudy.sections[sectionIdx];
+    if (sec) notify(`Section: ${sec.name}`);
+  };
+
   const handleJumpChapter = (idx: number) => {
     const eng = engineRef.current;
     if (!eng) return;
@@ -473,7 +485,7 @@ export default function App() {
         ? `320kbps studio pack ready (${sampleState.loaded}/${sampleState.total})`
         : sampleState.status === 'loading'
           ? `Loading 320kbps pack (${sampleState.loaded}/${sampleState.total})…`
-          : `87 CC0 / Public Domain samples load on play`;
+          : `103 CC0 / Public Domain samples load on play`;
 
   const sampleDotClass =
     params.source === 'synth' ? 'synth' : sampleState.status === 'ready' ? 'ready' : 'loading';
@@ -741,6 +753,8 @@ export default function App() {
           driftSpeed={driftSpeed}
           sessionArc={sessionArc}
           activeStudyId={activeStudyId}
+          activeSectionIdx={activeSectionIdx}
+          activeSectionName={activeSectionName}
           manualOverrides={manualOverrides}
           params={params}
           progression={progression}
@@ -754,6 +768,7 @@ export default function App() {
           onSelectWorld={handleSelectWorld}
           onSelectRecipe={handleSelectRecipe}
           onSelectStudy={(id) => void handleSelectStudy(id)}
+          onJumpStudySection={handleJumpStudySection}
           onJumpChapter={handleJumpChapter}
           onChangeScope={(sc) => {
             engineRef.current?.setSessionScope(sc);
@@ -954,7 +969,7 @@ export default function App() {
             </div>
             <div className="compact-modal-body">
               <p className="helper">
-                All 87 bundled 320kbps studio samples are strictly permissive CC0-1.0 / Public Domain (Unlicense). Zero copyrighted audio is ever bundled.
+                All 103 bundled 320kbps studio samples are strictly permissive CC0-1.0 / Public Domain (Unlicense). Zero copyrighted audio is ever bundled.
               </p>
               <div className="credits-list">
                 {VOICE_CREDITS.map((vc) => (

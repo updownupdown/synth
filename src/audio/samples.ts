@@ -1,17 +1,17 @@
 /**
- * Hybrid 100% CC0-1.0 / Public Domain Studio Sample Manifest, Zone Mapper & Async Loader (v8 320kbps Pack).
+ * Hybrid 100% CC0-1.0 / Public Domain Studio Sample Manifest, Zone Mapper & Async Loader (v9 320kbps Pack).
  *
- * All 87 bundled samples are strictly permissive Public Domain / CC0-1.0,
+ * All 103 bundled samples are strictly permissive Public Domain / CC0-1.0,
  * 320kbps CBR 44.1kHz stereo, 28–32Hz subsonic high-passed, peak-balanced, and DFT pitch-verified:
  *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (CC0-1.0)
- *  - Chamber Cello & Viola Sections (susvib v1): Versilian Studios VSCO-2-CE (CC0-1.0)
+ *  - Chamber Cello, Viola & High Violin Sections (susvib v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Orchestral French Horn (MOHorn sus v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Quiet Pipe Organ (Pedal & Manual 3): Versilian Studios VSCO-2-CE (CC0-1.0)
- *  - Renaissance 8' Bellows Organ / Harmonium & Open Church Pedal: Versilian VCSL (CC0-1.0)
+ *  - Full-Stop Renaissance Organ + Open Church Pedal + Free-Reed Metal Harmonium Whine: Versilian VCSL (CC0-1.0)
  *  - Concert Clarinet (susLong v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Clean Studio Electric Guitar (Emilyguitar soft): Karoryfer Samples (CC0-1.0)
  *  - Mellow Rubber-Mallet Tenor Steel Drum (mid-side stereo): jlearman.SteelDrum (Public Domain / Unlicense)
- *  - Soft/Medium Marimba, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes: Versilian VCSL (CC0-1.0)
+ *  - Glockenspiel (Metallic Xylophone), Outrigger Marimba, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes: Versilian VCSL (CC0-1.0)
  *  - Concert Harp (mf): Versilian Studios VSCO-2-CE (CC0-1.0)
  *
  * Framework-free and unit-testable in Node via Vitest.
@@ -60,6 +60,16 @@ export const VIOLA_ZONES: SampleZone[] = [
   { id: 'viola_e5', file: 'viola_e5.mp3', midi: 76, loopStart: 0.7, loopEnd: 4.1 },
 ];
 
+/** High soaring Chamber Violin Section (VSCO-2-CE CC0 — First Sleep 1:30/2:02, AWVFTS, Solaris, Richter!). */
+export const VIOLIN_ZONES: SampleZone[] = [
+  { id: 'violin_g3', file: 'violin_g3.mp3', midi: 55, loopStart: 0.65, loopEnd: 4.0 },
+  { id: 'violin_d4', file: 'violin_d4.mp3', midi: 62, loopStart: 0.65, loopEnd: 4.0 },
+  { id: 'violin_a4', file: 'violin_a4.mp3', midi: 69, loopStart: 0.65, loopEnd: 4.0 },
+  { id: 'violin_e5', file: 'violin_e5.mp3', midi: 76, loopStart: 0.65, loopEnd: 4.0 },
+  { id: 'violin_b5', file: 'violin_b5.mp3', midi: 83, loopStart: 0.65, loopEnd: 4.0 },
+  { id: 'violin_d6', file: 'violin_d6.mp3', midi: 86, loopStart: 0.65, loopEnd: 4.0 },
+];
+
 /** Exact harmonic-series DFT-verified MIDI notes for VSCO-2-CE French Horn (C4 = middle C). */
 export const HORN_ZONES: SampleZone[] = [
   { id: 'horn_c2', file: 'horn_c2.mp3', midi: 36, loopStart: 0.7, loopEnd: 4.1 },
@@ -80,8 +90,8 @@ export const ORGAN_ZONES: SampleZone[] = [
 ];
 
 /**
- * VCSL Renaissance 8' Bellows Organ + Loud Open Church Pedal (CC0-1.0) —
- * rich woody Harmonium / Reed-Organ heft for Atomos I, Greg Haines, Noumenon & Stars of the Lid!
+ * VCSL Full-Stop Renaissance Organ + Loud Open Church Pedal (CC0-1.0) —
+ * massive chest-resonating bellows heft for Atomos I, Atomos V, Greg Haines, Noumenon & Stars of the Lid!
  */
 export const HARMONIUM_ZONES: SampleZone[] = [
   { id: 'harm_c2', file: 'harm_c2.mp3', midi: 36, loopStart: 0.55, loopEnd: 3.9 },
@@ -91,6 +101,18 @@ export const HARMONIUM_ZONES: SampleZone[] = [
   { id: 'harm_c4', file: 'harm_c4.mp3', midi: 60, loopStart: 0.55, loopEnd: 3.9 },
   { id: 'harm_fs4', file: 'harm_fs4.mp3', midi: 66, loopStart: 0.55, loopEnd: 3.9 },
   { id: 'harm_c5', file: 'harm_c5.mp3', midi: 72, loopStart: 0.55, loopEnd: 3.9 },
+];
+
+/**
+ * VCSL Free-Reed Metal Sustains (CC0-1.0) — authentic vibrating metal free-reed buzz/whine
+ * layered into the re-amped Harmonium for Atomos I & Atomos V!
+ */
+export const REED_ZONES: SampleZone[] = [
+  { id: 'reed_c3', file: 'reed_c3.mp3', midi: 60, loopStart: 0.55, loopEnd: 3.8 },
+  { id: 'reed_e3', file: 'reed_e3.mp3', midi: 64, loopStart: 0.55, loopEnd: 3.8 },
+  { id: 'reed_c4', file: 'reed_c4.mp3', midi: 72, loopStart: 0.55, loopEnd: 3.8 },
+  { id: 'reed_g4', file: 'reed_g4.mp3', midi: 79, loopStart: 0.55, loopEnd: 3.8 },
+  { id: 'reed_c5', file: 'reed_c5.mp3', midi: 84, loopStart: 0.55, loopEnd: 3.8 },
 ];
 
 export const CLARINET_ZONES: SampleZone[] = [
@@ -103,7 +125,7 @@ export const CLARINET_ZONES: SampleZone[] = [
 
 /**
  * Mellow Rubber-Mallet Tenor Steel Drum (jlearman.SteelDrum, Public Domain / Unlicense).
- * Mid-side stereo studio recording — unmistakable warm Solaris First Sleep & Don't Blow It tone!
+ * Mid-side stereo studio recording — unmistakable dry-crisp Solaris First Sleep & Don't Blow It tone!
  */
 export const STEELPAN_ZONES: SampleZone[] = [
   { id: 'steel_c4', file: 'steel_c4.mp3', midi: 60 },
@@ -113,6 +135,18 @@ export const STEELPAN_ZONES: SampleZone[] = [
   { id: 'steel_c5', file: 'steel_c5.mp3', midi: 72 },
   { id: 'steel_e5', file: 'steel_e5.mp3', midi: 76 },
   { id: 'steel_a5', file: 'steel_a5.mp3', midi: 81 },
+];
+
+/**
+ * Bright Metallic Glockenspiel / Metal Xylophone (VCSL CC0-1.0, exact sounding MIDI pitch 79..103) —
+ * routed through subtle tube saturation for First Sleep's 0:30 & 2:10 sharp crystalline counter-voice!
+ */
+export const GLOCK_ZONES: SampleZone[] = [
+  { id: 'glock_g4', file: 'glock_g4.mp3', midi: 79 },
+  { id: 'glock_c5', file: 'glock_c5.mp3', midi: 84 },
+  { id: 'glock_g5', file: 'glock_g5.mp3', midi: 91 },
+  { id: 'glock_c6', file: 'glock_c6.mp3', midi: 96 },
+  { id: 'glock_g6', file: 'glock_g6.mp3', midi: 103 },
 ];
 
 /** Exact DFT-verified MIDI notes for VCSL Outrigger Marimba (warm woody pulse under Solaris steelpan). */
@@ -245,11 +279,14 @@ export class SampleBank {
     for (const z of PIANO_ZONES) files.add(z.file);
     for (const z of CELLO_ZONES) files.add(z.file);
     for (const z of VIOLA_ZONES) files.add(z.file);
+    for (const z of VIOLIN_ZONES) files.add(z.file);
     for (const z of HORN_ZONES) files.add(z.file);
     for (const z of ORGAN_ZONES) files.add(z.file);
     for (const z of HARMONIUM_ZONES) files.add(z.file);
+    for (const z of REED_ZONES) files.add(z.file);
     for (const z of CLARINET_ZONES) files.add(z.file);
     for (const z of STEELPAN_ZONES) files.add(z.file);
+    for (const z of GLOCK_ZONES) files.add(z.file);
     for (const z of MARIMBA_ZONES) files.add(z.file);
     for (const z of EGUITAR_ZONES) files.add(z.file);
     for (const z of BOWED_VIBE_ZONES) files.add(z.file);
@@ -279,7 +316,15 @@ export class SampleBank {
   }
 
   hasAnyStrings(): boolean {
-    return CELLO_ZONES.some((z) => this.buffers.has(z.file)) || VIOLA_ZONES.some((z) => this.buffers.has(z.file));
+    return (
+      CELLO_ZONES.some((z) => this.buffers.has(z.file)) ||
+      VIOLA_ZONES.some((z) => this.buffers.has(z.file)) ||
+      VIOLIN_ZONES.some((z) => this.buffers.has(z.file))
+    );
+  }
+
+  hasAnyViolin(): boolean {
+    return VIOLIN_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyHorn(): boolean {
@@ -294,12 +339,20 @@ export class SampleBank {
     return HARMONIUM_ZONES.some((z) => this.buffers.has(z.file));
   }
 
+  hasAnyReed(): boolean {
+    return REED_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
   hasAnyClarinet(): boolean {
     return CLARINET_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnySteelpan(): boolean {
     return STEELPAN_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyGlock(): boolean {
+    return GLOCK_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyMarimba(): boolean {
