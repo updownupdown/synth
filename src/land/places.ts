@@ -3,7 +3,7 @@
  * World positions are the approved design's. Songs were laid out around the worlds that use them,
  * so a world's first movement, which is a blend of songs, comes out where the world's name stands.
  */
-import { keyName, pitchName, usesSharps } from '../audio/naming';
+import { keyName } from '../audio/naming';
 import { SONG_STUDIES, songById, type SongStudyDef } from '../audio/studies';
 import type { RecipeDef, SynthParams, WorldDef } from '../audio/types';
 import { WORLDS } from '../audio/worlds';
@@ -80,17 +80,6 @@ export function keyAt(x: number, y: number): Key {
   const { harmony } = songById(songsAt(x, y)[0].song.id);
   const scale = harmony.scale.map((n) => (n + harmony.tonic) % 12);
   return { tonic: harmony.tonic, scale, label: keyName(harmony.tonic, scale) };
-}
-/** Which notes change on the way from one key to another, such as "E to E♭". */
-export function keyChange(a: Key, b: Key): string {
-  const out = a.scale.filter((n) => !b.scale.includes(n)), into = b.scale.filter((n) => !a.scale.includes(n));
-  if (!out.length && !into.length) return 'same notes';
-  if (out.length > 3) return b.label;
-  const sa = usesSharps(a.tonic, a.scale), sb = usesSharps(b.tonic, b.scale);
-  return out.map((n) => {
-    const m = into.reduce((p, q) => (Math.abs(((q - n + 18) % 12) - 6) < Math.abs(((p - n + 18) % 12) - 6) ? q : p), into[0]);
-    return m === undefined ? '' : `${pitchName(n, sa)} to ${pitchName(m, sb)}`;
-  }).filter(Boolean).join(', ') || b.label;
 }
 
 // ---- what it looks like

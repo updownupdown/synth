@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { MAX_STOPS, type Quick } from '../journey/route';
 import { soundAt } from '../journey/session';
-import { keyAt, keyChange, placeAt, songsAt, type Point } from '../land/places';
+import { keyAt, placeAt, songsAt, type Point } from '../land/places';
 import { DRY_VOICES } from '../audio/worlds';
 import { Icon } from './icons';
 import { Still } from './Still';
@@ -41,7 +41,7 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
                 <Still x={q.x} y={q.y} w={64} h={44} />
                 <span className="route-text">
                   <strong>{p.title}</strong>
-                  <small>{q.min} min, {i ? keyChange(keys[i - 1], keys[i]) : keys[i].label}</small>
+                  <small>{q.min} min, {keys[i].label}</small>
                 </span>
               </button>
               <button type="button" className="route-act" title="Play from here" onClick={() => s.go(i)} aria-label={`Play ${p.title} now`}><Icon name="play" size={20} fill /></button>

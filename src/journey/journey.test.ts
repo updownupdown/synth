@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SONG_STUDIES } from '../audio/studies';
 import { WORLDS } from '../audio/worlds';
 import { Route as EngineRoute } from '../audio/route';
-import { biomeAt, blendAt, keyAt, keyChange, MOVE_SPOTS, placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
+import { biomeAt, blendAt, keyAt, MOVE_SPOTS, placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
 import { awayOf, keyHasSharps, lead, Score } from '../land/score';
 import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt } from './route';
 import { Land, Morph, type Part } from '../land/land';
@@ -40,10 +40,7 @@ describe('the map', () => {
     }
   });
   it('keeps every movement near its world', () => { for (const m of MOVE_SPOTS) expect(WORLDS.some((w) => w.id === m.world.id)).toBe(true); });
-  it('says which notes change between keys', () => {
-    const c = { tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11], label: 'C major' }, f = { tonic: 5, scale: [5, 7, 9, 10, 0, 2, 4], label: 'F major' };
-    expect(keyChange(c, f)).toBe('B to B♭');
-    expect(keyChange(c, c)).toBe('same notes');
+  it('names the key of a spot', () => {
     expect(keyAt(...([503, 411] as const)).label).toMatch(/^[A-G]/);
   });
 });

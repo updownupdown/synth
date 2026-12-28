@@ -43,7 +43,7 @@ function Strip() {
       onPointerMove={(e) => { if (held.current || e.pointerType === 'mouse') setLook(read(e)); }}
       onPointerUp={(e) => { if (!held.current) return; held.current = false; s.seek(read(e)); if (e.pointerType !== 'mouse') setLook(null); }}
       onPointerCancel={() => { held.current = false; setLook(null); }} onPointerLeave={() => { if (!held.current) setLook(null); }}
-      onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 60 : e.key === 'ArrowLeft' ? -60 : 0; if (d) { e.preventDefault(); s.seek(s.time + d); } }}>
+      onKeyDown={(e) => { const t = e.key === 'ArrowRight' ? s.time + 60 : e.key === 'ArrowLeft' ? s.time - 60 : e.key === 'Home' ? 0 : e.key === 'End' ? all - 30 : null; if (t !== null) { e.preventDefault(); s.seek(t); } }}>
       {s.route.stops.map((q, i) => { const p = paletteOf(biomeAt(q.x, q.y)); return <i key={q.id} className={at[i + 1] <= s.time ? 'past' : ''} style={{ left: `${(at[i] / all) * 100}%`, width: `calc(${((q.min * 60) / all) * 100}% - 2px)`, background: css(mixRgb(p[1], p[6], 0.12)) }} />; })}
       <b style={{ left: `${(s.time / all) * 100}%` }} />
       {look !== null && there && <><b className="look" style={{ left: `${(look / all) * 100}%` }} /><span className="tip" style={{ left: `${Math.max(12, Math.min(88, (look / all) * 100))}%` }}>{placeAt(there.x, there.y).title}, {clockText(look)}</span></>}
