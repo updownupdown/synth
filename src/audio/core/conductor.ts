@@ -297,7 +297,7 @@ export class Conductor {
                 if (q.bass !== m % 12 && !q.notes.includes(m % 12)) { dur = q.t - t + r() * 0.5 * Math.min(1, l.attack); break; }
               }
             }
-            this.put(p, t, m, 0.72 + 0.28 * r(), dur);
+            if (r() < l.busy) this.put(p, t, m, 0.72 + 0.28 * r(), dur);
             p.due[i] = t + dur;
           }
         }
@@ -474,12 +474,12 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     layers.push({
       ...top, level: 10 * Math.log10(power + 1e-12), lo: Math.round(lin((l) => l.lo)), hi: Math.round(lin((l) => l.hi)), voices: Math.round(lin((l) => l.voices)),
       every: top.every ? log((l) => l.every || top.every) : 0, busy: lin((l) => l.busy), attack: log((l) => l.attack), release: log((l) => l.release),
-      cut: log((l) => l.cut), open: lin((l) => l.open), waver: log((l) => l.waver || 0.1), depth: lin((l) => l.depth), width: lin((l) => l.width),
+      cut: log((l) => l.cut), open: lin((l) => l.open), waver: log((l) => l.waver || 0.1), depth: lin((l) => l.depth), grit: lin((l) => l.grit), width: lin((l) => l.width),
       room: lin((l) => l.room), echo: lin((l) => l.echo), drive: lin((l) => l.drive), colour: top.role === 'pulse' ? top.colour : lin((l) => l.colour),
     });
   }
   const sp = (k: keyof Space, lg = false) => (lg ? mixLog : mixLin)(keep.map((x) => x.m.space[k]), w);
-  const tp = (k: 'wow' | 'drive' | 'hiss') => mixLin(keep.map((x) => x.m.tape[k]), w);
+  const tp = (k: 'wow' | 'drive' | 'hiss' | 'side') => mixLin(keep.map((x) => x.m.tape[k]), w);
   return {
     harmony: { ...lead.m.harmony, chords, hold: [mixLog(keep.map((x) => x.m.harmony.hold[0]), w), mixLog(keep.map((x) => x.m.harmony.hold[1]), w)], ...key },
     layers: layers.sort((a, b) => b.level - a.level).slice(0, 20),
@@ -487,7 +487,7 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
       decay: sp('decay', true), size: sp('size', true), damp: sp('damp', true), low: sp('low', true), level: sp('level'),
       width: sp('width'), shimmer: sp('shimmer'), echoTime: lead.m.space.echoTime, echoBack: sp('echoBack'),
     },
-    tape: { eq: [0, 1, 2, 3, 4].map((i) => mixLin(keep.map((x) => x.m.tape.eq[i]), w)) as Tape['eq'], wow: tp('wow'), drive: tp('drive'), hiss: tp('hiss') },
+    tape: { eq: [0, 1, 2, 3, 4].map((i) => mixLin(keep.map((x) => x.m.tape.eq[i]), w)) as Tape['eq'], side: tp('side'), wow: tp('wow'), drive: tp('drive'), hiss: tp('hiss') },
   };
 }
 

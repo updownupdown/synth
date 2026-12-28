@@ -58,6 +58,8 @@ export interface Layer {
   /** Amplitude movement inside each note: speed in Hz and depth 0..1. */
   waver: number;
   depth: number;
+  /** Roughness 0..1: the uneven flutter of bows, breath and worn tape inside a held note. */
+  grit: number;
   /** 0 = centre, 1 = fully spread. */
   width: number;
   /** Sends, 0..1.5. */
@@ -92,6 +94,8 @@ export interface Space {
 export interface Tape {
   /** Five-band tone in dB: 80 Hz shelf, 240, 700, 2200 Hz bells, 6 kHz shelf. */
   eq: [number, number, number, number, number];
+  /** Loudness of the difference between left and right, 1 = unchanged, up to 2 for very wide records. */
+  side: number;
   /** Pitch drift 0..1 and saturation 0..1. */
   wow: number;
   drive: number;

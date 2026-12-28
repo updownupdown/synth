@@ -67,6 +67,8 @@ class Voice {
   lfo = 0;
   lfoRate = 1;
   drift = 0;
+  rough = 0;
+  rough2 = 0;
   driftRate = 0;
   age = 0;
   l1 = 0; l2 = 0; r1 = 0; r2 = 0;
@@ -82,6 +84,7 @@ class Slot {
   readonly trim = new Glide(1);
   readonly cut = new Glide(2000);
   readonly depth = new Glide(0);
+  readonly grit = new Glide(0);
   readonly width = new Glide(0.7);
   readonly room = new Glide(0.5);
   readonly echo = new Glide(0);
@@ -322,7 +325,7 @@ export class SynthCore {
   private readonly eqDb = [0, 0, 0, 0, 0].map((v) => new Glide(v));
   private eqDirty = 2;
   private readonly g = {
-    decay: new Glide(4), size: new Glide(1), damp: new Glide(4000), low: new Glide(1), level: new Glide(0.5), shimmer: new Glide(0), roomWidth: new Glide(1),
+    decay: new Glide(4), size: new Glide(1), damp: new Glide(4000), low: new Glide(1), level: new Glide(0.5), shimmer: new Glide(0), roomWidth: new Glide(1), side: new Glide(1),
     echoTime: new Glide(0.5), echoBack: new Glide(0.3), wow: new Glide(0), drive: new Glide(0), hiss: new Glide(0), master: new Glide(0.8), gate: new Glide(0),
   };
   private readonly echoL: Float32Array;
@@ -373,6 +376,7 @@ export class SynthCore {
     s.level.set(dbToGain(layer.level), b);
     s.cut.set(layer.cut, b);
     s.depth.set(layer.depth, b);
+    s.grit.set(layer.grit, b);
     s.width.set(layer.width, b);
     s.room.set(layer.room, b);
     s.echo.set(layer.echo, b);
@@ -399,7 +403,7 @@ export class SynthCore {
     const b = this.blocks(sec);
     p.eq.forEach((db, i) => this.eqDb[i].set(db, b));
     this.eqDirty = Math.ceil(b) + 2;
-    this.g.wow.set(p.wow, b); this.g.drive.set(p.drive, b); this.g.hiss.set(p.hiss <= -89 ? 0 : dbToGain(p.hiss), b);
+    this.g.side.set(p.side, b); this.g.wow.set(p.wow, b); this.g.drive.set(p.drive, b); this.g.hiss.set(p.hiss <= -89 ? 0 : dbToGain(p.hiss), b);
   }
   /** Loudness of each instrument since the last read. */
   readLevels(): Partial<Record<Instrument, number>> {
@@ -459,7 +463,7 @@ export class SynthCore {
     v.tail = null;
     const pan = (this.rnd() * 2 - 1) * 0.75;
     v.panL = pan;
-    if (inst === 'sub') { v.kind = K.Sub; v.pos = 0; return; }
+    if (inst === 'sub') { v.kind = K.Sub; v.pos = 0; v.posR = this.rnd() * TAU * layer.width * layer.width; return; }
     if (inst === 'drum') { v.kind = K.Drum; v.pos = 0; v.posR = (this.rnd() * NOISE) | 0; return; }
     if (inst === 'air') { v.kind = K.Air; v.pos = (this.rnd() * NOISE) | 0; v.posR = (this.rnd() * NOISE) | 0; return; }
     const zones = this.tables.get(inst);
@@ -503,7 +507,15 @@ export class SynthCore {
     const depth = s.depth.v;
     const wob = 1 - depth * (0.5 + 0.5 * Math.sin(v.lfo + 0.6 * Math.sin(v.lfo * 0.37)));
     const loud = Math.pow(v.vel, 1.4);
-    const target = shaped * wob * loud;
+    let rub = 1;
+    if (s.grit.v > 0.005) {
+      // noise slowed to about 14 Hz, scaled to unit strength
+      const kr = 1 - Math.exp(-TAU * 14 * sec);
+      v.rough += kr * ((this.rnd() * 2 - 1) - v.rough);
+      v.rough2 += kr * (v.rough - v.rough2);
+      rub = Math.max(0, 1 + s.grit.v * v.rough2 * 3.4 / Math.sqrt(kr));
+    }
+    const target = shaped * wob * loud * rub;
     const g0 = v.gain;
     const dg = (target - g0) / n;
     v.gain = target;
@@ -597,16 +609,24 @@ export class SynthCore {
       const h3 = s.colour.v * 0.22;
       const nrm = 0.2 / Math.sqrt(1 + h2 * h2 * 0.8);
       let p = v.pos;
+      let q = v.posR;
+      const wr = w * (1 + 0.006 * width * width);
+      const two = width > 0.02;
       let g = g0;
       for (let i = from; i < from + n; i++) {
         const y = (Math.sin(p) + h2 * Math.sin(2 * p + 0.7) + h3 * Math.sin(3 * p)) * nrm;
         p += w;
         g += dg;
         l1 += k * (y - l1);
-        lb[i] += l1 * g; rb[i] += l1 * g;
+        lb[i] += l1 * g;
+        if (two) {
+          r1 += k * ((Math.sin(q) + h2 * Math.sin(2 * q + 0.7) + h3 * Math.sin(3 * q)) * nrm - r1);
+          q += wr;
+          rb[i] += r1 * g;
+        } else rb[i] += l1 * g;
       }
       v.pos = p % (TAU * 1000);
-      r1 = l1;
+      v.posR = q % (TAU * 1000);
     } else if (v.kind === K.Drum) {
       const dec = Math.exp(-1 / (rate * Math.max(0.05, (s.layer?.release ?? 1) / 4.6)));
       const nd = Math.exp(-1 / (rate * 0.12));
@@ -669,7 +689,7 @@ export class SynthCore {
       if (!s.used) continue;
       const gain0 = s.level.v * s.trim.v;
       const gain1 = s.level.step() * s.trim.step();
-      s.cut.step(); s.depth.step(); s.width.step(); s.colour.step();
+      s.cut.step(); s.depth.step(); s.grit.step(); s.width.step(); s.colour.step();
       const room = s.room.step();
       const echo = s.echo.step();
       const drive = s.drive.step();
@@ -762,6 +782,9 @@ export class SynthCore {
       for (let i = 0; i < 5; i++) this.eq[i].shape(at[i][0], at[i][1], this.eqDb[i].step(), rate);
     }
     for (const q of this.eq) q.run(dl, dr, n);
+    const same = (1 + g.side.step()) * 0.5;
+    const other = 1 - same;
+    if (other !== 0) for (let j = 0; j < n; j++) { const a = dl[j]; const b = dr[j]; dl[j] = a * same + b * other; dr[j] = b * same + a * other; }
 
     const dv = g.drive.step();
     const pre = 1 + dv * 5;

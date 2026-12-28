@@ -51,6 +51,11 @@ def main():
         for scene, name in zip(s['scenes'], names(s)):
             scene['name'] = name
             scene['on'] = {k: round(v, 1) for k, v in scene['on'].items() if v > -60}
+        s['tape'].setdefault('side', 1)
+        for l in s['layers']:
+            if 'grit' not in l:
+                l['grit'] = 0
+                l['busy'] = 1 if l['role'] == 'drone' else l['busy']
         live = {i for c in s['scenes'] for i in c['on']}
         s['layers'] = [l for l in s['layers'] if l['id'] in live]
         songs.append({k: s[k] for k in ('id', 'harmony', 'layers', 'space', 'tape', 'scenes')})

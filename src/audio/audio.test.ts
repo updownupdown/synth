@@ -45,11 +45,11 @@ const strength = (x: Float32Array, hz: number) => {
   return Math.hypot(re, im);
 };
 const LAYER: Layer = {
-  id: 'x', inst: 'warm', role: 'drone', level: 0, lo: 48, hi: 72, voices: 2, every: 6, step: 0, busy: 0.5, follow: true, attack: 0.2, release: 0.5, cut: 5000, open: 0,
-  waver: 0.2, depth: 0, width: 0.5, room: 0, echo: 0, drive: 0, colour: 0.4,
+  id: 'x', inst: 'warm', role: 'drone', level: 0, lo: 48, hi: 72, voices: 2, every: 6, step: 0, busy: 1, follow: true, attack: 0.2, release: 0.5, cut: 5000, open: 0,
+  waver: 0.2, depth: 0, grit: 0, width: 0.5, room: 0, echo: 0, drive: 0, colour: 0.4,
 };
 const ROOM = { decay: 3, size: 1, damp: 4000, low: 1, level: 0, width: 1, shimmer: 0, echoTime: 0.4, echoBack: 0.3 };
-const TAPE = { eq: [0, 0, 0, 0, 0] as [number, number, number, number, number], wow: 0, drive: 0, hiss: -90 };
+const TAPE = { eq: [0, 0, 0, 0, 0] as [number, number, number, number, number], side: 1, wow: 0, drive: 0, hiss: -90 };
 
 describe('songs', () => {
   it('has 33 studies whose layers, scenes and numbers are complete', () => {

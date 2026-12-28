@@ -34,8 +34,8 @@ const JOIN: Record<VoiceKey, Partial<Layer> & Pick<Layer, 'inst' | 'role' | 'lo'
 function joining(key: VoiceKey, level: number): Layer {
   const held = HELD.has(JOIN[key].inst);
   return {
-    id: `added-${key}`, level, voices: 1, every: 8, step: 0, busy: 0.4, follow: true, attack: held ? 3 : 0.002, release: held ? 4 : 3, cut: 2600, open: 0.8,
-    waver: 0.25, depth: 0.15, width: 0.7, room: 0.6, echo: 0.1, drive: 0, colour: 0.4, ...JOIN[key],
+    id: `added-${key}`, level, voices: 1, every: 8, step: 0, busy: JOIN[key].role === 'drone' ? 1 : 0.4, follow: true, attack: held ? 3 : 0.002, release: held ? 4 : 3, cut: 2600, open: 0.8,
+    waver: 0.25, depth: 0.15, grit: 0.05, width: 0.7, room: 0.6, echo: 0.1, drive: 0, colour: 0.4, ...JOIN[key],
   };
 }
 

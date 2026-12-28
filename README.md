@@ -1,27 +1,42 @@
-# synth — Evolving Ambient & Chamber Soundworlds
+# synth
 
-A phone-first, offline-capable Web Audio PWA for continuous evolving ambient sessions & faithful whole-song multi-section sound studies: close-miked felt upright piano, soaring chamber violins/viola/cello & French horn, Full-Stop Renaissance organ + vibrating Free-Reed metal harmonium, eerie hollow Riven cavern synth & dry Rosewood Xylophone, crisp Solaris rubber-mallet steelpan + warm-distorted midrange Vibraphone bar, tape-delayed clarinet, and zero-crackle analog space.
+An ambient instrument that never repeats. It has studied 33 pieces of ambient, chamber and film
+music, plays new music that belongs beside each of them, and can stand anywhere in between.
 
-Live app: **[updownupdown.github.io/synth](https://updownupdown.github.io/synth/)**
+Live app: **[updownupdown.github.io/synth](https://updownupdown.github.io/synth/)**. It installs to
+the home screen, works offline and updates itself ([docs/PWA.md](docs/PWA.md)).
 
-> **Engineering & Sonic Notes (start here for future work):**
-> - **[`docs/SONIC_NOTES.md`](docs/SONIC_NOTES.md)** — Detailed record of our sonic goals, everything tried (v1–v11), honest failure autopsies per reference track, and Round 1 + Round 2 ear-audited refinements.
-> - **[`docs/HANDOFF.md`](docs/HANDOFF.md)** — Architecture overview, current version status, and next milestones.
+## What it does
 
-## Highlights (v11)
+- **Studies:** pick a song and hear endless new music with its layers, room, pace and harmonies.
+  The songs' melodies are not in here, and neither are their recordings.
+- **Lean toward:** slide one study toward another. Shared instruments glide, the others fade, and
+  the leading song sets the key.
+- **Worlds and sessions:** mixes of the studied songs that wander from place to place for hours.
+- **Sliders that tell the truth:** each shows how loud its instruments are in the music right now.
+- **Harmony on screen:** chord names are built from the notes that sound, not looked up.
 
-- **10 Transparent Live Instrument Sliders & Clean Outfit UI** — Zero serif fonts anywhere (**Outfit** across the entire UI), **10 live instrument sliders** (`Strings`, `Piano`, `Steelpan`, `Wood Xylo`, `Metal Bar`, `Choir`, `Clarinet`, `Guitar`, `Harmonium`, `Deep Perc`) exposing every background voice, persistent left Library Rail (`32 Studies` & `8 Worlds`), and a **2× taller full-width 3D Harmonic Graph** on large/27" screens right above the hero Play/Pause bar.
-- **Crisp `0.5s` Audio Transitions & 32 Whole-Song Multi-Section Reference Studies** — Immediate yet click-free `500ms` transitions when switching studies or phases, plus ear-verified v11 overhauls: warm natural **First Sleep** steelpan + short muted metallic bar + unbroken 124 BPM `2:10` groove, **Death Shall Have No Dominion** dual-player desynchronized bowed string tremolo, pure zero-piano **All Farewells Are Sudden**, 100% diatonic **Midwayer** with breathing 8-note ostinato, dry-forward **Moiety Caves** (velvet 3-formant Synth Choir + Rosewood Xylophone + booming stone cavern drums), and 3 distinct **Dead Texan** piano/string textures (block chords, oceanic swells, and 3/4 waltz).
-- **114-File 100% Public Domain / CC0-1.0 320kbps Stereo Sample Pack** — Hard-Mallet Vibraphone, Dry Rosewood Xylophone, `jlearman.SteelDrum`, Full-Stop Renaissance Organ, Free-Reed Harmonium, High Chamber Violins, Cello, Viola, French Horn, Felt Upright Piano + Foley, Clarinet, Clean Electric Guitar, Marimba, Glockenspiel, Bowed Vibraphone, Bowed Wine Glasses, Hand Chimes, and Concert Harp.
-- **Zero-Crackle DSP** — Dry-forward `percBus`, sample-accurate `cancelAndHoldAtTime`, per-bar timer flush, legato common-tone drone reuse, off-main-thread `AudioWorkletNode` granular shimmer, live `manualOverrides` lock, and exact **1.0s fade-out to complete silence**.
+## How it works
 
-Zero copyrighted recordings are bundled. All 114 audio samples are strictly permissive **CC0-1.0 / Public Domain** and credited inside the app's **Credits** modal.
+| Part | Where |
+|---|---|
+| Sound: voices, room, tape, limiter | `src/audio/core/synth.ts` |
+| Instruments made from recordings | `src/audio/core/tables.ts` |
+| Music: layers, harmonies, blending | `src/audio/core/conductor.ts` |
+| The studied songs, as numbers | `src/audio/songs.json`, `src/audio/studies.ts` |
+| Sessions, sliders, chord names | `director.ts`, `shape.ts`, `naming.ts` in `src/audio/` |
+| Measuring and tuning | `tools/sound/`, explained in [docs/SOUND_PLAN.md](docs/SOUND_PLAN.md) |
+
+The sound is plain arithmetic in an audio worklet. The same code runs in Node, faster than real
+time, so a change to the sound can be scored against the reference recordings before it ships.
+
+All bundled recordings are CC0 or public domain and credited in the app.
 
 ## Develop
 
 ```sh
 npm install
-npm run dev     # local dev server
-npm test        # unit tests (32 multi-section studies, 114 sample zones, human rubato, chord visual specs, anti-crackle DSP)
-npm run build   # type-check, production build to dist/, then the offline worker and build number (docs/PWA.md)
+npm run dev
+npm test
+npm run build   # type-check, build, then the offline worker and build number (docs/PWA.md)
 ```

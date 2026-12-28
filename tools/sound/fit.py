@@ -127,10 +127,10 @@ def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5, ruler=None):
 
 
 # name, log scale?, step, low, high
-KNOBS = [('attack', 1, .4, .002, 9), ('release', 1, .35, .08, 14), ('cut', 1, .4, 120, 14000), ('open', 0, .5, 0, 3), ('waver', 1, .5, .05, 14), ('depth', 0, .15, 0, .95),
+KNOBS = [('attack', 1, .4, .002, 9), ('release', 1, .35, .08, 14), ('cut', 1, .4, 120, 14000), ('open', 0, .5, 0, 3), ('waver', 1, .5, .05, 14), ('depth', 0, .15, 0, .95), ('grit', 0, .12, 0, 1),
          ('width', 0, .2, 0, 1), ('room', 0, .25, 0, 1.6), ('echo', 0, .15, 0, .9), ('drive', 0, .12, 0, .8), ('busy', 0, .18, .05, 1), ('every', 1, .25, .4, 40), ('colour', 0, .2, 0, 1), ('level', 0, 2.5, -60, 34)]
 SPACE = [('decay', 1, .35, .6, 22), ('size', 1, .2, .4, 1.6), ('damp', 1, .4, 500, 12000), ('low', 1, .3, .3, 1.8), ('level', 0, 2.5, -30, 10), ('shimmer', 0, .1, 0, .7), ('width', 0, .2, 0, 1), ('echoBack', 0, .15, 0, .85)]
-TAPE = [('wow', 0, .15, 0, 1), ('drive', 0, .1, 0, .6), ('hiss', 0, 5, -90, -22)]
+TAPE = [('side', 0, .2, .2, 2), ('wow', 0, .15, 0, 1), ('drive', 0, .1, 0, .6), ('hiss', 0, 5, -90, -22)]
 STRUCK = {'piano', 'pan', 'marimba', 'wood', 'bar', 'glock', 'chime', 'guitar', 'harp', 'drum'}
 
 
@@ -142,7 +142,7 @@ def knobs(song):
                 continue
             if k[0] == 'every' and (l['every'] == 0 or l['role'] in ('chords', 'hits')):
                 continue
-            if k[0] == 'busy' and l['role'] in ('drone', 'air'):
+            if k[0] == 'busy' and l['role'] == 'air':
                 continue
             if k[0] == 'colour' and l['inst'] not in ('sub', 'drum', 'air'):
                 continue
@@ -199,7 +199,7 @@ def put(song, k, v):
 def sweep(song, rng):
     """One change to every layer at once: wider, wetter, darker, slower, livelier."""
     name, log, step, lo, hi = [('width', 0, .25, 0, 1), ('room', 0, .25, 0, 1.6), ('cut', 1, .35, 120, 14000), ('attack', 1, .4, .002, 9), ('release', 1, .4, .08, 14),
-                               ('depth', 0, .2, 0, .95), ('open', 0, .5, 0, 3), ('busy', 0, .15, .05, 1), ('echo', 0, .15, 0, .9), ('waver', 1, .5, .05, 14)][rng.integers(10)]
+                               ('depth', 0, .2, 0, .95), ('grit', 0, .15, 0, 1), ('open', 0, .5, 0, 3), ('busy', 0, .15, .05, 1), ('echo', 0, .15, 0, .9), ('waver', 1, .5, .05, 14)][rng.integers(11)]
     z = rng.normal() * step
     for l in song['layers']:
         if name == 'attack' and l['inst'] in STRUCK:
@@ -227,6 +227,17 @@ def main():
     arg = lambda k, d: type(d)(sys.argv[sys.argv.index(k) + 1]) if k in sys.argv else d
     evals, seed = arg('--evals', 120), arg('--seed', 7)
     song = next(s for s in json.load(open(arg('--from', base))) if s['id'] == name) if arg('--from', '') == '' or not arg('--from', '').endswith(name + '.json') else json.load(open(arg('--from', '')))
+    song['tape'].setdefault('side', 1)
+    if not any(l['id'] == 'air-rumble' for l in song['layers']):
+        fresh = next(s for s in json.load(open(base)) if s['id'] == name)
+        song['layers'].append(next(l for l in fresh['layers'] if l['id'] == 'air-rumble'))
+        for c in song['scenes']:
+            c['on']['air-rumble'] = -99
+    for l in song['layers']:
+        if 'grit' not in l:
+            l['grit'] = 0.08
+            if l['role'] == 'drone':
+                l['busy'] = 1
     ruler = Ruler(load_dir(refdir))
     render = Renderer(rend, name)
     t0 = time.time()

@@ -15,7 +15,7 @@ export const MODES: Record<string, number[]> = {
 };
 
 const BASE: Record<Role, Partial<Layer>> = {
-  drone: { voices: 3, every: 12, attack: 3, release: 4, cut: 3000, open: 0.6, waver: 0.25, depth: 0.25, width: 0.75, room: 0.6 },
+  drone: { voices: 3, every: 12, busy: 1, attack: 3, release: 4, cut: 3000, open: 0.6, waver: 0.25, depth: 0.25, width: 0.75, room: 0.6 },
   swell: { voices: 3, every: 9, attack: 4, release: 5, cut: 3000, open: 1, waver: 0.2, depth: 0.1, width: 0.75, room: 0.7, busy: 0.4 },
   bass: { voices: 1, every: 0, attack: 0.35, release: 1.4, cut: 700, open: 0, width: 0.15, room: 0.25, waver: 0.2, depth: 0.05 },
   pulse: { voices: 4, step: 0.25, busy: 0.6, attack: 0.002, release: 0.9, cut: 3200, open: 1, width: 0.6, room: 0.4, echo: 0.15 },
@@ -38,7 +38,7 @@ function L(inst: Instrument, role: Role, range: string, x: Extra = {}): Draft {
   if (held && role === 'line') Object.assign(base, { attack: 0.4, release: 1.6 });
   return {
     id: `${inst}-${role}`, inst, role, level: 0, lo: midi(a), hi: midi(b), voices: v ?? base.voices ?? 1, every: 0, step: 0, busy: 0.5,
-    follow: true, attack: 1, release: 2, cut: 3000, open: 0.5, waver: 0.25, depth: 0, width: 0.6, room: 0.5, echo: 0, drive: 0, colour: 0.5,
+    follow: true, attack: 1, release: 2, cut: 3000, open: 0.5, waver: 0.25, depth: 0, grit: 0.08, width: 0.6, room: 0.5, echo: 0, drive: 0, colour: 0.5,
     ...base, ...rest,
   } as Draft;
 }
@@ -57,6 +57,7 @@ export interface Spec {
   echoTime?: number;
 }
 const S = (id: string, key: string, mode: string, home: string, layers: Draft[], x: Partial<Spec> = {}): Spec => {
+  layers = [...layers, { ...L('air', 'air', 'C1-C3', { every: 7, attack: 2.5, release: 4, cut: 400, width: 0.8 }), id: 'air-rumble' }];
   const seen = new Map<string, number>();
   for (const l of layers) {
     const n = (seen.get(l.id) ?? 0) + 1;
