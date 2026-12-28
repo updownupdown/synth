@@ -3,7 +3,9 @@
  * Plain canvas calls and no state, so the live view and the small pictures share it.
  */
 import { WORLDS } from '../audio/worlds';
+import type { Seen } from './land';
 import { css, mixRgb, paletteOf, type Palette, type Rgb } from './places';
+import { hash, sow, type Kind } from './sow';
 
 export interface Light { at: number; midi: number; loud: number }
 export interface SceneView {
@@ -11,9 +13,11 @@ export interface SceneView {
   h: number;
   /** Where now is, in pixels from the left. */
   now: number;
-  /** The landscape's clock, in seconds. */
+  /** The moment of the evening at the bar, in seconds. */
   t: number;
-  /** Pixels per second of the nearest hill. */
+  /** A clock for what moves by itself. */
+  live: number;
+  /** Pixels per second. */
   speed: number;
   /** Pixels per semitone, and the height of pitch 34. */
   px: number;
@@ -23,6 +27,8 @@ export interface SceneView {
   pitch: (voice: number, t: number) => number;
   /** How much of each world the land has at a time. */
   biome: (t: number) => number[];
+  /** What stands between two times. */
+  seen: (a: number, b: number) => Seen[];
   /** 0 = full moon, 6 = thinnest, and how far the evening has come. */
   away: number;
   evening: number;
@@ -34,12 +40,11 @@ export interface SceneView {
   clear?: number;
   /** How bright the windows are, 0..1. */
   glow: number;
+  /** How freshly the harmony changed, 1..0. The moon answers. */
+  pulse: number;
 }
 
-/** Far hills pass more slowly. At the bar every hill shows the same moment. */
-const PACE = [1, 0.8, 0.64, 0.5];
 const clamp = (v: number, a = 0, b = 1): number => Math.max(a, Math.min(b, v));
-const hash = (a: number, b = 0): number => { const s = Math.sin(a * 127.1 + b * 311.7 + 74.7) * 43758.5453; return s - Math.floor(s); };
 const TAU = Math.PI * 2;
 const at = (id: string): number => WORLDS.findIndex((w) => w.id === id);
 const [CATHEDRAL, ORBITAL, FELT, CLARINET, SUNLIT, VAULT, ORGAN, SALON] = ['cathedral-strings', 'orbital-steelpan', 'midnight-felt', 'tape-clarinet', 'sunlit-memory', 'shadowed-vault', 'minimalist-organ', 'dusty-salon'].map(at);
@@ -55,6 +60,23 @@ const halo = (c: CanvasRenderingContext2D, x: number, y: number, r: number, col:
   g.addColorStop(0, css(col, a)); g.addColorStop(0.4, css(col, a * 0.32)); g.addColorStop(1, css(col, 0));
   c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r);
 };
+
+/** Where the moon stands. It rises and sinks a little in the course of an evening. */
+export function moonAt(v: Pick<SceneView, 'w' | 'px' | 'floor' | 'clear' | 'evening' | 'now'>): { x: number; y: number; r: number } {
+  const line = v.floor - 26 * v.px, top = v.clear ?? 0, e = clamp(v.evening);
+  return { x: v.now + v.w * (0.02 + 0.1 * e), y: top + (line - top) * (0.5 - 0.24 * Math.sin(Math.PI * (0.12 + 0.76 * e))), r: Math.max(4, Math.min(v.w * 0.052, (line - top) * 0.09, 26)) };
+}
+
+/** A few long thin clouds, almost still. */
+function clouds(c: CanvasRenderingContext2D, v: SceneView, p: Palette, line: number): void {
+  if (v.h < 200) return;
+  const gap = v.w < 640 ? 300 : 430, off = v.live * 1.1 + v.t * v.speed * 0.04, n0 = Math.floor(off / gap) - 1;
+  for (let n = n0; n <= n0 + Math.ceil(v.w / gap) + 2; n++) {
+    const x = n * gap - off + hash(n, 41) * gap * 0.6, y = line * (0.3 + 0.52 * hash(n, 42)), l = gap * (0.28 + 0.4 * hash(n, 43));
+    c.fillStyle = css(mixRgb(p[1], p[6], 0.35), 0.1 + 0.08 * hash(n, 44));
+    for (const [dx, dy, k] of [[0, 0, 1], [0.24, 3.4, 0.6], [-0.2, 6, 0.4]]) { c.beginPath(); c.ellipse(x + dx * l, y + dy, l * k * 0.5, 2.6 * k + 0.6, 0, 0, TAU); c.fill(); }
+  }
+}
 
 function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[]): void {
   const { h } = v, line = heightOf(v, 60);
@@ -80,11 +102,11 @@ function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[])
     c.strokeStyle = css(p[6]); c.lineWidth = Math.max(0.8, r * 0.05); c.globalAlpha = a * 0.4;
     c.beginPath(); c.ellipse(x, y, r * 1.75, r * 0.38, -0.28, 0, TAU); c.stroke(); c.globalAlpha = 1;
   }
-  // the moon crosses once in an evening; it is full on the home chord
-  const e = clamp(v.evening), mx = v.w * (0.46 + 0.42 * e), top = v.clear ?? 0, my = top + (line - top) * (0.55 - 0.3 * Math.sin(Math.PI * (0.12 + 0.76 * e))), r = Math.max(4, Math.min(v.w * 0.052, (line - top) * 0.09, 26));
-  halo(c, mx, my, r * 5, p[6], 0.3);
+  clouds(c, v, p, line);
+  // the moon is the harmony: full on the home chord, thinner the further it goes
+  const { x: mx, y: my, r } = moonAt(v), lit = 1 - Math.min(5, Math.max(0, v.away)) * 0.16, k = r * Math.abs(2 * lit - 1);
+  halo(c, mx, my, r * (5 + 2.2 * v.pulse), p[6], 0.26 + 0.2 * v.pulse);
   c.fillStyle = css(p[6], 0.14); disc(c, mx, my, r);
-  const lit = 1 - Math.min(5, v.away) * 0.16, k = r * Math.abs(2 * lit - 1);
   c.fillStyle = css(mixRgb(p[6], [255, 255, 255], 0.25));
   c.beginPath(); c.arc(mx, my, r, -Math.PI / 2, Math.PI / 2); c.ellipse(mx, my, k, r, 0, Math.PI / 2, -Math.PI / 2, lit < 0.5); c.fill();
   // hills beyond the music
@@ -98,59 +120,51 @@ function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[])
   }
 }
 
-/** One small thing on a hill. Drawn in the hill's own colour, so it belongs to the ground. */
-function stand(c: CanvasRenderingContext2D, biome: number, x: number, y: number, z: number, s: number, light: Rgb, glow: number, near: boolean): void {
-  const P = (...pts: number[]) => { c.beginPath(); for (let i = 0; i < pts.length; i += 2) c[i ? 'lineTo' : 'moveTo'](x + pts[i] * z, y + pts[i + 1] * z); c.closePath(); c.fill(); };
-  const window = (a: number, b: number, ww: number, hh: number) => { if (!near) return; const f = c.fillStyle; halo(c, x + a * z, y + b * z, 16 * z, light, 0.34 * glow); c.fillStyle = css(light, 0.45 + 0.5 * glow); c.fillRect(x + (a - ww / 2) * z, y + (b - hh / 2) * z, ww * z, hh * z); c.fillStyle = f; };
-  const cypress = (a: number, h: number) => { c.beginPath(); c.moveTo(x + (a - h * 0.09) * z, y + 3 * z); c.bezierCurveTo(x + (a - h * 0.2) * z, y - h * 0.4 * z, x + (a - h * 0.05) * z, y - h * 0.8 * z, x + a * z, y - h * z); c.bezierCurveTo(x + (a + h * 0.06) * z, y - h * 0.75 * z, x + (a + h * 0.19) * z, y - h * 0.38 * z, x + (a + h * 0.09) * z, y + 3 * z); c.fill(); };
-  const v = Math.floor(s * 97) % 3;
-  switch (biome) {
-    case CATHEDRAL:
-      if (v === 0) { P(-15, 4, -15, -13, -4, -20, 6, -13, 6, 4); P(6, 4, 6, -23, 10, -39, 14, -23, 14, 4); window(-5, -7, 3, 6); } else { cypress(-4, 30); cypress(6, 22); }
-      break;
-    case ORBITAL:
-      if (v === 0) { c.beginPath(); c.moveTo(x - 20 * z, y + 4 * z); c.bezierCurveTo(x - 17 * z, y - 13 * z, x + 11 * z, y - 15 * z, x + 19 * z, y + 4 * z); c.fill(); } else { // a still pool that catches the light, round as a steelpan
-        if (near) { c.fillStyle = css(light, 0.16 + 0.2 * glow); c.beginPath(); c.ellipse(x, y + 9 * z, 20 * z, 3 * z, 0, 0, TAU); c.fill(); }
-      }
-      break;
-    case FELT: {
-      const pine = (a: number, h: number) => { P(a - h * 0.2, 3, a - h * 0.07, -h * 0.42, a - h * 0.12, -h * 0.4, a, -h, a + h * 0.12, -h * 0.4, a + h * 0.07, -h * 0.42, a + h * 0.2, 3); };
-      if (v === 0) { P(-14, 4, -14, -14, 0, -24, 14, -14, 14, 4); P(5, -18, 5, -27, 9, -27, 9, -14); window(-4, -7, 5, 6); } else { pine(-5, 30); if (v === 1) pine(9, 21); }
-      break;
-    }
-    case CLARINET:
-      c.strokeStyle = c.fillStyle; c.lineCap = 'round';
-      for (let i = 0; i < 4; i++) {
-        const a = -9 + i * 6 + hash(s, i) * 3, h = 17 + hash(s, i + 9) * 17, b = a + (hash(s, i + 20) - 0.35) * 8;
-        c.lineWidth = 1.1 * z; c.beginPath(); c.moveTo(x + a * z, y + 3 * z); c.quadraticCurveTo(x + a * z, y - h * 0.6 * z, x + b * z, y - h * z); c.stroke();
-        if (i % 2) { c.lineWidth = 2.6 * z; c.beginPath(); c.moveTo(x + b * z, y - h * z); c.lineTo(x + (b - (b - a) * 0.12) * z, y - (h - 6) * z); c.stroke(); }
-      }
-      break;
-    case SUNLIT: {
-      const r = v ? 11 : 8, h = v ? 24 : 15;
-      P(-1.4, 3, -1, -h, 1, -h, 1.4, 3);
-      c.beginPath(); c.ellipse(x, y - h * z, r * 1.12 * z, r * z, 0, 0, TAU); c.ellipse(x + r * 0.6 * z, y - (h - 3) * z, r * 0.72 * z, r * 0.62 * z, 0, 0, TAU); c.fill();
-      break;
-    }
-    case VAULT:
-      P(-9, 4, -5, -19, -1, -21, 3, 4); P(1, 4, 6, -11, 9, -12, 12, 4);
-      if (near && v === 0) halo(c, x + 2 * z, y - 2 * z, 20 * z, light, 0.4 * glow);
-      break;
-    case ORGAN: // standing stones, stepped like a few pipes
-      P(-12, 4, -11, -12, -7, -13, -6, 4); P(-3, 4, -2.4, -22, 2.4, -23, 3, 4); if (v) P(6, 4, 6.6, -16, 10.4, -15, 11, 4);
-      break;
-    case SALON:
-      if (v === 0) { P(-0.9, 3, -0.7, -36, 0.7, -36, 0.9, 3); P(-7, -32, 7, -32, 7, -30.6, -7, -30.6); P(-5, -27, 5, -27, 5, -25.8, -5, -25.8); } else {
-        c.strokeStyle = c.fillStyle; c.lineWidth = 1.2 * z; c.lineCap = 'round';
-        for (let i = 0; i < 6; i++) { const a = -8 + i * 3; c.beginPath(); c.moveTo(x + a * 0.6 * z, y + 2 * z); c.quadraticCurveTo(x + a * 0.8 * z, y - 6 * z, x + a * 1.5 * z, y - (8 + hash(s, i) * 7) * z); c.stroke(); }
-      }
-      break;
+/** One small thing on a hill, in the hill's own colour so it belongs to the ground. `foot` gives the ground under any part of it. */
+function stand(c: CanvasRenderingContext2D, kind: Kind, x: number, z: number, s: number, foot: (a: number) => number, light: Rgb, glow: number, near: boolean): void {
+  const y = foot(0), ink = c.fillStyle, r = (k: number) => hash(s * 91, k);
+  /** A body from the ground up: its feet follow the slope and run on below it. */
+  const wall = (a: number, b: number, top: Array<[number, number]>) => { c.beginPath(); c.moveTo(x + a * z, foot(a) + 5 * z); for (const [q, h] of top) c.lineTo(x + q * z, y - h * z); c.lineTo(x + b * z, foot(b) + 5 * z); c.closePath(); c.fill(); };
+  const blade = (a: number, h: number, lean: number, w: number) => { const f = foot(a); c.lineWidth = w * z; c.beginPath(); c.moveTo(x + a * z, f + 2 * z); c.quadraticCurveTo(x + (a + lean * 0.2) * z, f - h * 0.6 * z, x + (a + lean) * z, f - h * z); c.stroke(); };
+  const blob = (a: number, h: number, w: number, t: number) => { c.beginPath(); c.ellipse(x + a * z, y - h * z, w * z, t * z, 0, 0, TAU); c.fill(); };
+  const lit = (a: number, b: number, w: number, h: number) => { if (!near) return; halo(c, x + a * z, y - b * z, 17 * z, light, 0.34 * glow); c.fillStyle = css(light, 0.45 + 0.5 * glow); c.fillRect(x + (a - w / 2) * z, y - (b + h / 2) * z, w * z, h * z); c.fillStyle = ink; };
+  c.strokeStyle = ink; c.lineCap = 'round';
+  switch (kind) {
+    case 'grass': for (let i = 0, n = 4 + Math.floor(r(1) * 5); i < n; i++) blade((i - n / 2) * 2.1 + r(i), 4 + r(i + 9) * 5, (r(i + 20) - 0.4) * 5, 0.9); break;
+    case 'wheat': for (let i = 0, n = 6 + Math.floor(r(1) * 5); i < n; i++) { const a = (i - n / 2) * 2.4, h = 8 + r(i + 9) * 6, l = 2 + r(i + 20) * 3; blade(a, h, l, 0.8); c.lineWidth = 1.9 * z; c.beginPath(); c.moveTo(x + (a + l) * z, foot(a) - h * z); c.lineTo(x + (a + l + 0.7) * z, foot(a) - (h + 2.6) * z); c.stroke(); } break;
+    case 'reeds': for (let i = 0; i < 4; i++) { const a = -8 + i * 5 + r(i) * 3, h = 14 + r(i + 9) * 14, l = (r(i + 20) - 0.35) * 7; blade(a, h, l, 1); if (i % 2) { c.lineWidth = 2.5 * z; c.beginPath(); c.moveTo(x + (a + l) * z, foot(a) - h * z); c.lineTo(x + (a + l * 0.86) * z, foot(a) - (h - 5) * z); c.stroke(); } } break;
+    case 'fern': for (const l of [-9, -5, 0, 5, 9]) blade(0, 9 - Math.abs(l) * 0.55, l, 1.1); break;
+    case 'flowers': for (let i = 0; i < 4; i++) { const a = -6 + i * 4 + r(i) * 2, h = 5 + r(i + 9) * 4, l = (r(i + 20) - 0.5) * 3; blade(a, h, l, 0.8); c.fillStyle = css(light, 0.5); disc(c, x + (a + l) * z, foot(a) - h * z, 1.1 * z); c.fillStyle = ink; } break;
+    case 'shrub': wall(-7, 7, [[-6, 2], [6, 2]]); blob(-3, 3, 5, 4); blob(3, 4, 5.5, 4.6); break;
+    case 'stone': wall(-5, 6, [[-4.4, 2.5], [-1.5, 5 + r(1) * 2], [2.6, 4.4], [5, 1.4]]); break;
+    case 'round': { const h = 15 + r(1) * 9, w = 7.5 + r(2) * 3; wall(-1.3, 1.3, [[-0.8, h], [0.8, h]]); blob(0, h, w * 1.1, w); blob(w * 0.6, h - 2.5, w * 0.7, w * 0.62); blob(-w * 0.62, h - 1.5, w * 0.62, w * 0.56); break; }
+    case 'pine': { const h = 20 + r(1) * 12; wall(-1, 1, [[-0.8, 5], [0.8, 5]]); c.beginPath(); c.moveTo(x, y - h * z); for (const [q, u] of [[0.13, 0.52], [0.08, 0.5], [0.2, 0.14], [-0.2, 0.14], [-0.08, 0.5], [-0.13, 0.52]]) c.lineTo(x + q * h * z, y - u * h * z); c.closePath(); c.fill(); break; }
+    case 'cypress': case 'poplar': { const h = (kind === 'poplar' ? 27 : 21) + r(1) * 10, w = kind === 'poplar' ? 0.085 : 0.11; wall(-1, 1, [[-0.8, 4], [0.8, 4]]); c.beginPath(); c.moveTo(x, y - 1.5 * z); c.bezierCurveTo(x - w * 2.1 * h * z, y - h * 0.3 * z, x - w * h * z, y - h * 0.75 * z, x + 0.5 * z, y - h * z); c.bezierCurveTo(x + w * 1.1 * h * z, y - h * 0.7 * z, x + w * 2 * h * z, y - h * 0.28 * z, x, y - 1.5 * z); c.fill(); break; }
+    case 'bare': { const h = 17 + r(1) * 9, l = (r(2) - 0.5) * 5; blade(0, h, l, 1.5); c.lineWidth = 0.9 * z; for (const [u, d] of [[0.42, 7], [0.56, -7], [0.7, 5], [0.8, -4]]) { const bx = x + l * u * u * z, by = y - h * u * z; c.beginPath(); c.moveTo(bx, by); c.quadraticCurveTo(bx + d * 0.6 * z, by - 2 * z, bx + d * z, by - (5 + 3 * r(u * 50)) * z); c.stroke(); } break; }
+    case 'house': wall(-10, 10, [[-10, 9], [-11.5, 8.6], [-5, 17], [5, 17], [11.5, 8.6], [10, 9]]); wall(4, 7, [[4, 21], [7, 21]]); lit(-3, 5, 3.4, 4); break;
+    case 'chapel': wall(-12, 5, [[-12, 11], [-4, 17], [5, 12]]); wall(5, 11, [[5, 20], [8, 32], [11, 20]]); lit(-4, 6, 2.4, 5); break;
+    case 'fence': c.lineWidth = 1 * z; for (let i = -2; i <= 2; i++) blade(i * 8, 7, 0.4, 1.2); for (const h of [3, 5.6]) { c.lineWidth = 0.8 * z; c.beginPath(); for (let i = -2; i <= 2; i++) c[i > -2 ? 'lineTo' : 'moveTo'](x + i * 8 * z, foot(i * 8) - h * z); c.stroke(); } break;
+    case 'lamp': wall(-0.8, 0.8, [[-0.5, 24], [0.5, 24]]); blob(0, 25, 2, 2.4); if (near) { halo(c, x, y - 25 * z, 22 * z, light, 0.4 * glow); c.fillStyle = css(light, 0.5 + 0.45 * glow); disc(c, x, y - 25 * z, 1.5 * z); c.fillStyle = ink; } break;
+    case 'stones': for (const [a, h, w] of [[-9, 10, 2.4], [0, 15 + 4 * r(1), 2.6], [8, 8, 2.8]]) wall(a - w, a + w, [[a - w * 0.8, h], [a + w * 0.5, h + 1.4]]); break;
+    case 'mushrooms': for (const [a, h] of [[-4, 5], [0.5, 8], [5, 4]]) { blade(a, h, 0.4, 1.1); c.beginPath(); c.arc(x + (a + 0.4) * z, foot(a) - (h - 0.6) * z, 2.6 * z, Math.PI, TAU); c.fill(); if (near) halo(c, x + a * z, foot(a) - h * z, 8 * z, light, 0.2 * glow); } break;
+    case 'pool': break; // lies on the ground, drawn after it
   }
 }
 
-/** Seconds between places where something may stand, for the three nearest hills, and how big it is there. */
-const PLOT = [15, 13, 12];
-const SCALE = [1, 0.62, 0.4];
+const SCALE = [1, 0.66, 0.46];
+
+/** Small lights that drift over the two nearest hills, more of them in dark country. In warm light they are seeds in the air. */
+function fireflies(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[]): void {
+  if (v.h < 200) return;
+  const much = 0.3 * (w[SUNLIT] + w[CATHEDRAL]) + 0.5 * (w[ORBITAL] + w[ORGAN] + w[SALON]) + 0.75 * (w[FELT] + w[CLARINET] + w[VAULT]), a = Math.floor((v.t - v.now / v.speed) / 1.7) - 1, b = Math.ceil((v.t + (v.w - v.now) / v.speed) / 1.7) + 1;
+  for (let n = a; n <= b; n++) {
+    if (hash(n, 61) > much) continue;
+    const s = hash(n, 62), t = (n + s) * 1.7 + 0.5 * Math.sin(v.live * 0.23 + n), hill = s > 0.55 ? 1 : 0;
+    const x = v.now + (t - v.t) * v.speed, y = edgeOf(v, hill, t) - (6 + 34 * hash(n, 63) + 7 * Math.sin(v.live * 0.37 + n * 2)) * v.size * (hill ? 0.7 : 1), on = Math.pow(0.5 + 0.5 * Math.sin(v.live * (0.5 + 0.5 * hash(n, 64)) + n * 1.7), 3), z = v.size * (hill ? 0.75 : 1);
+    if (on < 0.03) continue;
+    halo(c, x, y, 8 * z, p[6], 0.3 * on); c.fillStyle = css(p[6], 0.75 * on); disc(c, x, y, 1.15 * z);
+  }
+}
 
 export function paintScene(c: CanvasRenderingContext2D, v: SceneView): void {
   const w = v.biome(v.t), p = paletteOf(w), end = (v.w - v.now) / v.speed;
@@ -158,24 +172,19 @@ export function paintScene(c: CanvasRenderingContext2D, v: SceneView): void {
   const stops = [-v.now / v.speed, 0, end * 0.5, end].map((d) => ({ x: clamp((v.now + d * v.speed) / v.w), p: d === 0 ? p : paletteOf(v.biome(v.t + d)) }));
   const across = (f: (q: Palette) => string): CanvasGradient => { const g = c.createLinearGradient(0, 0, v.w, 0); for (const s of stops) g.addColorStop(s.x, f(s.p)); return g; };
   const mist = clamp(w[CLARINET] * 0.75 + Math.max(0, v.depth - 0.55) * 0.9);
-  const step = v.w > 900 ? 9 : 6;
+  const step = v.w > 900 ? 9 : 6, all = v.seen(v.t - (v.now + 60) / v.speed, v.t + (v.w - v.now + 60) / v.speed);
   for (let k = 3; k >= 0; k--) {
-    const speed = v.speed * PACE[k], tAt = (x: number) => v.t + (x - v.now) / speed, fill = across((q) => css(q[5 - k]));
+    const tAt = (x: number) => v.t + (x - v.now) / v.speed, fill = across((q) => css(q[5 - k]));
     c.fillStyle = fill;
-    if (k < 3) {
-      const z = v.size * SCALE[k], a = Math.floor(tAt(-40) / PLOT[k]), b = Math.ceil(tAt(v.w + 40) / PLOT[k]);
-      for (let n = a; n <= b; n++) {
-        const sd = n * 10 + k * 1000 + 3;
-        if (hash(sd, 5) > 0.5) continue;
-        const t = (n + 0.2 + 0.6 * hash(sd, 1)) * PLOT[k], x = v.now + (t - v.t) * speed, here = v.biome(t);
-        let u = hash(sd, 3), i = 0;
-        const sq = here.map((q) => q * q), sum = sq.reduce((m, q) => m + q, 0);
-        while (i < 7 && (u -= sq[i] / sum) > 0) i++;
-        c.fillStyle = fill;
-        stand(c, i, x, edgeOf(v, k, t) + 1, z * (0.85 + 0.35 * hash(sd, 7)), hash(sd, 9), p[6], v.glow, k < 2);
-      }
-      c.fillStyle = fill;
+    const pools: Array<[number, number, number]> = [];
+    if (k < 3) for (const { thing: q, alpha } of all) {
+      if (q.hill !== k) continue;
+      const x = v.now + (q.t - v.t) * v.speed, z = v.size * SCALE[k] * q.size, foot = (a: number) => edgeOf(v, k, q.t + (a * z) / v.speed) + 1;
+      if (q.kind === 'pool') { pools.push([x, z, alpha]); continue; }
+      c.globalAlpha = alpha; c.fillStyle = fill;
+      stand(c, q.kind, x, z, q.seed, foot, p[6], v.glow, k < 2);
     }
+    c.globalAlpha = 1; c.fillStyle = fill;
     c.beginPath(); c.moveTo(-2, v.h + 2);
     let top = v.h;
     const ys: number[] = [];
@@ -190,14 +199,20 @@ export function paintScene(c: CanvasRenderingContext2D, v: SceneView): void {
       g.addColorStop(0, css(p[1], 0)); g.addColorStop(0.6, css(mixRgb(p[1], p[6], 0.2), 0.3 * mist)); g.addColorStop(1, css(p[1], 0));
       c.fillStyle = g; c.fillRect(0, foot - v.px * 9, v.w, v.px * 14);
     }
+    for (const [x, z, alpha] of pools) { // still water just under the crest, catching the light
+      const y = edgeOf(v, k, tAt(x)) + 9 * z;
+      c.fillStyle = css(p[6], (0.13 + 0.16 * v.glow) * alpha); c.beginPath(); c.ellipse(x, y, 19 * z, 2.7 * z, 0, 0, TAU); c.fill();
+      c.fillStyle = css(p[6], (0.1 + 0.14 * v.glow) * alpha); c.beginPath(); c.ellipse(x + 3 * z, y - 0.4 * z, 9 * z, 1 * z, 0, 0, TAU); c.fill();
+    }
     // the edge itself is the voice: clearest at the bar, fading both ways
     c.beginPath(); ys.forEach((y, i) => c[i ? 'lineTo' : 'moveTo']((i - 1) * step, y));
     const rim = c.createLinearGradient(0, 0, v.w, 0), mid = clamp(v.now / v.w, 0.01, 0.99), tone: Rgb = k === 3 ? [255, 216, 143] : [244, 238, 226];
     rim.addColorStop(0, css(tone, 0.14)); rim.addColorStop(mid, css(tone, k === 3 ? 0.85 : 0.7)); rim.addColorStop(Math.min(1, mid + 0.35), css(tone, 0.26)); rim.addColorStop(1, css(tone, 0.16));
     c.strokeStyle = rim; c.lineWidth = v.h < 200 ? 0.8 : 1.5; c.lineJoin = 'round'; c.stroke();
   }
+  fireflies(c, v, p, w);
   // struck notes leave the bar as birds over warm country and as small lights over dark
-  const warm = w[CATHEDRAL] * 0.6 + w[CLARINET] + w[SUNLIT] + w[SALON] > 0.5, far = v.speed * PACE[2];
+  const warm = w[CATHEDRAL] * 0.6 + w[CLARINET] + w[SUNLIT] + w[SALON] > 0.5, far = v.speed * 0.72;
   for (const l of v.lights) {
     const age = v.t - l.at, x = v.now - age * far;
     if (age < 0 || x < -10) continue;
@@ -213,9 +228,10 @@ export function paintScene(c: CanvasRenderingContext2D, v: SceneView): void {
 
 /** A small still picture of a spot, for lists. */
 export function paintStill(c: CanvasRenderingContext2D, w: number, h: number, biome: number[], seed: number): void {
-  const t = 40 + (seed % 7) * 31, base = [40, 51, 58, 65];
+  const t = 40 + (seed % 7) * 31, base = [40, 51, 58, 65], speed = h * 0.13, near = () => biome;
+  const pitch = (v: number, q: number) => base[v] + 2.6 * Math.sin(q * 0.23 + v * 1.9 + seed) + 1.4 * Math.sin(q * 0.51 + v), all = sow('still', seed + 1, t - 40, t + 40, near, pitch);
   paintScene(c, {
-    w, h, now: w * 0.5, t, speed: h * 0.105, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: () => biome, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], glow: 0.8,
-    pitch: (v, q) => base[v] + 2.6 * Math.sin(q * 0.23 + v * 1.9 + seed) + 1.4 * Math.sin(q * 0.51 + v),
+    w, h, now: w * 0.5, t, live: 0, speed, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: near, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], glow: 0.8, pulse: 0,
+    pitch, seen: (a, b) => all.filter((q) => q.t > a && q.t < b && (h > 60 || q.hill < 2)).map((thing) => ({ thing, alpha: 1 })),
   });
 }

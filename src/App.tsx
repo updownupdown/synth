@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { starts } from './journey/route';
+import { starts, stopAt } from './journey/route';
 import { Session } from './journey/session';
 import { biomeAt, css, mixRgb, paletteOf, placeAt, type Point } from './land/places';
 import { UpdateDot } from './pwa/BuildLabel';
 import { Bar } from './ui/Bar';
 import { ChordCard } from './ui/ChordCard';
 import { Icon } from './ui/icons';
-import { barAt, geometry, LandView } from './ui/LandView';
+import { LandView } from './ui/LandView';
+import type { ScoredChord } from './land/score';
 import { PlaceList, SavedList } from './ui/Lists';
 import { MapView } from './ui/MapView';
 import { PeekCard, RouteList, StopCard } from './ui/RouteList';
@@ -31,17 +32,28 @@ export default function App() {
   return session && <SessionContext.Provider value={session}><Screens /></SessionContext.Provider>;
 }
 
-/** The evening as a strip of colours. Press anywhere on it to go there. */
+/** The evening as a strip of colours. Press or drag along it to go there; what lies there shows while you look. */
 function Strip() {
-  const s = useSession(), at = starts(s.route), all = s.total;
+  const s = useSession(), at = starts(s.route), all = s.total, [look, setLook] = useState<number | null>(null), held = useRef(false);
+  const read = (e: React.PointerEvent) => { const b = e.currentTarget.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * all; };
+  const there = look === null ? null : s.route.stops[stopAt(s.route, look)];
   return (
     <div className="strip" role="slider" tabIndex={0} aria-label="Tonight" aria-valuemin={0} aria-valuemax={Math.round(all / 60)} aria-valuenow={Math.round(s.time / 60)} aria-valuetext={`${clockText(s.time)} of ${lengthText(all / 60)}`}
-      onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); s.seek(((e.clientX - b.left) / b.width) * all); }}
+      onPointerDown={(e) => { if (e.button) return; held.current = true; e.currentTarget.setPointerCapture(e.pointerId); setLook(read(e)); }}
+      onPointerMove={(e) => { if (held.current || e.pointerType === 'mouse') setLook(read(e)); }}
+      onPointerUp={(e) => { if (!held.current) return; held.current = false; s.seek(read(e)); if (e.pointerType !== 'mouse') setLook(null); }}
+      onPointerCancel={() => { held.current = false; setLook(null); }} onPointerLeave={() => { if (!held.current) setLook(null); }}
       onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 60 : e.key === 'ArrowLeft' ? -60 : 0; if (d) { e.preventDefault(); s.seek(s.time + d); } }}>
-      {s.route.stops.map((q, i) => { const p = paletteOf(biomeAt(q.x, q.y)); return <i key={q.id} style={{ left: `${(at[i] / all) * 100}%`, width: `calc(${((q.min * 60) / all) * 100}% - 2px)`, background: css(mixRgb(p[1], p[6], 0.12)) }} />; })}
+      {s.route.stops.map((q, i) => { const p = paletteOf(biomeAt(q.x, q.y)); return <i key={q.id} className={at[i + 1] <= s.time ? 'past' : ''} style={{ left: `${(at[i] / all) * 100}%`, width: `calc(${((q.min * 60) / all) * 100}% - 2px)`, background: css(mixRgb(p[1], p[6], 0.12)) }} />; })}
       <b style={{ left: `${(s.time / all) * 100}%` }} />
+      {look !== null && there && <><b className="look" style={{ left: `${(look / all) * 100}%` }} /><span className="tip" style={{ left: `${Math.max(12, Math.min(88, (look / all) * 100))}%` }}>{placeAt(there.x, there.y).title}, {clockText(look)}</span></>}
     </div>
   );
+}
+
+function Timer() {
+  const s = useSession();
+  return <small className="timer"><b>{clockText(s.time)}</b> of {lengthText(s.total / 60)}</small>;
 }
 
 function LandHead() {
@@ -49,18 +61,27 @@ function LandHead() {
   return (
     <div className="land-head">
       <h1>{going ? `To ${going.title}` : p.title}</h1>
-      <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}</span><span className="when">{clockText(s.time)} of {lengthText(s.total / 60)}</span></p>
-      <Strip />
+      <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}</span></p>
     </div>
   );
 }
 
-/** The name of the chord, at the top of the bar. */
-function ChordName({ height, wide, onOpen }: { height: number; wide: boolean; onOpen: () => void }) {
-  const s = useSession(), ref = useRef<HTMLButtonElement>(null), [w, setW] = useState(0), sym = s.info?.progression[0]?.symbol ?? '';
-  useEffect(() => { const el = ref.current?.parentElement; if (!el) return; const o = new ResizeObserver(() => setW(el.clientWidth)); o.observe(el); return () => o.disconnect(); }, []);
-  const x = barAt(w || 400), g = geometry(height);
-  return <button ref={ref} type="button" className="chord" style={{ left: x, top: g.name, fontSize: wide ? 21 : height < 460 ? 15 : 18, maxWidth: 2 * x - 16 }} onClick={onOpen} aria-label={`Chord now: ${sym}. More about it.`}>{sym}</button>;
+const FAR = ['Home chord', '1 step from home', '2 steps from home', '3 steps from home', '4 steps from home', '5 steps from home', 'Farthest from home'];
+/** The land with the moon's words beside it: the moon is the chord. */
+function Land({ height, open, onChord }: { height: () => number; open: () => boolean; onChord: () => void }) {
+  const s = useSession(), moon = useRef<HTMLButtonElement>(null), look = useRef<HTMLDivElement>(null), [chord, setChord] = useState<ScoredChord | null>(null), [there, setThere] = useState<{ chord: ScoredChord; ahead: number } | null>(null);
+  const sec = there ? Math.round(there.ahead) : 0;
+  return (
+    <>
+      <LandView height={height} notes={s.prefs.notes} open={open} moon={moon} look={look} onChord={setChord} onLook={setThere} />
+      {s.prefs.notes && chord && (
+        <button ref={moon} type="button" className="moon" onClick={onChord} aria-label={`Chord now: ${chord.symbol}, ${FAR[chord.away]}. More about it.`}>
+          <span key={chord.uid}><strong>{chord.symbol.length > 13 ? chord.step.short ?? chord.symbol : chord.symbol}</strong><small>{FAR[chord.away]}</small></span>
+        </button>
+      )}
+      <div ref={look} className="look-tip" hidden={!there}>{there && <><strong>{there.chord.step.short ?? there.chord.symbol}</strong><small>{Math.abs(sec) < 1 ? 'about now' : sec > 0 ? `in ${sec} s` : `${-sec} s back`}</small></>}</div>
+    </>
+  );
 }
 
 function PlayButton({ big }: { big?: boolean }) {
@@ -80,7 +101,6 @@ function Screens() {
   const half = Math.min(430, Math.round(boxH * 0.53));
   /** The part of the landscape no sheet covers. Past half the sheet simply slides over it. */
   const free = useCallback(() => { const h = landBox.current?.clientHeight ?? 700; return wide ? h : h - Math.min(covered.current, Math.min(430, Math.round(h * 0.53))) + (covered.current > 1 ? 18 : 0); }, [wide]);
-  const steady = wide || sound === 'closed' ? boxH : boxH - half + 18;
 
   useBack(sound !== 'closed', () => setSound('closed'));
   useBack(list !== null, () => setList(null));
@@ -119,6 +139,10 @@ function Screens() {
 
   const pick = (id: string | null) => { setPicked(id); if (id) setPeek(null); }, added = (id: string) => { setList(null); setPeek(null); setPicked(id); if (!wide) setTab('map'); };
   const openSound = () => { setSound(wide ? 'full' : 'half'); setPicked(null); if (!wide) setTab('land'); };
+  /** A press on the land goes there, unless it only wakes the controls or closes something. */
+  const shut = useRef(false);
+  shut.current = (sound !== 'closed' && !wide) || chord || list !== null;
+  const travel = useCallback(() => !shut.current && performance.now() - woke.current > 600, []);
   const onHeight = useCallback((px: number) => { covered.current = px; }, []);
   const reach = section !== 'app' || sound === 'half' ? <Reach everywhere={everywhere} onChange={setEverywhere} /> : null;
   const panel = <SoundPanel half={!wide && sound === 'half'} everywhere={everywhere} onMore={() => setSound('full')} section={section} onSection={setSection} onSaved={() => setList('saved')} />;
@@ -137,9 +161,8 @@ function Screens() {
     <section className={`land-side ${quiet ? 'quiet' : ''}`} aria-label="Landscape" ref={landBox} hidden={!wide && tab !== 'land'}
       onClickCapture={(e) => { if (performance.now() - woke.current < 500) { e.stopPropagation(); e.preventDefault(); } }}
       onClick={(e) => { if ((e.target as HTMLElement).classList.contains('land')) { if (sound !== 'closed' && !wide) setSound('closed'); setChord(false); } }}>
-      <LandView height={free} notes={s.prefs.notes} />
+      <Land height={free} open={travel} onChord={() => setChord(true)} />
       <LandHead />
-      {s.prefs.notes && <ChordName height={steady} wide={wide} onOpen={() => setChord(true)} />}
       {chord && <ChordCard onClose={() => setChord(false)} />}
     </section>
   );
@@ -159,7 +182,7 @@ function Screens() {
             {reach}{panel}
           </aside>
         )}
-        <footer className="dock"><div className="dock-time"><Strip /><small>{clockText(s.time)} of {lengthText(s.total / 60)}</small></div><PlayButton big /><div className="dock-end"><button type="button" className="btn round" onClick={() => s.setPrefs({ muted: !s.prefs.muted })} aria-label={s.prefs.muted ? 'Sound on' : 'Mute'}><Icon name={s.prefs.muted ? 'muted' : 'volume'} /></button><Bar label="Volume" color="#f3d79c" value={s.prefs.muted ? 0 : s.prefs.volume} onChange={(volume) => s.setPrefs({ volume, muted: false })} />{soundButton}</div></footer>
+        <footer className="dock"><div className="dock-go"><Timer /><PlayButton big /></div><Strip /><div className="dock-end"><button type="button" className="btn round" onClick={() => s.setPrefs({ muted: !s.prefs.muted })} aria-label={s.prefs.muted ? 'Sound on' : 'Mute'}><Icon name={s.prefs.muted ? 'muted' : 'volume'} /></button><Bar label="Volume" color="#f3d79c" value={s.prefs.muted ? 0 : s.prefs.volume} onChange={(volume) => s.setPrefs({ volume, muted: false })} />{soundButton}</div></footer>
       </div>
     );
   }
@@ -171,6 +194,7 @@ function Screens() {
         {lists}
       </div>
       <nav className="tabs" aria-label="Main">
+        <div className="tabs-time"><Timer /><Strip /></div>
         <div className="tab-pair">
           <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSound('closed'); setList(null); setChord(false); }}><Icon name="map" />Map</button>
           <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setList(null); setPicked(null); setPeek(null); }}><Icon name="land" />Landscape</button>

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { MAX_STOPS, type Quick } from '../journey/route';
 import { soundAt } from '../journey/session';
 import { keyAt, keyChange, placeAt, songsAt, type Point } from '../land/places';
 import { DRY_VOICES } from '../audio/worlds';
@@ -6,7 +7,7 @@ import { Icon } from './icons';
 import { Still } from './Still';
 import { useSession } from './useSession';
 
-/** The evening as a list. A row opens its stop, its picture plays from there, its handle moves it. */
+/** The evening as a list. Each row has a handle to move it, a button to play it and one to remove it. The rest of the row opens its options. */
 export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => void; onAdd: () => void; onSaved: () => void }) {
   const s = useSession(), { stops } = s.route, now = s.stop, list = useRef<HTMLOListElement>(null), [held, setHeld] = useState<{ from: number; to: number; dy: number } | null>(null), [asking, setAsking] = useState(false);
   const grab = useRef<{ i: number; y: number; h: number } | null>(null);
@@ -24,32 +25,44 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
   };
   const up = () => { const h = held; grab.current = null; setHeld(null); if (h && h.to !== h.from) s.reorder(h.from, h.to); };
   const keys = useMemo(() => stops.map((q) => keyAt(q.x, q.y)), [stops]);
+  const full = stops.length >= MAX_STOPS, quick = (kind: Quick) => { const id = s.quick(kind); requestAnimationFrame(() => document.getElementById(`stop-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); };
   return (
     <div className="route">
       <ol ref={list}>
         {stops.map((q, i) => {
           const p = placeAt(q.x, q.y), h = held, shift = h && i !== h.from ? (i > h.from && i <= h.to ? -100 : i < h.from && i >= h.to ? 100 : 0) : 0;
           return (
-            <li key={q.id} className={`${i === now ? 'now' : ''} ${h?.from === i ? 'held' : ''}`} style={h ? { transform: h.from === i ? `translateY(${h.dy}px)` : `translateY(${shift}%)` } : undefined}>
-              <button type="button" className="route-open" onClick={() => onOpen(q.id)} aria-label={`Open stop ${i + 1}, ${p.title}`}>
-                <span className="num">{i + 1}</span>
+            <li key={q.id} id={`stop-${q.id}`} className={`${i === now ? 'now' : i < now ? 'past' : ''} ${h?.from === i ? 'held' : ''}`} style={h ? { transform: h.from === i ? `translateY(${h.dy}px)` : `translateY(${shift}%)` } : undefined}>
+              <button type="button" className="grip" title="Drag to move" aria-label={`Move ${p.title}. Use the up and down arrow keys.`} onPointerDown={(e) => down(e, i)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+                onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d && stops[i + d]) { e.preventDefault(); s.reorder(i, i + d); } }}>
+                <Icon name="grip" size={20} />
+              </button>
+              <button type="button" className="route-open" onClick={() => onOpen(q.id)} aria-label={`Options for ${p.title}, stop ${i + 1}`}>
+                <Still x={q.x} y={q.y} w={64} h={44} />
                 <span className="route-text">
                   <strong>{p.title}</strong>
                   <small>{q.min} min, {i ? keyChange(keys[i - 1], keys[i]) : keys[i].label}</small>
                 </span>
               </button>
-              <button type="button" className="route-go" onClick={() => s.go(i)} aria-label={`Play from stop ${i + 1}`}>
-                <Still x={q.x} y={q.y} w={84} h={48} />
-                <Icon name="play" size={18} fill />
-              </button>
-              <button type="button" className="grip" aria-label={`Move stop ${i + 1}. Use the up and down arrow keys.`} onPointerDown={(e) => down(e, i)} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-                onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d && stops[i + d]) { e.preventDefault(); s.reorder(i, i + d); } }}>
-                <Icon name="grip" size={22} />
-              </button>
+              <button type="button" className="route-act" title="Play from here" onClick={() => s.go(i)} aria-label={`Play ${p.title} now`}><Icon name="play" size={20} fill /></button>
+              <button type="button" className="route-act dim" title="Remove" disabled={stops.length < 2} onClick={() => s.removeStop(q.id)} aria-label={`Remove ${p.title}`}><Icon name="trash" size={20} /></button>
             </li>
           );
         })}
       </ol>
+      {s.removed && (
+        <div className="undo" role="status"><span>Removed {placeAt(s.removed.stop.x, s.removed.stop.y).title}</span><button type="button" className="btn" onClick={() => s.putBack()}>Undo</button></div>
+      )}
+      {full ? <p className="about full">An evening holds {MAX_STOPS} stops. Remove one to add another.</p> : (
+        <div className="add" role="group" aria-label="Add a stop">
+          <button type="button" className="add-main" onClick={onAdd}><Icon name="plus" size={22} /><span>Add a stop<small>Pick a world or a song, or tap the map</small></span></button>
+          <div className="add-more">
+            <button type="button" onClick={() => quick('near')}>Close by</button>
+            <button type="button" onClick={() => quick('far')}>Somewhere new</button>
+            <button type="button" onClick={() => quick('mix')}>A blend</button>
+          </div>
+        </div>
+      )}
       {asking ? (
         <div className="ask" ref={(el) => el?.scrollIntoView({ block: 'end' })} role="group" aria-label="Plan a new evening">
           <p>This replaces tonight’s stops. Save them first if you want them back.</p>
@@ -60,10 +73,9 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
           <button type="button" className="btn plain" onClick={() => setAsking(false)}>Keep tonight as it is</button>
         </div>
       ) : (
-        <div className="row route-foot">
-          <button type="button" className="btn" onClick={onAdd}><Icon name="plus" size={18} />Add a stop</button>
-          <button type="button" className="btn" onClick={() => setAsking(true)}><Icon name="dice" size={18} />New evening</button>
-          <button type="button" className="btn" onClick={onSaved}><Icon name="save" size={18} />Saved</button>
+        <div className="route-foot">
+          <button type="button" className="btn plain" onClick={() => setAsking(true)}><Icon name="dice" size={16} />New evening</button>
+          <button type="button" className="btn plain" onClick={onSaved}><Icon name="save" size={16} />Saved evenings</button>
         </div>
       )}
     </div>
