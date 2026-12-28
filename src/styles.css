@@ -41,6 +41,9 @@ svg { flex: none; }
 .land-head p > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .land-head .when { flex: none; font-variant-numeric: tabular-nums; }
 .quiet .land-head, .phone.quiet .tabs { opacity: 0; }
+.phone .land { height: calc(100% + 130px); }
+.phone.quiet .stage { overflow: visible; }
+.phone.quiet .sheet { visibility: hidden; }
 .strip { position: relative; height: 34px; margin: 4px 0 0; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 .strip i { position: absolute; top: 12px; height: 10px; border-radius: 5px; }
 .strip b { position: absolute; top: 7px; height: 20px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px rgba(18, 18, 26, .7); }
@@ -129,6 +132,7 @@ strong { font-weight: 600; }
 .sheet-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px calc(24px + var(--bottom)); touch-action: pan-y; }
 .sheet.half .sheet-body { overflow: hidden; touch-action: none; }
 .panel { display: grid; gap: 7px; }
+.volume { margin-top: 8px; }
 .panel h3 { font-size: 15px; font-weight: 500; color: var(--dim); margin-top: 10px; }
 .reach { display: grid; gap: 7px; }
 .reach p { color: var(--dim); font-size: 14.5px; line-height: 1.35; min-height: 39px; }

@@ -81,7 +81,7 @@ function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[])
     c.beginPath(); c.ellipse(x, y, r * 1.75, r * 0.38, -0.28, 0, TAU); c.stroke(); c.globalAlpha = 1;
   }
   // the moon crosses once in an evening; it is full on the home chord
-  const e = clamp(v.evening), mx = v.w * (0.24 + 0.58 * e), top = v.clear ?? 0, my = top + (line - top) * (0.55 - 0.3 * Math.sin(Math.PI * (0.12 + 0.76 * e))), r = Math.max(4, Math.min(v.w * 0.052, (line - top) * 0.09, 26));
+  const e = clamp(v.evening), mx = v.w * (0.46 + 0.42 * e), top = v.clear ?? 0, my = top + (line - top) * (0.55 - 0.3 * Math.sin(Math.PI * (0.12 + 0.76 * e))), r = Math.max(4, Math.min(v.w * 0.052, (line - top) * 0.09, 26));
   halo(c, mx, my, r * 5, p[6], 0.3);
   c.fillStyle = css(p[6], 0.14); disc(c, mx, my, r);
   const lit = 1 - Math.min(5, v.away) * 0.16, k = r * Math.abs(2 * lit - 1);

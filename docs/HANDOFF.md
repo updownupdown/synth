@@ -10,8 +10,11 @@ Where things stand, for whoever picks this up next. Sound is explained in
   only says where to go, so nothing depends on page timers.
 - **Songs:** 33, in `src/audio/songs.json`. That file is generated. Change `tools/sound/author.ts`
   (what a song is built from) or run the tuning, never the JSON by hand.
-- **Interface:** still the v11 layout, with "Lean toward" added to the study card. A redesign is being
-  chosen from mockups.
+- **Interface:** rebuilt on December 28, 2026 from the mockups James approved. **Map** builds the evening
+  (drag the stops, list below), **Landscape** shows what plays, **Sound** is a sheet over either. Code is in
+  `src/journey/`, `src/land/` and `src/ui/`; the map is the only place that knows where a song sits
+  (`src/land/places.ts`). Mood and a fixed key count for the whole evening. The end-of-evening fade still runs
+  on a page timer, so with the screen off it may come late.
 - **Not verified:** nobody but James has judged how it sounds, and it has not been run on a real Pixel 7
   by the person who built it.
 
@@ -52,4 +55,4 @@ notification with play, pause, next and previous. That has not been tried on a p
 
 1. James's ears on the studies, worst scores first.
 2. The songs with the lowest scores in SOUND_PLAN.md.
-3. The new interface.
+3. James's notes on the new interface, and a try on his Pixel 7: swipes, the screen off, battery.

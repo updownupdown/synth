@@ -106,7 +106,7 @@ export function LandView({ height, notes }: { height: () => number; notes: boole
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintScene(c, v);
-      if (free < h) { c.fillStyle = '#12121a'; c.fillRect(0, free, w, h - free); }
+      if (free < h) c.drawImage(el, 0, Math.round((free - 2) * dpr), el.width, 1, 0, free - 1, w, h - free + 1); // the ground runs on under the controls, which fade away
       if (show.current) paintBar(c, v, s, heightOf(v, 72) - px * 5.4, 'rgba(18,16,26,.86)');
     };
     raf = requestAnimationFrame(frame);

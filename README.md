@@ -8,11 +8,12 @@ the home screen, works offline and updates itself ([docs/PWA.md](docs/PWA.md)).
 
 ## What it does
 
-- **Studies:** pick a song and hear endless new music with its layers, room, pace and harmonies.
-  The songs' melodies are not in here, and neither are their recordings.
-- **Lean toward:** slide one study toward another. Shared instruments glide, the others fade, and
-  the leading song sets the key.
-- **Worlds and sessions:** mixes of the studied songs that wander from place to place for hours.
+- **Map:** every studied song and world has a place on it. Set stops for an evening, drag them
+  anywhere, and the music travels between them. A spot between two songs sounds like both. The songs'
+  melodies are not in here, and neither are their recordings.
+- **Landscape:** the land you are in, drawn by the music. Its four hills are the notes of the chord,
+  and each note that sounds lifts a bird or a light.
+- **Sound:** a sheet with the instruments and the room, for one stop or the whole evening.
 - **Sliders that tell the truth:** each shows how loud its instruments are in the music right now.
 - **Harmony on screen:** chord names are built from the notes that sound, not looked up.
 
@@ -25,6 +26,7 @@ the home screen, works offline and updates itself ([docs/PWA.md](docs/PWA.md)).
 | Music: layers, harmonies, blending | `src/audio/core/conductor.ts` |
 | The studied songs, as numbers | `src/audio/songs.json`, `src/audio/studies.ts` |
 | Sessions, sliders, chord names | `director.ts`, `shape.ts`, `naming.ts` in `src/audio/` |
+| The evening, the drawing, the screens | `src/journey/`, `src/land/`, `src/ui/` |
 | Measuring and tuning | `tools/sound/`, explained in [docs/SOUND_PLAN.md](docs/SOUND_PLAN.md) |
 
 The sound is plain arithmetic in an audio worklet. The same code runs in Node, faster than real
