@@ -19,6 +19,20 @@ export type StruckInstrument =
 export type MadeInstrument = 'sub' | 'drum' | 'air' | 'synth';
 export type Instrument = HeldInstrument | StruckInstrument | MadeInstrument;
 
+/** What one player does: a figure in `slots` even beats that takes `every` seconds to come round. */
+export interface HandSpec {
+  every: number;
+  slots: number;
+  /** For every beat, how often something low, in the middle and high is struck there (0..1). */
+  fill: number[][];
+  /** How faithfully the figure is repeated, 0..1. */
+  keep: number;
+  /** How freely time bends, 0 = strictly even. */
+  free: number;
+  /** The tune: its range, the part of the time it is heard, and how many notes an idea has. */
+  tune?: { lo: number; hi: number; share: number; notes: [number, number] };
+}
+
 /** How a layer behaves in time. */
 export type Role =
   | 'drone' // a few held notes that change one at a time
@@ -29,11 +43,14 @@ export type Role =
   | 'pulse' // short notes on a steady grid; each pitch keeps its own cycle
   | 'chords' // struck chords with loose inner notes
   | 'line' // a sparse, newly made melody
+  | 'hand' // one player: bass, a figure that comes round, and a tune over it now and then
   | 'hits' // drums
   | 'roll' // now and then a run of strikes on one piece of wood, climbing a little, louder and then gone
   | 'air'; // noise that drifts
 
 export interface Layer {
+  /** For the role 'hand'. */
+  hand?: HandSpec;
   id: string;
   inst: Instrument;
   role: Role;
@@ -139,6 +156,8 @@ export interface Harmony {
   chords: Chord[];
   /** Seconds a harmony lasts, shortest to longest. */
   hold: [number, number];
+  /** The chords come round in their own order and keep to the clock. */
+  loop?: boolean;
 }
 
 /**

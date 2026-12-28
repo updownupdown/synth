@@ -3,6 +3,7 @@
  * and lets every layer play at its own pace over them. The output is a stream of notes and
  * strip changes, so the live app and the offline renderer perform identically.
  */
+import { Hand } from './hand';
 import { dbToGain, mulberry, type Breath, type Chord, type Harmony, type Layer, type Note, type Phrase, type Song, type Space, type Tape } from './model';
 
 /** Everything that sounds at one place between the songs. */
@@ -83,6 +84,7 @@ interface Part {
   walk: number;
   left: number;
   gone: number;
+  hand?: Hand;
 }
 
 const hash = (s: string): number => {
@@ -112,7 +114,7 @@ export function heardIn(m: Moment, c: Pick<PlannedChord, 'bass' | 'notes' | 'hom
   for (const l of layers) {
     if (l.level < loud - 26) continue;
     if (l.role === 'bass') { out.add(l.follow ? c.bass : c.home[0]); continue; }
-    if (l.role === 'chords') out.add(c.bass);
+    if (l.role === 'chords' || l.role === 'hand') out.add(c.bass);
     for (const n of spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo + (l.role === 'chords' ? 9 : 0), l.hi)) out.add(n % 12);
   }
   if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(n);
@@ -135,7 +137,7 @@ export function pickChord(chords: Chord[], last: number, rnd: () => number): num
 export function holdOf(m: Moment, pick: number, rnd: () => number): number {
   const h = m.harmony;
   const c = h.chords[pick];
-  const dur = c?.sec ? c.sec * (0.92 + 0.16 * rnd()) : h.hold[0] + (h.hold[1] - h.hold[0]) * rnd();
+  const dur = c?.sec ? c.sec * (h.loop ? 0.985 + 0.03 * rnd() : 0.92 + 0.16 * rnd()) : h.hold[0] + (h.hold[1] - h.hold[0]) * rnd();
   const beat = m.layers.find((l) => l.role === 'pulse' && l.step > 0);
   if (beat && beat.step >= 1) return Math.max(2, Math.round(dur / beat.step)) * beat.step; // slow broken chords: a harmony is one figure, of any length
   return Math.max(0.8, beat ? Math.max(4, Math.round(dur / beat.step / 4) * 4) * beat.step : dur);
@@ -499,16 +501,13 @@ export class Conductor {
           p.next = q.t + q.len;
         }
         while (p.next < until) {
-          let len = Math.max(0.8, l.every * (0.88 + 0.24 * r()));
-          if (l.follow) {
-            // it lets go where the harmony moves on, when that is near anyway
-            const q = this.plan.find((k) => k.t > p.next + len * 0.45 && k.t < p.next + len * 1.5);
-            if (q) len = Math.max(0.8, q.t - p.next);
-          }
-          const c = this.chordAt(p.next + Math.min(len, l.every) * 0.3)!;
+          // a stroke belongs to one harmony: it starts with it and is over before the next one is heard
+          const c = this.chordAt(p.next + 0.05)!;
+          const left = l.follow ? c.t + c.dur - p.next : l.every * (0.88 + 0.24 * r());
+          const len = Math.max(0.8, left / Math.max(1, Math.round(left / l.every)));
           const v = this.voicing(p, this.pool(l, c), Math.max(1, Math.round(l.voices)));
           const loud = 1 - l.busy * 0.6 * r();
-          v.forEach((m) => this.put(p, p.next + r() * 0.08 * len, m, loud * (0.85 + 0.15 * r()), len * (0.95 - 0.45 * l.busy), Math.min(l.attack, len * 0.55), Math.min(l.release, len)));
+          v.forEach((m) => this.put(p, p.next + r() * 0.05 * Math.min(4, len), m, loud * (0.85 + 0.15 * r()), len * (0.95 - 0.3 * l.busy), Math.min(l.attack, len * 0.45), Math.min(l.release, len * 0.6)));
           p.held = v;
           p.next += len;
         }
@@ -531,32 +530,56 @@ export class Conductor {
         const step = Math.max(0.05, l.step);
         while (p.next < until) {
           const c = this.chordAt(p.next)!;
-          const pool = this.pool(l, c);
+          const pool = l.follow || !this.moment!.harmony.loop ? this.pool(l, c) : spread(c.home, l.lo, l.hi); // fixed notes stay whatever the bass does
           const n = Math.max(1, Math.round(l.voices));
-          if (p.cycles.length !== n || p.count % 192 === 191) {
-            // each pitch keeps its own cycle, so the pattern shifts against itself
-            p.cycles = []; p.offsets = [];
-            for (let i = 0; i < n; i++) {
-              const want = n / Math.max(0.05, l.busy);
-              const opts = [2, 3, 4, 6, 8, 12, 16, 24];
-              const q = opts.filter((o) => o >= want * 0.6 && o <= want * 1.8);
-              p.cycles.push((q.length ? q : [opts[opts.length - 1]])[(r() * Math.max(1, q.length)) | 0]);
-              p.offsets.push((r() * p.cycles[i]) | 0);
+          const loose = !this.moment!.harmony.loop && l.colour <= 0.5; // each pitch on its own cycle, for songs without a loop
+          if (loose) {
+            if (p.cycles.length !== n || p.count % 192 === 191) {
+              // each pitch keeps its own cycle, so the pattern shifts against itself
+              p.cycles = []; p.offsets = [];
+              for (let i = 0; i < n; i++) {
+                const want = n / Math.max(0.05, l.busy);
+                const opts = [2, 3, 4, 6, 8, 12, 16, 24];
+                const q = opts.filter((o) => o >= want * 0.6 && o <= want * 1.8);
+                p.cycles.push((q.length ? q : [opts[opts.length - 1]])[(r() * Math.max(1, q.length)) | 0]);
+                p.offsets.push((r() * p.cycles[i]) | 0);
+              }
             }
+          } else if (p.cycles.length !== n * 34) {
+            // for every pitch: how strongly it takes each of sixteen beats, and how slowly that changes
+            p.cycles = Array.from({ length: n * 34 }, () => r());
           }
           const notes = n >= pool.length ? pool : Array.from({ length: n }, (_, i) => pool[Math.floor(((i + 0.5) * pool.length) / n)]);
-          const breathe = 0.82 + 0.18 * Math.sin(p.next * 0.23 + p.slot);
           if (l.colour > 0.5) {
+            const breathe = 0.82 + 0.18 * Math.sin(p.next * 0.23 + p.slot);
             const span = Math.max(1, notes.length * 2 - 2);
             const at = p.count % span;
             const i = at < notes.length ? at : span - at;
             if (r() < l.busy) this.put(p, p.next + (r() - 0.5) * 0.012, notes[i], (p.count % span === 0 ? 0.9 : 0.55 + 0.25 * r()) * breathe, step * 1.6);
-          } else {
+          } else if (loose) {
+            const breathe = 0.82 + 0.18 * Math.sin(p.next * 0.23 + p.slot);
             for (let i = 0; i < notes.length; i++) {
               if (p.count % p.cycles[i] === p.offsets[i] && r() < 0.95) {
                 this.put(p, p.next + (r() - 0.5) * 0.006, notes[i], (0.68 + 0.28 * r()) * breathe, step * 1.4);
               }
             }
+          } else {
+            // the beat never stops, but who carries it and where it leans is always on the move
+            const beat = p.count % 16;
+            const c0 = this.chordAt(p.next)!;
+            const into = Math.min(1, (p.next - c0.t) / Math.max(1, c0.dur));
+            const wave = 0.86 + 0.14 * Math.sin(TAU * (p.next / 97 + p.cycles[1])) - 0.05 + 0.1 * into;
+            const now = notes.map((m, i) => {
+              const q = i * 34;
+              const part = 0.5 + 0.5 * Math.sin(TAU * (p.next / (52 + 61 * p.cycles[q]) + p.cycles[q + 1]));
+              const lean = 0.5 + 0.5 * Math.sin(TAU * (p.next / (26 + 40 * p.cycles[q + 2 + beat]) + p.cycles[q + 18 + beat]));
+              return { m, strong: (beat % 4 === 0 ? 0.1 : beat % 2 === 0 ? 0.04 : 0) + 0.2 + 0.62 * lean * (0.4 + 0.6 * part) };
+            }).sort((x, y) => y.strong - x.strong);
+            // one note carries each beat, a second joins where both lean on it; the weakest beats go first where the part is thin
+            now.slice(0, 2).forEach((x, k) => {
+              if (k ? x.strong < 0.52 : x.strong < 0.2 + 0.5 * (1 - l.busy)) return;
+              this.put(p, p.next + (r() - 0.5) * 0.008, x.m, x.strong * wave * (k ? 0.85 : 1) * (0.94 + 0.12 * r()), step * 1.4);
+            });
           }
           p.count++;
           p.next += step;
@@ -607,6 +630,19 @@ export class Conductor {
           p.next += len;
         }
         break;
+      case 'hand': {
+        const h = l.hand!;
+        p.hand ??= new Hand(r);
+        while (p.next < until) {
+          const c = this.chordAt(p.next + 0.02)!;
+          const sec = Hand.round(h, c);
+          const k = Math.max(0, Math.floor((p.next - c.t + 0.03) / sec));
+          const t0 = c.t + k * sec;
+          p.hand.write(h, l, c, t0, sec, p.next, (t, midi, vel, dur) => this.put(p, t, midi, vel, dur));
+          p.next = t0 + sec;
+        }
+        break;
+      }
       case 'line': {
         const step = Math.max(0.12, l.step || 0.6);
         while (p.next < until) {

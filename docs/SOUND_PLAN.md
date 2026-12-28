@@ -164,6 +164,26 @@ the real recording instead of a smoothed spectrum.
   finds how much, and it is kept at 0.1 or less (0.05 where James heard harshness), because the score alone would
   take more than sounds clean.
 
+- **One player.** Bass, figure and tune used to be three layers with three clocks. The role `hand` plays them as one
+  pianist: a figure that is invented once and kept, and a tune that is said, answered and then rests.
+  `Harmony.loop` keeps a song's chords in their order. Both come from a study of how these pieces are composed.
+- **Instruments that are not in the recording.** Tuning had filled solo piano pieces with quiet strings, because they
+  raised the score. Without them the second judge put Paris 2nd instead of 25th among 33 songs, and For Steven 1st
+  instead of 3rd. Before adding a layer, look for it in the spectrogram.
+- **Width by region.** `widen.py` sets the difference between left and right in four regions from the recording. No song
+  lost by it on the second judge beyond its noise (about 5 points), and some gained a lot on the first.
+
+| Second judge and score, 15 s passages | build 42 | build 48 | now |
+| --- | --- | --- | --- |
+| Paris | 31 / -25 | 34 / -21 | 68 / 49 |
+| For Steven | 50 / 35 | 45 / 34 | 83 / 48 |
+| First Sleep | 45 / 3 | 45 / -4 | 55 / 33 |
+| Don't Blow It | 39 / -47 | 28 / -41 | 42 / 13 |
+| Hi Energy Proton Accelerator | 15 / 10 | 18 / 17 | 43 / 15 |
+| Moiety Caves | -4 / 73 | 7 / 96 | 26 / 96 |
+
+(First number `score.py`, second `second.py`, one performance each.)
+
 Checks: `score.py` (one judge, used for tuning), `second.py` (another, never tuned against), `strikes.py` (how many
 notes begin, how fast, how loud), `long.py` (loudness over minutes, roughness, clicks), `breath.py`.
 None of them hears. James does.

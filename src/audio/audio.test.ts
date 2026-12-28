@@ -130,7 +130,7 @@ describe('the conductor', () => {
           if (l.role === 'hits' || l.role === 'air' || l.role === 'roll') continue; // no pitch to name
           const near = plan.filter((c) => c.t <= n.t + (l.role === 'swell' ? l.every * 0.4 : 3) && c.t + c.dur >= n.t - 0.1);
           expect(near.length).toBeGreaterThan(0);
-          const ok = near.some((c) => (l.role === 'line' ? [...c.scale, ...c.sounding, ...c.notes] : [...c.sounding, ...(l.follow ? [] : c.home)]).includes(mod(n.midi)));
+          const ok = near.some((c) => (l.role === 'line' || (l.role === 'hand' && l.hand?.tune) ? [...c.scale, ...c.sounding, ...c.notes] : [...c.sounding, ...(l.follow ? [] : c.home)]).includes(mod(n.midi)));
           const spare = near.some((c) => c.scale.includes(mod(n.midi))); // a layer whose range misses the harmony
           expect(ok || spare, `${s.id} ${i} ${l.id} ${n.midi}`).toBe(true);
           if (!ok) expect(l.hi - l.lo, `${s.id} ${l.id} has no harmony note in range`).toBeLessThan(12);
