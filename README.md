@@ -1,6 +1,6 @@
 # synth
 
-An ambient instrument that never repeats. It has studied 33 pieces of ambient, chamber and film
+An ambient instrument that never repeats. It has studied 32 pieces of ambient, chamber and film
 music, plays new music that belongs beside each of them, and can stand anywhere in between.
 
 Live app: **[updownupdown.github.io/synth](https://updownupdown.github.io/synth/)**. It installs to

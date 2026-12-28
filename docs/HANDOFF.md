@@ -8,7 +8,7 @@ Where things stand, for whoever picks this up next. Sound is explained in
 
 - **Sound engine:** rebuilt in December 2026. One `AudioWorklet` writes and plays the music. The page
   only says where to go, so nothing depends on page timers.
-- **Songs:** 33, in `src/audio/songs.json`. That file is generated. Change `tools/sound/author.ts`
+- **Songs:** 32, in `src/audio/songs.json`. That file is generated. Change `tools/sound/author.ts`
   (what a song is built from) or run the tuning, never the JSON by hand.
 - **Interface:** rebuilt on December 28, 2026 from the mockups James approved. **Map** builds the evening
   (drag the stops, list below), **Landscape** shows what plays, **Settings** is a sheet over either. One stop alone plays without end, and each stop may stray inside its ring. Listeners can make worlds of their own with their own instruments. Code is in

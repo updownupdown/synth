@@ -200,9 +200,4 @@ export const SPECS: Spec[] = [
     L('guitar', 'swell', 'G3-G5', { v: 3, every: 6, attack: 1.2 }), L('guitar', 'pulse', 'G4-D6', { v: 5, step: 0.42, busy: 0.4 }), L('strings', 'drone', 'G2-D4', { v: 4 }), L('bowed', 'drone', 'D4-G5', { v: 3 }),
     L('violins', 'swell', 'G5-A6', { v: 3 }), L('sub', 'bass', 'G1-C3'), L('piano', 'line', 'C4-G5', { step: 1.1, every: 6 }), L('air', 'air', 'C5-C7'),
   ]),
-  S('bless-morning', 'Eb', 'aeolian', 'Eb Bb', [
-    L('drum', 'hits', 'Eb1-Eb1', { every: 1.2, step: 0.45, busy: 0.7, release: 0.35, colour: 0.35 }), L('sub', 'bass', 'Eb1-Eb3', { step: 0.6, busy: 0.3, attack: 0.02, release: 0.4 }),
-    L('guitar', 'pulse', 'Eb3-Bb4', { v: 6, step: 0.3, busy: 0.7 }), L('guitar', 'chords', 'Bb2-F#4', { v: 4, every: 2.4, step: 0.6, busy: 0.6 }), L('organ', 'drone', 'Eb3-F#4', { v: 4 }), L('strings', 'swell', 'Eb3-Eb5', { v: 4, every: 7.2 }),
-    L('glock', 'pulse', 'Bb4-Bb5', { v: 3, step: 0.6, busy: 0.3 }), L('air', 'hits', 'C7-C8', { every: 0.6, release: 0.12, attack: 0.002, cut: 9000 }), L('air', 'air', 'C5-C7'),
-  ], { hold: [1.8, 4.2] }),
 ];

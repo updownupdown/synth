@@ -11,7 +11,7 @@ import { DEFAULT_PARAMS } from './params';
 import { finishAt, Route, tidyMix, TURN, type RouteStop } from './route';
 import { paramsOf, rekey, reshape, VOICE_KEYS } from './shape';
 import songText from './songs.json?raw';
-import { SONG_STUDIES, songById } from './studies';
+import { currentMix, SONG_STUDIES, songById } from './studies';
 import { explainChordTheory, getChordVisualSpec } from './theory';
 import { WORLDS } from './worlds';
 
@@ -54,8 +54,8 @@ const ROOM = { decay: 3, size: 1, damp: 4000, low: 1, level: 0, width: 1, shimme
 const TAPE = { eq: [0, 0, 0, 0, 0, 0], sides: [0, 0, 0, 0], side: 1, wow: 0, drive: 0, hiss: -90 };
 
 describe('songs', () => {
-  it('has 33 studies whose layers, scenes and numbers are complete', () => {
-    expect(SONG_STUDIES).toHaveLength(33);
+  it('has 32 studies whose layers, scenes and numbers are complete', () => {
+    expect(SONG_STUDIES).toHaveLength(32);
     for (const s of SONG_STUDIES) {
       const { song } = s;
       expect(s.about.length).toBeGreaterThan(30);
@@ -497,6 +497,12 @@ describe('the sound core', () => {
     }
     expect(seen).toBeGreaterThan(20);
   });
+  it('still plays what was saved with a song that was taken out since', () => {
+    expect(currentMix({ 'bless-morning': 0.5, pei: 0.2, atomos: 0.3 })).toEqual({ pei: 0.7, atomos: 0.3 });
+    expect(new Route([{ mix: { 'study-bless-morning': 1 }, minutes: 1 }]).stops.length).toBe(1);
+    expect(tidyMix({ 'bless-morning': 1 })).toEqual({ pei: 1 });
+    expect(SONG_STUDIES.some((s) => s.song.id === 'bless-morning')).toBe(false);
+  });
   it('strikes a chord with the harmony, never just before or after it changes', () => {
     let near = 0;
     let all = 0;
@@ -518,7 +524,7 @@ describe('the sound core', () => {
         }
       });
     }
-    expect(all).toBeGreaterThan(100);
+    expect(all).toBeGreaterThan(80);
     expect(near / all).toBeLessThan(0.15); // it was 0.63 when chords kept their own time
   });
   it('lets an old room ring out at its own pitch when the next one is another size', () => {

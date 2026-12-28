@@ -26,7 +26,7 @@ export interface SongStudyDef {
 
 const SONGS = new Map((data as unknown as Song[]).map((s) => [s.id, s]));
 /** Songs that were taken out, and the one that stands in for each in what people saved earlier. */
-const RETIRED: Record<string, string> = {};
+const RETIRED: Record<string, string> = { 'bless-morning': 'pei' };
 /** A mix from an earlier version, with only songs that are still here. */
 export function currentMix(mix: Record<string, number>): Record<string, number> {
   const out: Record<string, number> = {};
@@ -113,8 +113,6 @@ export const SONG_STUDIES: SongStudyDef[] = [
     "A bass scale that descends without end under a fast piano and harp shimmer."),
   study("study-pei", "pei", "Pei", "Hammock", "Columbus", "#9dbbd4",
     "Strings held in wide, bright chords that lean on two or three harmonies, with a low bowed note under them that comes and goes."),
-  study("study-bless-morning", "bless-morning", "Bless This Morning Year", "Helios", "Eingya", "#d99270",
-    "Soft drums, bass and layered guitars in a short loop: the brightest and most rhythmic piece here."),
 ];
 
 export function getSongStudyById(id: string): SongStudyDef | null {

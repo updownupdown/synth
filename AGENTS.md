@@ -4,7 +4,7 @@ Read `docs/HANDOFF.md` and `README.md` first.
 
 ## Purpose
 
-**synth** plays endless new ambient music at, near or between 33 studied songs. It is used mainly as an installed app on a Pixel 7. Read `docs/SOUND_PLAN.md` before changing anything you can hear.
+**synth** plays endless new ambient music at, near or between 32 studied songs. It is used mainly as an installed app on a Pixel 7. Read `docs/SOUND_PLAN.md` before changing anything you can hear.
 
 - Measure a change to the sound with `tools/sound` before and after. Do not claim it was listened to unless a person did.
 - Match sound, room, texture, pace and harmonic language. Never write out a song's melody.
