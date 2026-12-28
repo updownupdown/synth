@@ -18,14 +18,18 @@ export interface DryVoiceMeta {
   hint: string;
 }
 
-/** 6 color-coded Instrument Voices shared across Radar, Sliders, World Cards, and Visualizers. */
+/** 10 transparent color-coded Instrument Voices — every background instrument exposed as a live slider! */
 export const DRY_VOICES: DryVoiceMeta[] = [
-  { key: 'droneMix', label: 'Strings & Horn', short: 'Strings', color: '#d6b376', hint: 'Cello, viola & French horn swells' },
-  { key: 'pianoMix', label: 'Felt Piano', short: 'Piano', color: '#e6d5b8', hint: 'Close felt upright' },
-  { key: 'malletMix', label: 'Solaris Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Rubber-mallet steelpan, marimba & glass' },
-  { key: 'clarinetMix', label: 'Tape Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy woodwind & vocal choir' },
-  { key: 'pluckMix', label: 'Electric Guitar', short: 'Guitar', color: '#d99270', hint: 'Clean studio guitar, chorus & swells' },
-  { key: 'subMix', label: 'Harmonium & Sub', short: 'Harmonium', color: '#8c9fc4', hint: 'Bellows harmonium, pipe organ & deep cello' },
+  { key: 'droneMix', label: 'Strings & Tremolo', short: 'Strings', color: '#d6b376', hint: 'Cello, viola, high violins & bowed tremolo' },
+  { key: 'pianoMix', label: 'Felt Piano', short: 'Piano', color: '#e6d5b8', hint: 'Close felt upright piano & key-bed foley' },
+  { key: 'malletMix', label: 'Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Warm rubber-mallet Solaris tenor steel drum' },
+  { key: 'xyloMix', label: 'Wood Xylophone', short: 'Wood Xylo', color: '#c79b6b', hint: 'Dry hollow rosewood xylophone & marimba' },
+  { key: 'bellMix', label: 'Metallic Bar & Bells', short: 'Metal Bar', color: '#a8b9d9', hint: 'Warm-distorted Solaris bar, vibraphone & chimes' },
+  { key: 'choirMix', label: 'Synth Choir', short: 'Choir', color: '#b49cd9', hint: 'Ethereal vocal formant Ooh/Aah cavern synth choir' },
+  { key: 'clarinetMix', label: 'Tape Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy woodwind swells & tape echo' },
+  { key: 'pluckMix', label: 'Guitar & Harp', short: 'Guitar', color: '#d99270', hint: 'Clean studio guitar, volume swells & harp' },
+  { key: 'subMix', label: 'Harmonium & Sub', short: 'Harmonium', color: '#8c9fc4', hint: 'Full-stop organ, free-reed whine & deep sub' },
+  { key: 'percMix', label: 'Deep Percussion', short: 'Deep Perc', color: '#87c49a', hint: 'Synthesized resonant cavern drums & low tom' },
 ];
 
 export interface ToneMoodSpec {
@@ -93,9 +97,13 @@ const BASE_PARAMS: SynthParams = {
   droneMix: 0.65,
   pianoMix: 0.45,
   malletMix: 0.0,
+  xyloMix: 0.0,
+  bellMix: 0.0,
+  choirMix: 0.0,
   clarinetMix: 0.0,
   pluckMix: 0.0,
   subMix: 0.5,
+  percMix: 0.0,
   airMix: 0.22,
   attack: 3.0,
   release: 6.8,
@@ -193,11 +201,11 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'first-sleep',
         name: 'First Sleep',
-        tagline: 'Dark rubber-mallet steelpan, warm marimba pulse & bowed glass',
+        tagline: 'Warm rubber-mallet steelpan, muted metallic bar & bowed glass',
         params: makeParams({
-          droneMix: 0.46, pianoMix: 0.06, malletMix: 0.88, clarinetMix: 0.04, pluckMix: 0.0, subMix: 0.58,
-          attack: 3.8, release: 8.6, brightness: 0.32, formant: 0.46, felt: 0.24, foley: 0.0,
-          reverbSpace: 'infinite', reverbMix: 0.72, shimmer: 0.3, tapeWow: 0.22, echoMix: 0.54, warmth: 0.54,
+          droneMix: 0.46, pianoMix: 0.06, malletMix: 0.88, bellMix: 0.48, clarinetMix: 0.04, pluckMix: 0.0, subMix: 0.52,
+          attack: 3.4, release: 7.6, brightness: 0.38, formant: 0.48, felt: 0.24, foley: 0.0,
+          reverbSpace: 'hall', reverbMix: 0.46, shimmer: 0.22, tapeWow: 0.16, echoMix: 0.34, warmth: 0.5,
           scaleKey: 'Eb_lydian', pace: 7.4, silence: 0.0,
         }),
       },
@@ -206,7 +214,7 @@ export const WORLDS: WorldDef[] = [
         name: 'Zero-Gravity Haze',
         tagline: 'Glacial bowed shimmer & distant pan echoes',
         params: makeParams({
-          droneMix: 0.86, pianoMix: 0.08, malletMix: 0.48, clarinetMix: 0.12, pluckMix: 0.0, subMix: 0.58,
+          droneMix: 0.86, pianoMix: 0.08, malletMix: 0.48, bellMix: 0.34, choirMix: 0.24, clarinetMix: 0.12, pluckMix: 0.0, subMix: 0.58,
           attack: 6.2, release: 10.6, brightness: 0.44, formant: 0.6, detune: 13, felt: 0.3, foley: 0.04,
           reverbSpace: 'infinite', reverbMix: 0.82, shimmer: 0.44, tapeWow: 0.36, echoMix: 0.38, warmth: 0.48,
           scaleKey: 'Eb_lydian', pace: 13.0, silence: 0.26,
@@ -217,7 +225,7 @@ export const WORLDS: WorldDef[] = [
         name: 'Distant Horizon',
         tagline: 'Steelpan, soft piano & plucked glass ripples',
         params: makeParams({
-          droneMix: 0.44, pianoMix: 0.44, malletMix: 0.7, clarinetMix: 0.0, pluckMix: 0.34, subMix: 0.36,
+          droneMix: 0.44, pianoMix: 0.44, malletMix: 0.7, bellMix: 0.36, clarinetMix: 0.0, pluckMix: 0.34, subMix: 0.36,
           attack: 3.2, release: 7.8, brightness: 0.56, formant: 0.68, felt: 0.46, foley: 0.14,
           reverbSpace: 'cathedral', reverbMix: 0.72, shimmer: 0.42, tapeWow: 0.26, echoMix: 0.42, warmth: 0.4,
           scaleKey: 'D_dorian', pace: 7.8, silence: 0.24,
@@ -300,7 +308,7 @@ export const WORLDS: WorldDef[] = [
         name: 'Slow Drift Choir',
         tagline: 'Pure clarinet & cello cloud with heavy tape sag',
         params: makeParams({
-          droneMix: 0.72, pianoMix: 0.18, malletMix: 0.04, clarinetMix: 0.78, pluckMix: 0.0, subMix: 0.66,
+          droneMix: 0.72, pianoMix: 0.18, malletMix: 0.04, choirMix: 0.28, clarinetMix: 0.78, pluckMix: 0.0, subMix: 0.66,
           attack: 5.0, release: 9.4, brightness: 0.32, detune: 15, formant: 0.36, felt: 0.2, foley: 0.12,
           reverbSpace: 'cathedral', reverbMix: 0.74, shimmer: 0.26, tapeWow: 0.54, echoMix: 0.36, warmth: 0.68,
           scaleKey: 'F_minor', pace: 11.2, silence: 0.28,
@@ -371,9 +379,9 @@ export const WORLDS: WorldDef[] = [
     name: 'Shadowed Vault',
     short: 'Shadowed',
     accent: '#8c9fc4',
-    subtitle: 'Subterranean cello weight, dark tape & distant metallic chimes',
+    subtitle: 'Subterranean synth choir, rosewood xylophone & deep cavern drums',
     lineage: 'Robyn Miller (Riven) · Adam Wiltzie · The Dead Texan · Tim Hecker',
-    blueprint: 'Deep cello & sub-harmonic gravity + worn varispeed tape + enigmatic hollow metal chimes & cavernous air.',
+    blueprint: 'Ethereal vocal formant synth choir + hollow rosewood xylophone + deep cavern percussion & brooding cello.',
     defaultTone: 'shadowed',
     defaultScale: 'F_minor',
     neighbors: ['tape-clarinet', 'orbital-steelpan', 'cathedral-strings'],
@@ -381,9 +389,9 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'subterranean-pedal',
         name: 'Subterranean Pedal',
-        tagline: 'Heavy cello/sub gravity & aged tape sag',
+        tagline: 'Heavy cello/sub gravity, ethereal choir & aged tape sag',
         params: makeParams({
-          droneMix: 0.88, pianoMix: 0.1, malletMix: 0.08, clarinetMix: 0.22, pluckMix: 0.0, subMix: 0.86,
+          droneMix: 0.84, pianoMix: 0.06, malletMix: 0.0, choirMix: 0.34, clarinetMix: 0.22, pluckMix: 0.0, subMix: 0.86,
           airMix: 0.38, attack: 5.4, release: 9.6, brightness: 0.22, detune: 18, formant: 0.16, felt: 0.12, foley: 0.1,
           reverbSpace: 'cathedral', reverbMix: 0.74, shimmer: 0.18, tapeWow: 0.6, echoMix: 0.36, warmth: 0.74,
           scaleKey: 'F_minor', pace: 12.0, silence: 0.3,
@@ -392,20 +400,20 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'cavern-chimes',
         name: 'Cavern Chimes',
-        tagline: 'Riven vocal-choir pad, hand chimes & low pipe organ (Catherine’s Theme)',
+        tagline: 'Riven synth choir, rosewood xylophone & deep cavern drums',
         params: makeParams({
-          droneMix: 0.68, pianoMix: 0.1, malletMix: 0.56, clarinetMix: 0.42, pluckMix: 0.14, subMix: 0.78,
-          airMix: 0.28, attack: 4.4, release: 8.8, brightness: 0.24, detune: 14, formant: 0.2, felt: 0.2, foley: 0.1,
-          reverbSpace: 'cathedral', reverbMix: 0.78, shimmer: 0.36, tapeWow: 0.38, echoMix: 0.46, warmth: 0.64,
+          droneMix: 0.38, pianoMix: 0.0, malletMix: 0.0, xyloMix: 0.72, bellMix: 0.42, choirMix: 0.76, clarinetMix: 0.36, pluckMix: 0.0, subMix: 0.68, percMix: 0.48,
+          airMix: 0.26, attack: 4.4, release: 8.8, brightness: 0.3, detune: 14, formant: 0.24, felt: 0.2, foley: 0.0,
+          reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.28, tapeWow: 0.32, echoMix: 0.56, warmth: 0.6,
           scaleKey: 'Fs_minor', pace: 10.6, silence: 0.28,
         }),
       },
       {
         id: 'misty-passage',
         name: 'Misty Passage',
-        tagline: 'Shadowed clarinet, pipe organ pedal & deep cello floor',
+        tagline: 'Shadowed clarinet, synth choir & deep cello floor',
         params: makeParams({
-          droneMix: 0.76, pianoMix: 0.2, malletMix: 0.24, clarinetMix: 0.64, pluckMix: 0.0, subMix: 0.76,
+          droneMix: 0.72, pianoMix: 0.16, malletMix: 0.0, bellMix: 0.28, choirMix: 0.52, clarinetMix: 0.64, pluckMix: 0.0, subMix: 0.76,
           airMix: 0.28, attack: 4.2, release: 8.6, brightness: 0.24, detune: 14, formant: 0.2, felt: 0.18, foley: 0.14,
           reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.26, tapeWow: 0.48, echoMix: 0.36, warmth: 0.68,
           scaleKey: 'C_minor', pace: 10.4, silence: 0.0,
@@ -538,9 +546,13 @@ export function blendSynthParams(
     droneMix: lockDry ? a.droneMix : lerp(a.droneMix, b.droneMix),
     pianoMix: lockDry ? a.pianoMix : lerp(a.pianoMix, b.pianoMix),
     malletMix: lockDry ? a.malletMix : lerp(a.malletMix, b.malletMix),
+    xyloMix: lockDry ? a.xyloMix : lerp(a.xyloMix, b.xyloMix),
+    bellMix: lockDry ? a.bellMix : lerp(a.bellMix, b.bellMix),
+    choirMix: lockDry ? a.choirMix : lerp(a.choirMix, b.choirMix),
     clarinetMix: lockDry ? a.clarinetMix : lerp(a.clarinetMix, b.clarinetMix),
     pluckMix: lockDry ? a.pluckMix : lerp(a.pluckMix, b.pluckMix),
     subMix: lockDry ? a.subMix : lerp(a.subMix, b.subMix),
+    percMix: lockDry ? a.percMix : lerp(a.percMix, b.percMix),
     airMix: lerp(a.airMix, b.airMix),
     attack: lerp(a.attack, b.attack),
     release: lerp(a.release, b.release),

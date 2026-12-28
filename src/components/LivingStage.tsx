@@ -95,6 +95,32 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
           <circle cx="12" cy="12" r="1.5" fill={color} stroke="none" />
         </svg>
       );
+    case 'xyloMix':
+      return (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="5" y1="6" x2="5" y2="18" />
+          <line x1="9.5" y1="7.5" x2="9.5" y2="17" />
+          <line x1="14" y1="9" x2="14" y2="16" />
+          <line x1="18.5" y1="10.5" x2="18.5" y2="15" />
+          <line x1="3.5" y1="12" x2="20.5" y2="12" opacity="0.4" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'bellMix':
+      return (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 4v2" />
+          <path d="M7 15c0-4 2-7 5-7s5 3 5 7l1.5 2H5.5L7 15z" />
+          <circle cx="12" cy="19.2" r="1.3" fill={color} stroke="none" />
+        </svg>
+      );
+    case 'choirMix':
+      return (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 12c2.5-4.5 5.5-4.5 8 0s5.5 4.5 8 0" />
+          <path d="M5 16.5c2-3 5-3 7 0s5 3 7 0" opacity="0.6" />
+          <circle cx="12" cy="6.5" r="2.2" />
+        </svg>
+      );
     case 'clarinetMix':
       return (
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -118,6 +144,15 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
           <line x1="14" y1="19" x2="14" y2="6.5" />
           <line x1="18" y1="19" x2="18" y2="10" />
           <line x1="4" y1="19" x2="20" y2="19" opacity="0.65" />
+        </svg>
+      );
+    case 'percMix':
+      return (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <ellipse cx="12" cy="9" rx="7.5" ry="3.5" />
+          <path d="M4.5 9v6c0 1.9 3.4 3.5 7.5 3.5s7.5-1.6 7.5-3.5V9" />
+          <line x1="9" y1="12.2" x2="9" y2="17.8" opacity="0.55" />
+          <line x1="15" y1="12.2" x2="15" y2="17.8" opacity="0.55" />
         </svg>
       );
   }
@@ -295,17 +330,25 @@ export function LivingStage({
     droneMix: null,
     pianoMix: null,
     malletMix: null,
+    xyloMix: null,
+    bellMix: null,
+    choirMix: null,
     clarinetMix: null,
     pluckMix: null,
     subMix: null,
+    percMix: null,
   });
   const voiceMeterRefs = useRef<Record<VoiceKey, HTMLDivElement | null>>({
     droneMix: null,
     pianoMix: null,
     malletMix: null,
+    xyloMix: null,
+    bellMix: null,
+    choirMix: null,
     clarinetMix: null,
     pluckMix: null,
     subMix: null,
+    percMix: null,
   });
 
   // ATOMIC SYNCHRONOUS TIMELINE REF — zero frame jumps or RAF restarts when a chord advances!

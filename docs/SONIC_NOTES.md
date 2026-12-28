@@ -110,3 +110,32 @@ Every miss the user caught exposed a **systemic architectural blind spot** in ou
    - Adding **bow-tremolo amplitude + rosin modulation** (`11–14 Hz`) and **delayed vibrato LFO** (`5.2 Hz`) on top of our existing VSCO-2-CE violin/viola/cello zones gives us genuine cinematic tension (*Death Shall Have No Dominion*, *Atomos V*) without needing 200 MB of commercial orchestral libraries.
 5. **Continuous 2-Study / 3-Study Morphing:**
    - Once the flagship reference studies lock tightly onto their target sound signatures, exposing a continuous blend between any 2–3 studies will let users explore the exact spaces in between with full fidelity.
+
+---
+
+## 5. v11 Log — Two Continuous Ear-Audited Refinement Rounds (Completed)
+
+### Round 1 (Architectural Fixes & Live Audition from `studies.ts`)
+- **UI & Control Transparency:**
+  - Removed Newsreader serif fonts completely (`Outfit` variable sans-serif across 100% of the UI).
+  - Exposed **all 10 real background instruments as live sliders** (`Strings`, `Piano`, `Steelpan`, `Wood Xylo`, `Metal Bar`, `Choir`, `Clarinet`, `Guitar`, `Harmonium`, `Deep Perc`), every one directly wired to its Web Audio voice/bus.
+  - Tightened song/section/phase transitions from `3.6s` → **crisp `0.5s` (`500ms`)** cosine crossfade + `0.45s` drone fade + `0.15s` dual-convolver glide so changes are immediately audible without clicking.
+  - Doubled the bottom Harmonic Graph height on large/27" screens (`clamp(205px, 31vh, 360px)` on desktop, `clamp(280px, 36vh, 400px)` at `>= 1440×820`).
+- **Audio Engine & Study Overhauls:**
+  - **Dry-Forward `percBus`:** Routed Rosewood Xylophone (`xyloMix`), short muted metallic bar (`bellMix`), and Synthesized Deep Cavern Percussion (`percMix`) 100% direct to the master compressor + `0.72` stereo echo + modest `0.30` hall wash so wooden & drum attacks cut cleanly over cavernous pads.
+  - **3-Formant Ethereal Synth Choir (`choirMix`):** Built dedicated vocal formant bank (`F1/F2/F3` + `4.8 Hz` vibrato) inside `triggerDroneVoice`.
+  - **Synthesized Deep Cavern Percussion (`percMix`):** Replaced tiny vinyl click with pitch-dropping membrane (`132 Hz → 46 Hz`), resonant wooden shell, and damped mallet strike.
+  - **Rapid Bowed String Tremolo (`triggerTremoloStrings`):** Built `12 Hz` bow-stroke AM + rosin filter ripple + `5.4 Hz` vibrato for *Death Shall Have No Dominion* (and removed all wrong glockenspiel/steelpan from that study).
+  - **100% Diatonic `stepInScale()` & Timer Flush (`Midwayer`):** Replaced raw chromatic `-2/-4/-5` melody subtraction with strict diatonic scale stepping, unified LH/RH onto one locked beat grid, locked all 4 sections to `4200ms`, and enforced `clearMelodyTimers()` on every bar boundary — completely eliminating out-of-key clashes and "two tracks on top of each other".
+  - **Pure Unbroken `All Farewells Are Sudden`:** Removed all accidental piano notes (`pianoMix: 0`, zero percussive events).
+  - **`First Sleep` Recalibration:** Removed v10's honky `+3.2 dB @ 680 Hz` steelpan boost, shortened/warmed the `0:30` muted metallic bar (`0.30–0.44s`), and locked `2:10` (`fs-cadence`) to the **exact `3870ms` 124 BPM unbroken steelpan groove** with violins fading cleanly out and delicate clean crystal chimes floating on top.
+  - **Dedicated Dead Texan Vocabulary:** Replaced generic 3-note pokes with simultaneous micro-strummed 4-note block chords (*Taco DE Macque*), wide echoing 2-hand chords + oceanic string swells (*Aegina Airlines*), and a hypnotic 3/4 pulsing piano waltz + soaring bowed strings (*La Ballade D'alain Georges*).
+
+### Round 2 (Critical Ear-Audition Refinements from `r1_*.mp3` → `r2_*.mp3`)
+Listening directly to all 5 Round-1 renders (`r1_first_sleep`, `r1_death_dominion`, `r1_midwayer`, `r1_moiety_caves`, `r1_dead_texan_ballade`) caught 5 specific acoustic flaws that we immediately fixed and re-verified in Round 2 (`r2_*.mp3`):
+1. **Eliminated Tremolo "Helicopter" Artifact (*Death Shall Have No Dominion*):** Round 1's single `12.4 Hz` sine LFO with `±36%` AM depth sounded slightly periodic/mechanical. Round 2 spawns **two desynchronized ensemble bowers** (`10.4–12.2 Hz` left, `13.2–15.4 Hz` right, detuned `±6.5 cents`) at natural **`±22%` AM depth** with a softer `9%` high-passed (`320 Hz`) rosin core — transforming it into a genuinely agitated, cinematic orchestral string section.
+2. **Darker, Velvetier Cavern Synth Choir (*Moiety Caves*):** Round 1's `F3 = 2350 Hz` sawtooth choir had slight upper-mid buzz. Round 2 shifted oscillator balance toward triangle/sine, deepened formants to velvety cavern **"Ooh"** (`F1=310 Hz`, `F2=720 Hz`, `F3=2150 Hz @ 0.14`), and added a post-formant `1650 Hz` velvet lowpass.
+3. **Deeper Stone Cavern Drums (*Moiety Caves 1:40*):** Deepened membrane sweep to `118 Hz → 41 Hz`, lowered the reply tom from `MIDI 50` → `MIDI 43`, and added a parallel `0.36` stone-cavern reverb send so every drum thud booms naturally in the cave without smearing the dry attack.
+4. **Clearer `0:30` Muted Metallic Bar & Softer Violin Bloom (*First Sleep*):** Nudged the short muted metallic bar gain (`0.28 → 0.34`), `lp` (`1520 → 1720 Hz`), and `960 Hz` body (`+3.2 dB`) so it cuts cleanly over the warm steelpan, while lengthening `triggerSoaringViolinNote` attack (`0.75s → 0.88s`) and warming its LPF (`2050 Hz` base).
+5. **Breathing 8-Note Ostinato Arch (*Midwayer 2:10*) & Duskier Waltz (*La Ballade*):** Replaced Midwayer's 4-note repeating ostinato cycle with a breathing 8-note diatonic undulating arch, and warmed *La Ballade*'s dusty tape piano (`felt: 0.20, brightness: 0.28`) with overlapping legato violin phrases (`durSec * 0.72`).
+

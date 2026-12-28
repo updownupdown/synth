@@ -218,8 +218,10 @@ export class SynthEngine {
   // Graph nodes (including real-time per-instrument mix buses so sliders respond instantaneously!)
   private voiceBus: GainNode | null = null;
   private stringsBus: GainNode | null = null;
+  private choirBus: GainNode | null = null;
   private clarinetBus: GainNode | null = null;
   private subBus: GainNode | null = null;
+  private percBus: GainNode | null = null;
   private glassVibeBus: GainNode | null = null;
   private guitarChorusIn: GainNode | null = null;
   private foleyBus: GainNode | null = null;
@@ -280,9 +282,13 @@ export class SynthEngine {
     droneMix: { level: 0, at: 0 },
     pianoMix: { level: 0, at: 0 },
     malletMix: { level: 0, at: 0 },
+    xyloMix: { level: 0, at: 0 },
+    bellMix: { level: 0, at: 0 },
+    choirMix: { level: 0, at: 0 },
     clarinetMix: { level: 0, at: 0 },
     pluckMix: { level: 0, at: 0 },
     subMix: { level: 0, at: 0 },
+    percMix: { level: 0, at: 0 },
   };
 
   private pulseVoice(key: VoiceKey, amount: number): void {
@@ -298,14 +304,26 @@ export class SynthEngine {
     const now = performance.now();
     const active = this.outputAwake && (this.isAutoComposing || this.activeDrones.size > 0 || this.isFrozen);
     const p = this.params;
-    const keys: VoiceKey[] = ['droneMix', 'pianoMix', 'malletMix', 'clarinetMix', 'pluckMix', 'subMix'];
+    const keys: VoiceKey[] = [
+      'droneMix',
+      'pianoMix',
+      'malletMix',
+      'xyloMix',
+      'bellMix',
+      'choirMix',
+      'clarinetMix',
+      'pluckMix',
+      'subMix',
+      'percMix',
+    ];
     const out = {} as Record<VoiceKey, number>;
     for (const k of keys) {
       const entry = this.voicePulse[k];
       const elapsed = Math.max(0, (now - entry.at) / 1000);
-      const decayRate = k === 'droneMix' || k === 'subMix' || k === 'clarinetMix' ? 0.55 : 1.7;
+      const isSustain = k === 'droneMix' || k === 'subMix' || k === 'clarinetMix' || k === 'choirMix';
+      const decayRate = isSustain ? 0.55 : 1.7;
       const pulsed = entry.level * Math.exp(-elapsed * decayRate);
-      const sustainBase = active && (k === 'droneMix' || k === 'subMix' || k === 'clarinetMix') ? p[k] * 0.62 : 0;
+      const sustainBase = active && isSustain ? p[k] * 0.62 : 0;
       out[k] = Math.min(1, Math.max(sustainBase, pulsed));
     }
     return out;
@@ -462,7 +480,7 @@ export class SynthEngine {
     if (this.isAutoComposing) {
       if (this.autoComposeTimer) window.clearTimeout(this.autoComposeTimer);
       this.clearMelodyTimers();
-      this.activeDrones.forEach((v) => v.stop(0.9));
+      this.activeDrones.forEach((v) => v.stop(0.45));
       this.activeDrones.clear();
       this.triggerCurrentPlannedStep(true);
     } else {
@@ -471,7 +489,7 @@ export class SynthEngine {
     return nextParams;
   }
 
-  /** Jumps cleanly to any section of the active multi-section Song Study (e.g. 0:30 Distorted Bell or 2:02 Climax!). */
+  /** Jumps cleanly to any section of the active multi-section Song Study (crisp 0.5s audio transition!). */
   jumpToStudySection(sectionIdx: number): void {
     if (!this.activeStudyId) return;
     const study = getSongStudyById(this.activeStudyId);
@@ -497,12 +515,15 @@ export class SynthEngine {
     for (const key of this.manualOverrides) {
       (merged as unknown as Record<string, unknown>)[key] = this.params[key];
     }
+    this.sectionRamp = null;
     this.applyAudioParamsInternal(merged);
     this.onParamsDrift?.(merged);
 
     if (this.isAutoComposing) {
       if (this.autoComposeTimer) window.clearTimeout(this.autoComposeTimer);
       this.clearMelodyTimers();
+      this.activeDrones.forEach((v) => v.stop(0.45));
+      this.activeDrones.clear();
       this.triggerCurrentPlannedStep(true);
     } else {
       this.emitState();
@@ -635,8 +656,8 @@ export class SynthEngine {
     if (this.driftTimer) window.clearInterval(this.driftTimer);
     this.driftTimer = window.setInterval(() => {
       this.tickSectionRamp();
-      this.tickDrift(0.2);
-    }, 200);
+      this.tickDrift(0.08);
+    }, 80);
   }
 
   private stopDriftLoop(): void {
@@ -644,14 +665,14 @@ export class SynthEngine {
     this.driftTimer = null;
   }
 
-  private startSectionCrossfade(target: SynthParams, durationMs = 3600): void {
+  private startSectionCrossfade(target: SynthParams, durationMs = 500): void {
     const from: SynthParams = { ...this.params, allowedChords: [...this.params.allowedChords] };
     const to: SynthParams = { ...target, allowedChords: [...target.allowedChords] };
     this.sectionRamp = {
       from,
       to,
       startedAt: performance.now(),
-      durationMs: Math.max(400, durationMs),
+      durationMs: Math.max(250, durationMs),
     };
   }
 
@@ -845,11 +866,16 @@ export class SynthEngine {
     voiceBus.gain.value = 0.54;
     this.voiceBus = voiceBus;
 
-    // Live per-instrument mix buses so dragging Strings / Clarinet / Sub / Steelpan affects playing audio in 50ms!
+    // Live per-instrument mix buses so dragging any slider affects playing audio in 50ms!
     const stringsBus = ctx.createGain();
     stringsBus.gain.value = this.params.droneMix;
     stringsBus.connect(voiceBus);
     this.stringsBus = stringsBus;
+
+    const choirBus = ctx.createGain();
+    choirBus.gain.value = this.params.choirMix;
+    choirBus.connect(voiceBus);
+    this.choirBus = choirBus;
 
     const clarinetBus = ctx.createGain();
     clarinetBus.gain.value = this.params.clarinetMix;
@@ -861,8 +887,12 @@ export class SynthEngine {
     subBus.connect(voiceBus);
     this.subBus = subBus;
 
+    const percBus = ctx.createGain();
+    percBus.gain.value = 0.78;
+    this.percBus = percBus;
+
     const glassVibeBus = ctx.createGain();
-    glassVibeBus.gain.value = Math.max(this.params.malletMix, this.params.shimmer * 0.5);
+    glassVibeBus.gain.value = Math.max(this.params.malletMix, this.params.bellMix, this.params.shimmer * 0.45);
     glassVibeBus.connect(voiceBus);
     this.glassVibeBus = glassVibeBus;
 
@@ -1114,6 +1144,15 @@ export class SynthEngine {
     foleyBus.connect(dryGain);
     foleyBus.connect(reverbInput);
 
+    // Dry-forward percussion & wood bus: stays punchy and unmistakable even inside 80% infinite cavern reverb!
+    const percReverbSend = ctx.createGain();
+    percReverbSend.gain.value = 0.3;
+    const percEchoSend = ctx.createGain();
+    percEchoSend.gain.value = 0.72;
+    percBus.connect(comp);
+    percBus.connect(percEchoSend).connect(echoSend);
+    percBus.connect(percReverbSend).connect(reverbInput);
+
     echoMerger.connect(comp);
     echoMerger.connect(reverbInput);
 
@@ -1197,13 +1236,13 @@ export class SynthEngine {
     const ir = this.getOrBuildIR(ctx, space);
     if (this.activeConvolverSlot === 'A') {
       this.convolverB.buffer = ir;
-      this.convFadeA.gain.setTargetAtTime(0, now, 0.55);
-      this.convFadeB.gain.setTargetAtTime(1, now, 0.55);
+      this.convFadeA.gain.setTargetAtTime(0, now, 0.15);
+      this.convFadeB.gain.setTargetAtTime(1, now, 0.15);
       this.activeConvolverSlot = 'B';
     } else {
       this.convolverA.buffer = ir;
-      this.convFadeB.gain.setTargetAtTime(0, now, 0.55);
-      this.convFadeA.gain.setTargetAtTime(1, now, 0.55);
+      this.convFadeB.gain.setTargetAtTime(0, now, 0.15);
+      this.convFadeA.gain.setTargetAtTime(1, now, 0.15);
       this.activeConvolverSlot = 'A';
     }
   }
@@ -1228,9 +1267,10 @@ export class SynthEngine {
     this.tapePostGain?.gain.setTargetAtTime(postMakeup, now, smooth);
 
     this.stringsBus?.gain.setTargetAtTime(next.droneMix, now, 0.05);
+    this.choirBus?.gain.setTargetAtTime(next.choirMix, now, 0.05);
     this.clarinetBus?.gain.setTargetAtTime(next.clarinetMix, now, 0.05);
     this.subBus?.gain.setTargetAtTime(next.subMix, now, 0.05);
-    this.glassVibeBus?.gain.setTargetAtTime(Math.max(next.malletMix, next.shimmer * 0.45), now, 0.05);
+    this.glassVibeBus?.gain.setTargetAtTime(Math.max(next.malletMix, next.bellMix, next.shimmer * 0.45), now, 0.05);
     this.activeDrones.forEach((v) => v.updateMix?.(next));
 
     this.dryGain?.gain.setTargetAtTime(0.88 - next.reverbMix * 0.42, now, smooth);
@@ -1400,7 +1440,7 @@ export class SynthEngine {
 
     const sustainEnergy = isSub
       ? 0.16
-      : Math.max(p.droneMix * 0.11, p.clarinetMix * 0.1, p.malletMix * 0.05);
+      : Math.max(p.droneMix * 0.11, p.choirMix * 0.12, p.clarinetMix * 0.1, p.malletMix * 0.05);
     const initialSustainEnergy = Math.max(0.015, sustainEnergy);
 
     const env = ctx.createGain();
@@ -1766,44 +1806,69 @@ export class SynthEngine {
         }
       }
 
-      // 2b. Velvety Vocal-Formant Choir ("Ooh/Aah" pad — Robyn Miller Catherine's Theme, Max Richter, Wiltzie!)
-      if (p.reverbMix >= 0.62 && (p.shimmer >= 0.24 || p.clarinetMix >= 0.3)) {
-        const choirLevel = Math.min(0.24, Math.max(p.shimmer * 0.28, p.clarinetMix * 0.22));
-        const choirFreq = freq < 160 ? freq * 2 : freq > 520 ? freq * 0.5 : freq;
-        const vOsc1 = ctx.createOscillator();
-        vOsc1.type = 'sawtooth';
-        vOsc1.frequency.value = choirFreq;
-        vOsc1.detune.value = -5.5;
-        const vOsc2 = ctx.createOscillator();
-        vOsc2.type = 'sawtooth';
-        vOsc2.frequency.value = choirFreq;
-        vOsc2.detune.value = 5.5;
+      // 2b. Dedicated Multi-Formant Ethereal Synth Choir ("Ooh / Aah" 3-Formant Vocal Bank — Moiety Caves, Riven, Richter!)
+      if (p.choirMix > 0.03) {
+        this.pulseVoice('choirMix', Math.min(1, p.choirMix * 0.96));
+        const choirWeight = (p.choirMix * 0.12) * normScale;
+        const choirFreq = freq < 145 ? freq * 2 : freq > 560 ? freq * 0.5 : freq;
+        const choirMixIn = ctx.createGain();
+        choirMixIn.gain.value = 1.0;
 
-        // Parallel "Ooh / Aah" vocal formants (360Hz + 840Hz)
-        const f1 = ctx.createBiquadFilter();
-        f1.type = 'bandpass';
-        f1.frequency.value = 350 + p.brightness * 120;
-        f1.Q.value = 3.2;
-        const f2 = ctx.createBiquadFilter();
-        f2.type = 'bandpass';
-        f2.frequency.value = 820 + p.brightness * 280;
-        f2.Q.value = 3.6;
+        // 3 chorus-detuned warm saw/triangle voices + gentle 4.8Hz vocal vibrato
+        const vibLfo = ctx.createOscillator();
+        vibLfo.type = 'sine';
+        vibLfo.frequency.value = 4.6 + Math.random() * 0.6;
+        const vibDepth = ctx.createGain();
+        vibDepth.gain.value = 9; // ±9 cents organic choir vibrato
+        vibLfo.connect(vibDepth);
+        vibLfo.start(now);
+        stoppables.push(vibLfo);
+        extraNodes.push(vibDepth, choirMixIn);
 
-        const cg1 = ctx.createGain();
-        cg1.gain.value = choirLevel * 0.85;
-        const cg2 = ctx.createGain();
-        cg2.gain.value = choirLevel * 0.45;
+        for (const [type, det, amp] of [
+          ['sawtooth', -7.5, 0.24],
+          ['sawtooth', 7.5, 0.24],
+          ['triangle', 0, 0.52],
+          ['sine', 2.0, 0.34],
+        ] as Array<[OscillatorType, number, number]>) {
+          const o = ctx.createOscillator();
+          o.type = type;
+          o.frequency.value = choirFreq;
+          o.detune.value = det;
+          vibDepth.connect(o.detune);
+          const og = ctx.createGain();
+          og.gain.value = amp;
+          o.connect(og).connect(choirMixIn);
+          o.start(now);
+          stoppables.push(o);
+          extraNodes.push(og);
+        }
 
-        vOsc1.connect(f1);
-        vOsc2.connect(f1);
-        vOsc1.connect(f2);
-        vOsc2.connect(f2);
-        f1.connect(cg1).connect(lpf);
-        f2.connect(cg2).connect(lpf);
-        vOsc1.start(now);
-        vOsc2.start(now);
-        stoppables.push(vOsc1, vOsc2);
-        extraNodes.push(f1, f2, cg1, cg2);
+        // Parallel 3-band velvety cavern vocal formant bank (dark "Ooh" -> warm "Aah" via brightness!)
+        const b = p.brightness;
+        const formants: Array<[number, number, number]> = [
+          [310 + b * 200, 4.0, 1.05],  // F1 deep vocal chest warmth
+          [720 + b * 360, 4.8, 0.68],  // F2 dark velvety "Ooh" -> "Aah"
+          [2150 + b * 320, 5.8, 0.14], // F3 soft ethereal air (no reedy harshness!)
+        ];
+        const choirVelvetLp = ctx.createBiquadFilter();
+        choirVelvetLp.type = 'lowpass';
+        choirVelvetLp.frequency.value = 1650 + b * 950;
+        choirVelvetLp.Q.value = 0.6;
+        const choirOut = ctx.createGain();
+        choirOut.gain.value = Math.min(1.22, choirWeight * 1.22);
+        extraNodes.push(choirVelvetLp, choirOut);
+        for (const [fHz, q, gAmt] of formants) {
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = fHz;
+          bp.Q.value = q;
+          const fg = ctx.createGain();
+          fg.gain.value = gAmt;
+          choirMixIn.connect(bp).connect(fg).connect(choirVelvetLp);
+          extraNodes.push(bp, fg);
+        }
+        choirVelvetLp.connect(choirOut).connect(lpf);
       }
 
       // 3. Ethereal Bowed Vibraphone & Bowed Wine Glasses halo (CC0 VCSL — Solaris / Riven glow!)
@@ -1863,7 +1928,12 @@ export class SynthEngine {
       updateMix: (next: SynthParams) => {
         if (stopped || isSub) return;
         const t = ctx.currentTime;
-        const nextEnergy = Math.max(next.droneMix * 0.11, next.clarinetMix * 0.1, next.malletMix * 0.05);
+        const nextEnergy = Math.max(
+          next.droneMix * 0.11,
+          next.choirMix * 0.11,
+          next.clarinetMix * 0.1,
+          next.malletMix * 0.05
+        );
         const ratio = Math.min(2.0, nextEnergy / initialSustainEnergy);
         liveScale.gain.setTargetAtTime(ratio, t, 0.05);
         const nextCut = 420 + next.brightness * 3000;
@@ -1901,9 +1971,9 @@ export class SynthEngine {
   }
 
   /**
-   * Triggers a dark, liquid, rubber-mallet Solaris Steelpan + warm woody Marimba blend.
-   * Heavily low-passed (~950-1350Hz) with a soft 14ms rubber-mallet attack so it blends like
-   * Cliff Martinez's Solaris score — NEVER harsh, bright, or calypso-tinny!
+   * Triggers a warm, mellow rubber-mallet Solaris Tenor Steelpan + soft woody Marimba under-anchor.
+   * Restored to natural studio warmth (no honky 680Hz peak!) with gentle 360Hz bowl warmth and
+   * smooth 1450–2500Hz low-pass sweep so it sings like Cliff Martinez's Solaris score.
    */
   triggerMalletNote(midi: number, velocity = 0.62): void {
     if (!this.ctx || !this.voiceBus) return;
@@ -1926,11 +1996,11 @@ export class SynthEngine {
         src.playbackRate.value = marHit.selection.playbackRate * Math.pow(2, (Math.random() * 2 - 1) / 1200);
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
-        lp.frequency.value = 540 + p.brightness * 480;
+        lp.frequency.value = 500 + p.brightness * 420;
         const g = ctx.createGain();
-        const dur = Math.min(1.6, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
+        const dur = Math.min(1.5, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
         g.gain.setValueAtTime(0, now);
-        g.gain.linearRampToValueAtTime(p.malletMix * 0.56 * vel, now + 0.01);
+        g.gain.linearRampToValueAtTime(p.malletMix * 0.56 * vel, now + 0.012);
         g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.14, dur - 0.04));
         g.gain.linearRampToValueAtTime(0, now + dur);
         const pan = ctx.createStereoPanner();
@@ -1947,7 +2017,7 @@ export class SynthEngine {
       }
     }
 
-    // 1. Pure Mellow Studio Rubber-Mallet Solaris Tenor Steelpan (86%) + Subtle Warm Marimba Anchor (14%)
+    // 1. Natural Warm Studio Rubber-Mallet Solaris Tenor Steelpan (82%) + Soft Woody Marimba Anchor (18%)
     let panMidi = midi;
     while (panMidi < 58) panMidi += 12;
     while (panMidi > 80) panMidi -= 12;
@@ -1962,38 +2032,38 @@ export class SynthEngine {
 
       const src = ctx.createBufferSource();
       src.buffer = steelHit.buffer;
-      const humanDetune = Math.pow(2, (Math.random() * 2.8 - 1.4) / 1200);
+      const humanDetune = Math.pow(2, (Math.random() * 2.6 - 1.3) / 1200);
       src.playbackRate.value = steelHit.selection.playbackRate * humanDetune;
 
-      // Preserve the signature hollow steel-drum harmonic singing body (520–1900Hz) without tinny ping!
+      // Natural warm liquid lowpass (no nasal 680Hz boost!) — lets the organic steel drum harmonics sing cleanly
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      const cut = 1720 + p.brightness * 1450 + vel * 220;
-      lp.frequency.setValueAtTime(Math.min(3400, cut * 1.08), now);
-      lp.frequency.exponentialRampToValueAtTime(Math.max(920, cut * 0.68), now + 0.95);
-      lp.Q.value = 0.65;
+      const cut = 1450 + p.brightness * 1050 + vel * 180;
+      lp.frequency.setValueAtTime(Math.min(2750, cut * 1.06), now);
+      lp.frequency.exponentialRampToValueAtTime(Math.max(820, cut * 0.66), now + 0.9);
+      lp.Q.value = 0.58;
 
-      const steelBowl = ctx.createBiquadFilter();
-      steelBowl.type = 'peaking';
-      steelBowl.frequency.value = 680;
-      steelBowl.Q.value = 1.05;
-      steelBowl.gain.value = 3.2;
+      const warmBody = ctx.createBiquadFilter();
+      warmBody.type = 'peaking';
+      warmBody.frequency.value = 360;
+      warmBody.Q.value = 0.9;
+      warmBody.gain.value = 1.6;
 
       const g = ctx.createGain();
-      const dur = Math.min(2.1, Math.max(0.45, steelHit.buffer.duration / steelHit.selection.playbackRate - 0.05));
-      const amp = p.malletMix * 0.64 * vel;
+      const dur = Math.min(2.0, Math.max(0.45, steelHit.buffer.duration / steelHit.selection.playbackRate - 0.05));
+      const amp = p.malletMix * 0.6 * vel;
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(amp, now + 0.004);
+      g.gain.linearRampToValueAtTime(amp, now + 0.009);
       g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.22, dur - 0.05));
       g.gain.linearRampToValueAtTime(0, now + dur);
 
-      src.connect(lp).connect(steelBowl).connect(g).connect(pan).connect(this.voiceBus);
+      src.connect(lp).connect(warmBody).connect(g).connect(pan).connect(this.voiceBus);
       src.start(now, 0);
       src.stop(now + dur + 0.03);
 
-      // Very subtle warm woody Marimba under-anchor (12%) so steelpan stays unmistakably steelpan!
+      // Subtle warm woody Marimba under-anchor (18%) rounding out the rubber mallet body
       let mCleanup = 0;
-      if (this.sampleBank.hasAnyMarimba() && panMidi <= 69) {
+      if (this.sampleBank.hasAnyMarimba() && panMidi <= 71) {
         const marHit = this.sampleBank.getNearestLoadedZone(MARIMBA_ZONES, panMidi);
         if (marHit) {
           const mSrc = ctx.createBufferSource();
@@ -2001,11 +2071,11 @@ export class SynthEngine {
           mSrc.playbackRate.value = marHit.selection.playbackRate * humanDetune;
           const mLp = ctx.createBiquadFilter();
           mLp.type = 'lowpass';
-          mLp.frequency.value = 680 + p.brightness * 420;
+          mLp.frequency.value = 620 + p.brightness * 360;
           const mg = ctx.createGain();
-          const mDur = Math.min(1.1, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
+          const mDur = Math.min(1.05, marHit.buffer.duration / marHit.selection.playbackRate - 0.04);
           mg.gain.setValueAtTime(0, now);
-          mg.gain.linearRampToValueAtTime(p.malletMix * 0.12 * vel, now + 0.006);
+          mg.gain.linearRampToValueAtTime(p.malletMix * 0.16 * vel, now + 0.008);
           mg.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.12, mDur - 0.04));
           mg.gain.linearRampToValueAtTime(0, now + mDur);
           mSrc.connect(mLp).connect(mg).connect(pan);
@@ -2021,7 +2091,7 @@ export class SynthEngine {
 
       window.setTimeout(() => {
         lp.disconnect();
-        steelBowl.disconnect();
+        warmBody.disconnect();
         g.disconnect();
         pan.disconnect();
       }, (Math.max(dur, mCleanup) + 0.18) * 1000);
@@ -2034,7 +2104,7 @@ export class SynthEngine {
       this.voiceBus,
       panMidi,
       vel,
-      p.malletMix * 0.62,
+      p.malletMix * 0.6,
       Math.min(0.45, p.brightness),
       p.release,
       this.hammerBuf
@@ -2043,61 +2113,71 @@ export class SynthEngine {
 
   /**
    * Triggers either:
-   *  - Warm-distorted midrange Metallic Vibraphone Bar (`drive > 0.2`, MIDI 62..78 — Cliff Martinez Solaris 0:30 & 2:10!), OR
-   *  - Delicate clean crystal Glockenspiel intro shimmer (`drive <= 0.2`, softly level-matched so it NEVER pierces!).
+   *  - Short, dry, warm-fuzzy muted Metallic Bar / electric kalimba tap (`drive > 0.15`, Cliff Martinez First Sleep 0:30!),
+   *    routed through dry-forward `percBus` with a tight 0.30–0.44s decay & warm 1680Hz post-fuzz LPF, OR
+   *  - Delicate clean crystal Glockenspiel starlight shimmer (`drive <= 0.15`, First Sleep 0:00 & 2:25!).
+   * Directly controlled by the transparent `bellMix` slider.
    */
   triggerGlockNote(midi: number, velocity = 0.62, drive = 0.55): void {
     if (!this.ctx || !this.voiceBus) return;
     const p = this.params;
-    if (p.malletMix <= 0.015) return;
-    this.pulseVoice('malletMix', Math.min(1, p.malletMix * velocity * 0.95));
+    if (p.bellMix <= 0.015) return;
+    this.pulseVoice('bellMix', Math.min(1, p.bellMix * velocity * 1.1));
 
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const vel = Math.max(0.15, Math.min(1, velocity));
 
-    // A. Warm-distorted midrange Metallic Vibraphone Bar (Solaris 0:30 & 2:10 — warm midrange grit, ZERO baby-glock shriek!)
-    if (drive > 0.2 && p.source === 'hybrid' && this.sampleBank.hasAnyVibe()) {
+    // A. Short, dry, warm-fuzzy muted Metallic Bar / electric kalimba tap (Solaris 0:30!)
+    if (drive > 0.15 && p.source === 'hybrid' && this.sampleBank.hasAnyVibe()) {
       let vMidi = midi;
-      while (vMidi > 78) vMidi -= 12;
-      while (vMidi < 62) vMidi += 12;
+      while (vMidi > 76) vMidi -= 12;
+      while (vMidi < 60) vMidi += 12;
       const hit = this.sampleBank.getNearestLoadedZone(VIBE_ZONES, vMidi);
       if (hit) {
         const src = ctx.createBufferSource();
         src.buffer = hit.buffer;
         src.playbackRate.value = hit.selection.playbackRate * Math.pow(2, (Math.random() * 2.2 - 1.1) / 1200);
 
+        // Warm analog overdrive for muted metallic rasp without harsh top-end shriek
         const preDrive = ctx.createGain();
-        preDrive.gain.value = 1.0 + Math.max(0, Math.min(1, drive)) * 2.55;
+        preDrive.gain.value = 1.2 + Math.max(0, Math.min(1, drive)) * 2.8;
         const shaper = ctx.createWaveShaper();
         shaper.curve = makeFixedTapeCurve(1024);
         shaper.oversample = '2x';
 
-        // Post-shaper warm lowpass tames all harsh >2.9kHz fuzz into clear, gritty Solaris metallic bar presence!
+        // Warm 1720Hz post-shaper lowpass keeps fuzz velvety & woody while cutting cleanly over steelpan!
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
-        lp.frequency.value = 2350 + p.brightness * 950;
+        lp.frequency.value = 1720 + p.brightness * 640;
         lp.Q.value = 0.65;
 
         const body = ctx.createBiquadFilter();
         body.type = 'peaking';
-        body.frequency.value = 1080;
-        body.Q.value = 1.05;
-        body.gain.value = 3.0;
+        body.frequency.value = 960;
+        body.Q.value = 1.0;
+        body.gain.value = 3.2;
 
-        // Crisp controlled percussive decay (~0.58–0.88s) so it weaves cleanly into the 124 BPM steelpan groove!
+        // Very short, tight muted-bar decay (0.30–0.44s) routed through dry-forward percBus!
         const g = ctx.createGain();
-        const dur = Math.min(0.9, Math.max(0.5, hit.buffer.duration / hit.selection.playbackRate - 0.04));
-        const amp = p.malletMix * 0.27 * vel;
+        const dur = Math.min(0.44, Math.max(0.28, 0.32 + vel * 0.12));
+        const amp = p.bellMix * 0.34 * vel;
         g.gain.setValueAtTime(0, now);
         g.gain.linearRampToValueAtTime(amp, now + 0.003);
-        g.gain.exponentialRampToValueAtTime(0.0005, now + dur - 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + dur - 0.035);
         g.gain.linearRampToValueAtTime(0, now + dur);
 
         const pan = ctx.createStereoPanner();
-        pan.pan.value = Math.max(-0.52, Math.min(0.52, ((vMidi - 69) / 14) * 0.6));
+        pan.pan.value = Math.max(-0.54, Math.min(0.54, ((vMidi - 68) / 12) * 0.62));
 
-        src.connect(preDrive).connect(shaper).connect(body).connect(lp).connect(g).connect(pan).connect(this.voiceBus);
+        src
+          .connect(preDrive)
+          .connect(shaper)
+          .connect(body)
+          .connect(lp)
+          .connect(g)
+          .connect(pan)
+          .connect(this.percBus ?? this.voiceBus);
         src.start(now);
         src.stop(now + dur + 0.04);
         window.setTimeout(() => {
@@ -2112,7 +2192,7 @@ export class SynthEngine {
       }
     }
 
-    // B. Delicate, softly calibrated crystal Glockenspiel shimmer (First Sleep 0:00 opening ping only)
+    // B. Delicate clean crystal Glockenspiel starlight (First Sleep 0:00 & 2:25 gentle high chimes)
     let gMidi = midi;
     while (gMidi < 76) gMidi += 12;
     while (gMidi > 91) gMidi -= 12;
@@ -2127,16 +2207,16 @@ export class SynthEngine {
       src.playbackRate.value = hit.selection.playbackRate;
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 2600 + p.brightness * 1200;
+      lp.frequency.value = 2400 + p.brightness * 1000;
       const g = ctx.createGain();
-      const dur = Math.min(2.0, Math.max(0.5, hit.buffer.duration / hit.selection.playbackRate - 0.04));
-      const amp = p.malletMix * 0.14 * vel;
+      const dur = Math.min(1.9, Math.max(0.5, hit.buffer.duration / hit.selection.playbackRate - 0.04));
+      const amp = p.bellMix * 0.16 * vel;
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(amp, now + 0.004);
+      g.gain.linearRampToValueAtTime(amp, now + 0.005);
       g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.2, dur - 0.05));
       g.gain.linearRampToValueAtTime(0, now + dur);
       const pan = ctx.createStereoPanner();
-      pan.pan.value = (Math.random() - 0.5) * 0.45;
+      pan.pan.value = (Math.random() - 0.5) * 0.5;
       src.connect(lp).connect(g).connect(pan).connect(this.voiceBus);
       src.start(now);
       src.stop(now + dur + 0.04);
@@ -2152,21 +2232,22 @@ export class SynthEngine {
   }
 
   /**
-   * Triggers a dry, hollow, resonant Rosewood Xylophone knock (VCSL Medium Mallets, CC0-1.0) —
-   * unmistakable staccato cavern wood percussion for Robyn Miller's Moiety Caves & Riven!
+   * Triggers a dry, crisp, hollow Rosewood Xylophone knock (VCSL Medium Mallets, CC0-1.0) routed through
+   * the dry-forward `percBus` (direct + crisp stereo cavern echo, minimal reverb smear!) so Robyn Miller's
+   * Moiety Caves & Riven wooden percussion cuts unmistakably over the ethereal synth choir!
    */
   triggerWoodXyloNote(midi: number, velocity = 0.62): void {
     if (!this.ctx || !this.voiceBus) return;
     const p = this.params;
-    if (p.malletMix <= 0.015) return;
-    this.pulseVoice('malletMix', Math.min(1, p.malletMix * velocity * 1.1));
+    if (p.xyloMix <= 0.015) return;
+    this.pulseVoice('xyloMix', Math.min(1, p.xyloMix * velocity * 1.15));
 
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const vel = Math.max(0.18, Math.min(1, velocity));
 
-    // Mid-high wooden xylophone (>= MIDI 65) uses dry VCSL Rosewood Xylophone; lower knocks use crisp Outrigger Marimba
-    const useXylo = midi >= 65 && p.source === 'hybrid' && this.sampleBank.hasAnyXylo();
+    // Mid-high wooden xylophone (>= MIDI 64) uses dry VCSL Rosewood Xylophone; lower knocks use crisp Marimba
+    const useXylo = midi >= 64 && p.source === 'hybrid' && this.sampleBank.hasAnyXylo();
     const hit = useXylo
       ? this.sampleBank.getNearestLoadedZone(XYLO_ZONES, Math.min(88, midi))
       : p.source === 'hybrid' && this.sampleBank.hasAnyMarimba()
@@ -2176,31 +2257,36 @@ export class SynthEngine {
     if (hit) {
       const src = ctx.createBufferSource();
       src.buffer = hit.buffer;
-      src.playbackRate.value = hit.selection.playbackRate * Math.pow(2, (Math.random() * 3 - 1.5) / 1200);
+      src.playbackRate.value = hit.selection.playbackRate * Math.pow(2, (Math.random() * 2.8 - 1.4) / 1200);
 
       const woodKnock = ctx.createBiquadFilter();
       woodKnock.type = 'peaking';
-      woodKnock.frequency.value = 1120;
-      woodKnock.Q.value = 1.2;
-      woodKnock.gain.value = 2.6;
+      woodKnock.frequency.value = 1180;
+      woodKnock.Q.value = 1.25;
+      woodKnock.gain.value = 3.0;
 
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 2200 + p.brightness * 1800;
+      lp.frequency.value = 2600 + p.brightness * 1800;
       lp.Q.value = 0.6;
 
       const g = ctx.createGain();
-      const dur = Math.min(0.46, Math.max(0.22, hit.buffer.duration / hit.selection.playbackRate - 0.03));
-      const amp = p.malletMix * 0.56 * vel;
+      const dur = Math.min(0.36, Math.max(0.2, hit.buffer.duration / hit.selection.playbackRate - 0.03));
+      const amp = p.xyloMix * 0.68 * vel;
       g.gain.setValueAtTime(0, now);
       g.gain.linearRampToValueAtTime(amp, now + 0.002);
       g.gain.exponentialRampToValueAtTime(0.0005, now + dur - 0.03);
       g.gain.linearRampToValueAtTime(0, now + dur);
 
       const pan = ctx.createStereoPanner();
-      pan.pan.value = Math.max(-0.72, Math.min(0.72, ((midi - 68) / 12) * 0.72 + (Math.random() - 0.5) * 0.26));
+      pan.pan.value = Math.max(-0.74, Math.min(0.74, ((midi - 68) / 12) * 0.72 + (Math.random() - 0.5) * 0.24));
 
-      src.connect(woodKnock).connect(lp).connect(g).connect(pan).connect(this.voiceBus);
+      src
+        .connect(woodKnock)
+        .connect(lp)
+        .connect(g)
+        .connect(pan)
+        .connect(this.percBus ?? this.voiceBus);
       src.start(now);
       src.stop(now + dur + 0.03);
       window.setTimeout(() => {
@@ -2212,11 +2298,24 @@ export class SynthEngine {
       return;
     }
 
-    this.triggerMalletNote(midi, vel * 0.7);
+    // Pure-synth hollow wood knock fallback
+    const freq = midiToFreq(midi);
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(p.xyloMix * 0.35 * vel, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.22);
+    g.gain.linearRampToValueAtTime(0, now + 0.24);
+    osc.connect(g).connect(this.percBus ?? this.voiceBus);
+    osc.start(now);
+    osc.stop(now + 0.26);
+    window.setTimeout(() => g.disconnect(), 360);
   }
 
   /**
-   * Triggers a clear, expressive soaring Chamber Violin phrase swell (First Sleep 1:30 & 2:02, Atomos I climax, Solaris).
+   * Triggers a clear, expressive soaring Chamber Violin phrase swell (First Sleep 1:30 & 2:02, Atomos I climax, Dead Texan).
    */
   triggerSoaringViolinNote(midi: number, velocity = 0.68, durSec = 3.6): void {
     if (!this.ctx || !this.voiceBus) return;
@@ -2243,12 +2342,12 @@ export class SynthEngine {
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 2600 + p.brightness * 3000;
-    lp.Q.value = 0.65;
+    lp.frequency.value = 2050 + p.brightness * 2500;
+    lp.Q.value = 0.62;
 
     const dur = Math.min(Math.max(1.2, durSec), Math.max(1.2, hit.buffer.duration / hit.selection.playbackRate - 0.1));
-    const atk = Math.min(0.75, dur * 0.28);
-    const rel = Math.min(0.95, dur * 0.34);
+    const atk = Math.min(0.88, dur * 0.32);
+    const rel = Math.min(1.05, dur * 0.35);
     const amp = p.droneMix * 0.32 * vel;
 
     const g = ctx.createGain();
@@ -2272,13 +2371,152 @@ export class SynthEngine {
   }
 
   /**
+   * Triggers realistic multi-player Bowed Orchestral String Tremolo using TWO desynchronized bowers
+   * (`10.4–12.2 Hz` left & `13.2–15.4 Hz` right, natural ±22% bow-reversal AM, subtle ±280Hz bow-pressure
+   * filter ripple, and 5.3 Hz expressive vibrato) — zero helicopter synth artifact!
+   */
+  triggerTremoloStrings(midi: number, velocity = 0.72, durSec = 4.2): void {
+    if (!this.ctx || !this.voiceBus) return;
+    const p = this.params;
+    if (p.droneMix <= 0.03) return;
+    this.pulseVoice('droneMix', Math.min(1, p.droneMix * velocity * 1.18));
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const vel = Math.max(0.18, Math.min(1, velocity));
+    const dur = Math.max(1.4, Math.min(7.5, durSec));
+
+    const zoneHit =
+      p.source === 'hybrid'
+        ? (midi >= 65 ? this.sampleBank.getNearestLoadedZone(VIOLIN_ZONES, Math.min(84, midi)) : null) ??
+          (midi >= 53 ? this.sampleBank.getNearestLoadedZone(VIOLA_ZONES, midi) : null) ??
+          this.sampleBank.getNearestLoadedZone(CELLO_ZONES, Math.max(36, midi))
+        : null;
+
+    const cleanupNodes: AudioNode[] = [];
+    const stoppables: AudioScheduledSourceNode[] = [];
+    const basePan = Math.max(-0.36, Math.min(0.36, ((midi - 62) / 18) * 0.42));
+
+    // Spawn 2 desynchronized ensemble bowers so their rapid bow strokes shimmer like a real string section!
+    const players = [
+      { tremRate: 10.4 + Math.random() * 1.8, vibRate: 5.1 + Math.random() * 0.4, detCents: -6.5, panOff: -0.22, startOff: 0.14 },
+      { tremRate: 13.2 + Math.random() * 2.2, vibRate: 5.5 + Math.random() * 0.4, detCents: 6.5, panOff: 0.22, startOff: 0.42 },
+    ];
+
+    for (const pl of players) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      const baseCut = (midi >= 65 ? 2350 : 1480) + p.brightness * 2100;
+      lp.frequency.value = baseCut;
+      lp.Q.value = 0.68;
+
+      const rosinPeak = ctx.createBiquadFilter();
+      rosinPeak.type = 'peaking';
+      rosinPeak.frequency.value = midi >= 65 ? 1900 : 1200;
+      rosinPeak.Q.value = 1.05;
+      rosinPeak.gain.value = 2.2;
+
+      const tremLfo = ctx.createOscillator();
+      tremLfo.type = 'sine';
+      tremLfo.frequency.value = pl.tremRate;
+
+      // Natural orchestral bow-reversal modulation (0.56..1.00 — agitated & realistic, NEVER helicopter chop!)
+      const tremAmpGain = ctx.createGain();
+      tremAmpGain.gain.value = 0.78;
+      const tremAmpDepth = ctx.createGain();
+      tremAmpDepth.gain.value = 0.22;
+      tremLfo.connect(tremAmpDepth).connect(tremAmpGain.gain);
+
+      const tremFilterDepth = ctx.createGain();
+      tremFilterDepth.gain.value = 280;
+      tremLfo.connect(tremFilterDepth).connect(lp.frequency);
+
+      const vibLfo = ctx.createOscillator();
+      vibLfo.type = 'sine';
+      vibLfo.frequency.value = pl.vibRate;
+
+      const env = ctx.createGain();
+      const atk = Math.min(0.72, dur * 0.22);
+      const rel = Math.min(1.1, dur * 0.32);
+      const amp = p.droneMix * 0.24 * vel;
+      env.gain.setValueAtTime(0, now);
+      env.gain.linearRampToValueAtTime(amp, now + atk);
+      env.gain.setValueAtTime(amp * 0.94, now + Math.max(atk, dur - rel));
+      env.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(atk + 0.1, dur - 0.05));
+      env.gain.linearRampToValueAtTime(0, now + dur);
+
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.68, Math.min(0.68, basePan + pl.panOff));
+
+      cleanupNodes.push(lp, rosinPeak, tremAmpGain, tremAmpDepth, tremFilterDepth, env, pan);
+      stoppables.push(tremLfo, vibLfo);
+
+      if (zoneHit) {
+        const src = ctx.createBufferSource();
+        src.buffer = zoneHit.buffer;
+        src.loop = true;
+        const bufDur = zoneHit.buffer.duration;
+        src.loopStart = Math.min(0.45, bufDur * 0.18);
+        src.loopEnd = Math.max(src.loopStart + 0.35, bufDur - 0.45);
+        src.playbackRate.value = zoneHit.selection.playbackRate * Math.pow(2, pl.detCents / 1200);
+
+        const vibDepth = ctx.createGain();
+        vibDepth.gain.value = 15;
+        vibLfo.connect(vibDepth).connect(src.detune);
+        cleanupNodes.push(vibDepth);
+
+        src.connect(rosinPeak);
+        src.start(now, Math.min(pl.startOff, bufDur * 0.22));
+        src.stop(now + dur + 0.06);
+        stoppables.push(src);
+      }
+
+      // Soft band-limited rosin hair core (9% blend in hybrid) adds subtle bow bite without synth buzz
+      const bowOsc = ctx.createOscillator();
+      bowOsc.type = 'sawtooth';
+      bowOsc.frequency.value = midiToFreq(midi);
+      bowOsc.detune.value = pl.detCents;
+      const vibOscDepth = ctx.createGain();
+      vibOscDepth.gain.value = 15;
+      vibLfo.connect(vibOscDepth).connect(bowOsc.detune);
+      const bowHp = ctx.createBiquadFilter();
+      bowHp.type = 'highpass';
+      bowHp.frequency.value = 320;
+      const bowGain = ctx.createGain();
+      bowGain.gain.value = zoneHit ? 0.09 : 0.34;
+      bowOsc.connect(bowHp).connect(bowGain).connect(rosinPeak);
+      bowOsc.start(now);
+      bowOsc.stop(now + dur + 0.06);
+      cleanupNodes.push(vibOscDepth, bowHp, bowGain);
+      stoppables.push(bowOsc);
+
+      rosinPeak.connect(lp).connect(tremAmpGain).connect(env).connect(pan).connect(this.stringsBus ?? this.voiceBus);
+      tremLfo.start(now);
+      vibLfo.start(now);
+      tremLfo.stop(now + dur + 0.08);
+      vibLfo.stop(now + dur + 0.08);
+    }
+
+    window.setTimeout(() => {
+      cleanupNodes.forEach((n) => {
+        try {
+          n.disconnect();
+        } catch {
+          // ignore
+        }
+      });
+    }, (dur + 0.25) * 1000);
+  }
+
+  /**
    * Triggers a single sparse cavernous Hand Chime / glass droplet (Robyn Miller Riven — Catherine's Theme).
    */
   triggerChimeNote(midi: number, velocity = 0.45): void {
     if (!this.ctx || !this.voiceBus) return;
     const p = this.params;
-    if (p.malletMix <= 0.015) return;
-    this.pulseVoice('malletMix', Math.min(1, p.malletMix * velocity * 0.95));
+    const chimeMix = Math.max(p.bellMix, p.malletMix * 0.45);
+    if (chimeMix <= 0.015) return;
+    this.pulseVoice(p.bellMix >= p.malletMix * 0.45 ? 'bellMix' : 'malletMix', Math.min(1, chimeMix * velocity * 0.95));
 
     const ctx = this.ctx;
     const now = ctx.currentTime;
@@ -2302,7 +2540,7 @@ export class SynthEngine {
       const g = ctx.createGain();
       const dur = Math.min(4.2, Math.max(0.6, chHit.buffer.duration / chHit.selection.playbackRate - 0.05));
       g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(p.malletMix * 0.44 * vel, now + 0.016);
+      g.gain.linearRampToValueAtTime(chimeMix * 0.44 * vel, now + 0.016);
       g.gain.exponentialRampToValueAtTime(0.0004, now + Math.max(0.2, dur - 0.06));
       g.gain.linearRampToValueAtTime(0, now + dur);
       const pan = ctx.createStereoPanner();
@@ -2325,7 +2563,7 @@ export class SynthEngine {
     o.frequency.value = freq;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, now);
-    g.gain.linearRampToValueAtTime(p.malletMix * 0.22 * vel, now + 0.02);
+    g.gain.linearRampToValueAtTime(chimeMix * 0.22 * vel, now + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0004, now + 2.8);
     g.gain.linearRampToValueAtTime(0, now + 2.9);
     const pan = ctx.createStereoPanner();
@@ -2481,48 +2719,124 @@ export class SynthEngine {
   }
 
   /**
-   * Ultra-subtle, heavily low-passed dusty tape pulse (used in Helios "Bless This Morning Year" study).
-   * Warm muffled heartbeat thump (`midi < 40`) + soft brushed vinyl grain (`midi >= 40`).
+   * Synthesized Deep Cavern Percussion Drum & Low Tom (Robyn Miller — Moiety Caves 1:40, Atrus' Theme, Gateroom).
+   * Layered pitch-dropping membrane (`132 Hz → 46 Hz`), resonant wooden cavern shell (`148 Hz`),
+   * and damped felt mallet beater burst, routed through dry-forward `percBus` so it hits cleanly
+   * without dissolving into blurry reverb mud! Controlled directly by the live `percMix` slider.
    */
-  private triggerDustyPulse(midi: number, velocity = 0.3): void {
+  private triggerDustyPulse(midi: number, velocity = 0.52): void {
     if (!this.ctx || !this.voiceBus) return;
+    const p = this.params;
+    if (p.percMix <= 0.015) return;
+    this.pulseVoice('percMix', Math.min(1, p.percMix * velocity * 1.2));
+
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const vel = Math.max(0.08, Math.min(0.6, velocity));
+    const vel = Math.max(0.14, Math.min(1.0, velocity));
+    const targetBus = this.percBus ?? this.voiceBus;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = (Math.random() - 0.5) * 0.34;
 
-    if (midi < 40) {
-      // Soft muffled warm kick-thump (105Hz -> 44Hz sine)
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(102, now);
-      osc.frequency.exponentialRampToValueAtTime(44, now + 0.09);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(vel * 0.42, now + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
-      g.gain.linearRampToValueAtTime(0, now + 0.24);
-      osc.connect(g).connect(this.voiceBus);
-      osc.start(now);
-      osc.stop(now + 0.26);
-      window.setTimeout(() => g.disconnect(), 350);
-    } else if (this.hammerBuf) {
-      // Soft brushed vinyl snare whisper
-      const src = ctx.createBufferSource();
-      src.buffer = this.hammerBuf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 1150;
-      bp.Q.value = 0.9;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(vel * 0.26, now + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.06);
-      src.connect(bp).connect(g).connect(this.voiceBus);
-      src.start(now);
+    if (midi < 48) {
+      // Deep Resonant Stone Cavern Drum / Taiko-like low membrane thud
+      const pitchShift = Math.pow(2, (midi - 36) / 12);
+      const startHz = Math.min(172, Math.max(88, 118 * pitchShift));
+      const endHz = Math.min(64, Math.max(35, 41 * pitchShift));
+      const tailDur = 0.96 + vel * 0.36;
+
+      // 1. Sub membrane fundamental (deep dark pitch drop)
+      const subOsc = ctx.createOscillator();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(startHz, now);
+      subOsc.frequency.exponentialRampToValueAtTime(endHz, now + 0.12);
+      const subG = ctx.createGain();
+      subG.gain.setValueAtTime(0, now);
+      subG.gain.linearRampToValueAtTime(p.percMix * 0.76 * vel, now + 0.006);
+      subG.gain.exponentialRampToValueAtTime(0.0005, now + tailDur - 0.04);
+      subG.gain.linearRampToValueAtTime(0, now + tailDur);
+
+      // 2. Hollow wooden/stone drum shell body resonance (~134Hz triangle + bandpass)
+      const bodyOsc = ctx.createOscillator();
+      bodyOsc.type = 'triangle';
+      bodyOsc.frequency.setValueAtTime(startHz * 1.44, now);
+      bodyOsc.frequency.exponentialRampToValueAtTime(endHz * 2.1, now + 0.08);
+      const bodyBp = ctx.createBiquadFilter();
+      bodyBp.type = 'bandpass';
+      bodyBp.frequency.value = Math.min(230, 134 * pitchShift);
+      bodyBp.Q.value = 1.65;
+      const bodyG = ctx.createGain();
+      bodyG.gain.setValueAtTime(0, now);
+      bodyG.gain.linearRampToValueAtTime(p.percMix * 0.44 * vel, now + 0.004);
+      bodyG.gain.exponentialRampToValueAtTime(0.0005, now + tailDur * 0.65);
+      bodyG.gain.linearRampToValueAtTime(0, now + tailDur * 0.7);
+
+      subOsc.connect(subG).connect(pan);
+      bodyOsc.connect(bodyBp).connect(bodyG).connect(pan);
+      pan.connect(targetBus);
+
+      // Parallel dark cavern boom send into voiceBus so the low stone drum rings naturally in the cave without smearing the attack!
+      let caveSend: GainNode | null = null;
+      if (this.voiceBus && targetBus !== this.voiceBus) {
+        caveSend = ctx.createGain();
+        caveSend.gain.value = 0.36;
+        pan.connect(caveSend).connect(this.voiceBus);
+      }
+
+      // 3. Soft damped felt beater strike transient (20ms)
+      let beatBp: BiquadFilterNode | null = null;
+      let beatG: GainNode | null = null;
+      if (this.hammerBuf) {
+        const beatSrc = ctx.createBufferSource();
+        beatSrc.buffer = this.hammerBuf;
+        beatBp = ctx.createBiquadFilter();
+        beatBp.type = 'bandpass';
+        beatBp.frequency.value = 300 + vel * 200;
+        beatBp.Q.value = 1.1;
+        beatG = ctx.createGain();
+        beatG.gain.setValueAtTime(0, now);
+        beatG.gain.linearRampToValueAtTime(p.percMix * 0.36 * vel, now + 0.003);
+        beatG.gain.exponentialRampToValueAtTime(0.0004, now + 0.045);
+        beatSrc.connect(beatBp).connect(beatG).connect(pan);
+        beatSrc.start(now);
+      }
+
+      subOsc.start(now);
+      bodyOsc.start(now);
+      subOsc.stop(now + tailDur + 0.04);
+      bodyOsc.stop(now + tailDur * 0.72);
       window.setTimeout(() => {
-        bp.disconnect();
+        subG.disconnect();
+        bodyBp.disconnect();
+        bodyG.disconnect();
+        caveSend?.disconnect();
+        beatBp?.disconnect();
+        beatG?.disconnect();
+        pan.disconnect();
+      }, (tailDur + 0.2) * 1000);
+    } else {
+      // Muted hollow wooden rim / mid-tom pulse
+      const tomHz = Math.min(260, Math.max(92, midiToFreq(midi)));
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(tomHz * 1.45, now);
+      osc.frequency.exponentialRampToValueAtTime(tomHz, now + 0.06);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 620 + p.brightness * 420;
+      const g = ctx.createGain();
+      const dur = 0.42;
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(p.percMix * 0.46 * vel, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + dur - 0.03);
+      g.gain.linearRampToValueAtTime(0, now + dur);
+      osc.connect(lp).connect(g).connect(pan).connect(targetBus);
+      osc.start(now);
+      osc.stop(now + dur + 0.03);
+      window.setTimeout(() => {
+        lp.disconnect();
         g.disconnect();
-      }, 150);
+        pan.disconnect();
+      }, (dur + 0.18) * 1000);
     }
   }
 
@@ -2751,12 +3065,13 @@ export class SynthEngine {
       }
     }
 
-    // Sustained layer: Strings & Horn, Clarinet Choir, Bowed Vibraphone & Wine Glasses, Sub Tape
+    // Sustained layer: Strings & Horn, Ethereal Synth Choir, Clarinet Choir, Bowed Vibraphone & Wine Glasses, Sub Tape
     // Reuse common tones legato without restarting them, and stagger genuinely new voices by 24ms to eliminate CPU spikes!
-    const hasSustained = p.droneMix > 0.04 || p.clarinetMix > 0.04 || p.subMix > 0.08 || p.malletMix > 0.18;
+    const hasSustained =
+      p.droneMix > 0.04 || p.choirMix > 0.04 || p.clarinetMix > 0.04 || p.subMix > 0.08 || p.malletMix > 0.18;
     if (holdAsDrone && hasSustained) {
       const nextSet = new Set(midiNotes);
-      const relTime = Math.max(1.35, p.release * 0.58);
+      const relTime = Math.max(0.55, Math.min(2.2, p.release * 0.32));
       if (!this.isFrozen) {
         for (const [m, voice] of Array.from(this.activeDrones.entries())) {
           if (!nextSet.has(m)) {
@@ -2772,7 +3087,10 @@ export class SynthEngine {
         if (!this.isFrozen && this.activeDrones.has(m)) {
           // Common tone already sounding smoothly — pulse UI presence without re-triggering AudioNodes
           if (isSub) this.pulseVoice('subMix', Math.min(1, p.subMix * 0.85));
-          else if (p.droneMix > 0.08) this.pulseVoice('droneMix', Math.min(1, p.droneMix * 0.82));
+          else {
+            if (p.droneMix > 0.08) this.pulseVoice('droneMix', Math.min(1, p.droneMix * 0.82));
+            if (p.choirMix > 0.08) this.pulseVoice('choirMix', Math.min(1, p.choirMix * 0.82));
+          }
           return;
         }
         const delayMs = spawnOrder * 24;
@@ -2784,7 +3102,7 @@ export class SynthEngine {
             this.frozenVoices.push(voice);
           } else {
             const existing = this.activeDrones.get(m);
-            if (existing) existing.stop(0.8);
+            if (existing) existing.stop(0.5);
             this.activeDrones.set(m, voice);
           }
         };
@@ -2795,6 +3113,11 @@ export class SynthEngine {
           this.melodyTimers.push(tid);
         }
       });
+    } else if (holdAsDrone && !this.isFrozen && this.activeDrones.size > 0) {
+      for (const [, voice] of Array.from(this.activeDrones.entries())) {
+        voice.stop(0.5);
+      }
+      this.activeDrones.clear();
     }
 
     this.currentChordNotes = midiNotes;
@@ -2807,9 +3130,11 @@ export class SynthEngine {
     this.wakeOutput();
     if (this.params.pianoMix > 0.03) this.triggerPianoNote(midi, 0.7);
     if (this.params.malletMix > 0.04) this.triggerMalletNote(midi, 0.66);
+    if (this.params.xyloMix > 0.04) this.triggerWoodXyloNote(midi, 0.66);
+    if (this.params.bellMix > 0.04) this.triggerGlockNote(midi, 0.62, 0.5);
     if (this.params.pluckMix > 0.04) this.triggerPluckNote(midi, 0.65);
     if (
-      (this.params.droneMix > 0.06 || this.params.clarinetMix > 0.06) &&
+      (this.params.droneMix > 0.06 || this.params.choirMix > 0.06 || this.params.clarinetMix > 0.06) &&
       !this.activeDrones.has(midi)
     ) {
       const voice = this.triggerDroneVoice(midi, 0.64, midi < 45);
@@ -3050,7 +3375,7 @@ export class SynthEngine {
             this.applyAudioParamsInternal(merged);
             this.onParamsDrift?.(merged);
           } else {
-            this.startSectionCrossfade(merged, 3600);
+            this.startSectionCrossfade(merged, 500);
           }
         }
 
@@ -3069,9 +3394,8 @@ export class SynthEngine {
 
         this.stepStartedAt = performance.now();
         this.stepDurationMs = chordMs;
-        if (playHeadNow) {
-          this.clearMelodyTimers();
-        }
+        // Always flush residual timers on every bar boundary so previous sections/bars NEVER bleed on top!
+        this.clearMelodyTimers();
 
         // Atomic synchronous state emit so the scrolling harmonic graph NEVER jumps a frame!
         this.emitState(step.label, step.roman, step.symbol, step.feeling);
@@ -3101,6 +3425,9 @@ export class SynthEngine {
                 break;
               case 'violin':
                 this.triggerSoaringViolinNote(ev.midi, ev.velocity, ev.durSec ?? 3.6);
+                break;
+              case 'tremolo':
+                this.triggerTremoloStrings(ev.midi, ev.velocity, ev.durSec ?? 4.2);
                 break;
               case 'pluck':
                 this.triggerPluckNote(ev.midi, ev.velocity, Boolean(ev.swelled), ev.bendFromMidi);
@@ -3199,6 +3526,9 @@ export class SynthEngine {
             break;
           case 'violin':
             this.triggerSoaringViolinNote(ev.midi, ev.velocity, ev.durSec ?? 3.6);
+            break;
+          case 'tremolo':
+            this.triggerTremoloStrings(ev.midi, ev.velocity, ev.durSec ?? 4.2);
             break;
           case 'pluck':
             this.triggerPluckNote(ev.midi, ev.velocity, Boolean(ev.swelled), ev.bendFromMidi);

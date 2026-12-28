@@ -88,8 +88,12 @@ function hydrateParams(raw: Partial<SynthParams>, fallback: SynthParams): SynthP
     ...raw,
     source: raw.source === 'synth' ? 'synth' : 'hybrid',
     malletMix: typeof raw.malletMix === 'number' ? raw.malletMix : fallback.malletMix,
+    xyloMix: typeof raw.xyloMix === 'number' ? raw.xyloMix : fallback.xyloMix,
+    bellMix: typeof raw.bellMix === 'number' ? raw.bellMix : fallback.bellMix,
+    choirMix: typeof raw.choirMix === 'number' ? raw.choirMix : fallback.choirMix,
     clarinetMix: typeof raw.clarinetMix === 'number' ? raw.clarinetMix : fallback.clarinetMix,
     pluckMix: typeof raw.pluckMix === 'number' ? raw.pluckMix : fallback.pluckMix,
+    percMix: typeof raw.percMix === 'number' ? raw.percMix : fallback.percMix,
     foley: typeof raw.foley === 'number' ? raw.foley : fallback.foley,
     toneMood: raw.toneMood ?? 'auto',
     evolveKeys: typeof raw.evolveKeys === 'boolean' ? raw.evolveKeys : true,
@@ -163,9 +167,13 @@ const ZERO_VOICE_LEVELS: Record<VoiceKey, number> = {
   droneMix: 0,
   pianoMix: 0,
   malletMix: 0,
+  xyloMix: 0,
+  bellMix: 0,
+  choirMix: 0,
   clarinetMix: 0,
   pluckMix: 0,
   subMix: 0,
+  percMix: 0,
 };
 
 export default function App() {

@@ -9,6 +9,7 @@
  * Strictly framework-free and unit-testable in Node via Vitest.
  */
 import type { ScheduledNoteEvent } from './composer';
+import { SCALES } from './harmony';
 import type { ScaleKey, SynthParams } from './types';
 
 export interface StudyChordStep {
@@ -33,6 +34,7 @@ export type StudyArrangementStyle =
   | 'solaris-dark-pulse'
   | 'solaris-glass-drone'
   | 'solaris-strings-pulse'
+  | 'solaris-tremolo'
   | 'solaris-seatbelt'
   // AWVFTS / Harmonium & Strings family
   | 'atomos-quiet'
@@ -57,6 +59,9 @@ export type StudyArrangementStyle =
   | 'midwayer-resolve'
   | 'goldmund-intimate'
   | 'dead-texan-salon'
+  | 'dead-texan-blocks'
+  | 'dead-texan-aegina'
+  | 'dead-texan-ballade'
   // Riven & Hammock
   | 'riven-cavern'
   | 'riven-moiety-intro'
@@ -104,9 +109,13 @@ const STUDY_BASE: SynthParams = {
   droneMix: 0.5,
   pianoMix: 0.0,
   malletMix: 0.0,
+  xyloMix: 0.0,
+  bellMix: 0.0,
+  choirMix: 0.0,
   clarinetMix: 0.0,
   pluckMix: 0.0,
   subMix: 0.5,
+  percMix: 0.0,
   airMix: 0.12,
   attack: 3.0,
   release: 6.8,
@@ -163,6 +172,30 @@ export function flattenStudyBars(study: SongStudyDef): FlattenedStudyBar[] {
 function seededJitter(seed: number): number {
   const s = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
   return (s - Math.floor(s)) * 2 - 1;
+}
+
+/**
+ * Steps a MIDI pitch up or down by `degreeSteps` diatonic scale degrees within `scaleKey`,
+ * guaranteeing 100% in-key melodies with ZERO chromatic clashes.
+ */
+export function stepInScale(midi: number, scaleKey: ScaleKey, degreeSteps: number): number {
+  const scale = SCALES[scaleKey];
+  const pcs = scale.intervals.map((iv) => (((scale.rootMidi + iv) % 12) + 12) % 12);
+  const ladder: number[] = [];
+  for (let n = 24; n <= 108; n++) {
+    if (pcs.includes(n % 12)) ladder.push(n);
+  }
+  let nearestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < ladder.length; i++) {
+    const d = Math.abs(ladder[i] - midi);
+    if (d < bestDist) {
+      bestDist = d;
+      nearestIdx = i;
+    }
+  }
+  const targetIdx = Math.max(0, Math.min(ladder.length - 1, nearestIdx + degreeSteps));
+  return ladder[targetIdx];
 }
 
 /**
@@ -240,22 +273,22 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Cliff Martinez',
     album: 'Solaris',
     accent: '#7fc8d6',
-    summary: 'Full 5-section arc: crisp dry 124 BPM steelpan intro → 0:30 warm-distorted metallic bar → 1:30 clear mid strings → 2:02 soaring violins → 2:10 cadence.',
-    howItWorks: 'Matches First Sleep end-to-end: pure 124 BPM mid-range rubber-mallet steelpan (reverb ~32%), warm low-passed distorted Vibraphone bar entering at 0:30, clear viola/cello swell at 1:30, and high Chamber Violins climbing at 2:02.',
+    summary: 'Full 5-section arc: warm 124 BPM rubber-mallet steelpan intro → 0:30 dry warm-fuzzy muted metal bar → 1:30 mid strings → 2:02 soaring violins → 2:10 seamless groove & delicate chimes.',
+    howItWorks: 'Matches First Sleep end-to-end: natural warm 124 BPM steelpan ostinato staying rock-steady through 2:10, dry warm-fuzzy muted metallic bar entering at 0:30, mid strings at 1:30, high violins at 2:02, then violins receding while delicate crystal chimes float over the unbroken groove.',
     bpm: 124,
-    rubato: 0.14,
+    rubato: 0.12,
     params: studyParams({
-      droneMix: 0.0, pianoMix: 0.0, malletMix: 0.96, clarinetMix: 0.0, pluckMix: 0.0, subMix: 0.14,
-      airMix: 0.05, attack: 2.2, release: 5.4, brightness: 0.5, detune: 7, formant: 0.52, felt: 0.25, foley: 0.0,
-      reverbSpace: 'hall', reverbMix: 0.32, shimmer: 0.1, tapeWow: 0.08, echoMix: 0.2, warmth: 0.46,
+      droneMix: 0.0, pianoMix: 0.0, malletMix: 0.94, bellMix: 0.42, clarinetMix: 0.0, pluckMix: 0.0, subMix: 0.14,
+      airMix: 0.05, attack: 2.2, release: 5.4, brightness: 0.46, detune: 7, formant: 0.52, felt: 0.25, foley: 0.0,
+      reverbSpace: 'hall', reverbMix: 0.32, shimmer: 0.1, tapeWow: 0.08, echoMix: 0.2, warmth: 0.48,
       scaleKey: 'A_minor', pace: 3.87,
     }),
     sections: [
       {
-        // 0:00–0:28: Dry, intimate, tight 124 BPM steelpan ostinato with delicate opening crystal bell
+        // 0:00–0:28: Dry, warm, tight 124 BPM steelpan ostinato with delicate opening crystal chime
         name: '0:00 Dry Steelpan Intro',
         arrangement: 'fs-intro',
-        paramsPatch: { droneMix: 0.0, subMix: 0.12, malletMix: 0.96, reverbSpace: 'hall', reverbMix: 0.3, echoMix: 0.18, shimmer: 0.08, brightness: 0.48 },
+        paramsPatch: { droneMix: 0.0, subMix: 0.12, malletMix: 0.94, bellMix: 0.38, reverbSpace: 'hall', reverbMix: 0.3, echoMix: 0.18, shimmer: 0.08, brightness: 0.44 },
         chords: [
           ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 42, 3870),
           ch('Em7', 'v7', 'A_minor', 'E Minor', [40, 52, 59, 62], 46, 3870),
@@ -264,10 +297,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
         ],
       },
       {
-        // 0:30–1:20: Warm-distorted midrange metallic Vibraphone bar weaves into the dry 124 BPM steelpan!
-        name: '0:30 Distorted Metal Bar',
+        // 0:30–1:20: Short, dry, warm-fuzzy muted metallic bar weaves cleanly into the 124 BPM steelpan!
+        name: '0:30 Muted Metal Bar',
         arrangement: 'fs-glock',
-        paramsPatch: { droneMix: 0.18, subMix: 0.28, malletMix: 0.96, reverbSpace: 'hall', reverbMix: 0.34, echoMix: 0.22, shimmer: 0.12, brightness: 0.52 },
+        paramsPatch: { droneMix: 0.16, subMix: 0.26, malletMix: 0.94, bellMix: 0.62, reverbSpace: 'hall', reverbMix: 0.32, echoMix: 0.22, shimmer: 0.1, brightness: 0.46 },
         chords: [
           ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 52, 3870),
           ch('Cmaj7', 'IIImaj7', 'A_minor', 'E Minor', [36, 48, 55, 64], 66, 3870),
@@ -276,10 +309,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
         ],
       },
       {
-        // 1:30–2:00: Clear, rich mid-register strings bloom unmistakably while steelpan + metallic bar continue!
+        // 1:30–2:00: Clear, rich mid-register strings bloom unmistakably while steelpan + muted bar continue!
         name: '1:30 Mid Strings Bloom',
         arrangement: 'fs-strings',
-        paramsPatch: { droneMix: 0.72, subMix: 0.46, malletMix: 0.9, formant: 0.58, reverbSpace: 'hall', reverbMix: 0.42, echoMix: 0.24, shimmer: 0.16, brightness: 0.54 },
+        paramsPatch: { droneMix: 0.72, subMix: 0.46, malletMix: 0.9, bellMix: 0.54, formant: 0.58, reverbSpace: 'hall', reverbMix: 0.4, echoMix: 0.22, shimmer: 0.14, brightness: 0.48 },
         chords: [
           ch('Em9', 'v9', 'A_minor', 'E Minor', [40, 52, 59, 67], 62, 3870),
           ch('Cmaj9', 'IIImaj9', 'A_minor', 'E Minor', [36, 52, 59, 67], 74, 3870),
@@ -291,7 +324,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
         // 2:02–2:12: High soaring Chamber Violins climb to the top emotional climax!
         name: '2:02 High Violin Climax',
         arrangement: 'fs-climax',
-        paramsPatch: { droneMix: 0.9, subMix: 0.52, malletMix: 0.86, formant: 0.86, reverbSpace: 'hall', reverbMix: 0.48, echoMix: 0.24, shimmer: 0.22, brightness: 0.58 },
+        paramsPatch: { droneMix: 0.9, subMix: 0.52, malletMix: 0.88, bellMix: 0.56, formant: 0.86, reverbSpace: 'hall', reverbMix: 0.46, echoMix: 0.22, shimmer: 0.2, brightness: 0.54 },
         chords: [
           ch('Cmaj7', 'IIImaj7', 'A_minor', 'E Minor', [36, 55, 64, 71], 84, 3870),
           ch('Fmaj7', 'VImaj7', 'A_minor', 'E Minor', [41, 57, 64, 72], 90, 3870),
@@ -299,14 +332,14 @@ export const SONG_STUDIES: SongStudyDef[] = [
         ],
       },
       {
-        // 2:10–2:50: Strings recede, echoing metallic bar + sparse dry steelpan cadence
-        name: '2:10 Metallic Cadence',
+        // 2:10–2:50: Violins fade cleanly while exact 124 BPM steelpan continues UNBROKEN + delicate crystal chimes enter!
+        name: '2:10 Groove & Chimes',
         arrangement: 'fs-cadence',
-        paramsPatch: { droneMix: 0.24, subMix: 0.2, malletMix: 0.92, formant: 0.52, reverbSpace: 'hall', reverbMix: 0.38, echoMix: 0.24, shimmer: 0.14, brightness: 0.52 },
+        paramsPatch: { droneMix: 0.08, subMix: 0.16, malletMix: 0.94, bellMix: 0.52, formant: 0.5, reverbSpace: 'hall', reverbMix: 0.34, echoMix: 0.22, shimmer: 0.12, brightness: 0.46 },
         chords: [
-          ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 54, 4200),
-          ch('Cmaj7', 'IIImaj7', 'A_minor', 'E Minor', [36, 48, 55, 64], 48, 4200),
-          ch('Em5', 'v5', 'A_minor', 'E Minor', [40, 52, 59, 64], 36, 4600),
+          ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 54, 3870),
+          ch('Cmaj7', 'IIImaj7', 'A_minor', 'E Minor', [36, 48, 55, 64], 48, 3870),
+          ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 40, 3870),
         ],
       },
     ],
@@ -421,7 +454,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 4. AWVFTS — ALL FAREWELLS ARE SUDDEN (NEW! Measured C#/Bbm/F#, -23dB -> -14.5dB)
+  // 4. AWVFTS — ALL FAREWELLS ARE SUDDEN (Pure unbroken strings/brass/harmonium elegy — ZERO piano notes!)
   // =========================================================================
   makeStudy({
     id: 'study-all-farewells',
@@ -429,38 +462,39 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'A Winged Victory for the Sullen',
     album: 'A Winged Victory for the Sullen',
     accent: '#c9a977',
-    summary: 'Slow B♭m / D♭ piano-and-cello elegy rising into a sweeping, weeping string-quartet chorus.',
-    howItWorks: 'Measured B♭m / F♯ center: fragile felt upright phrases opening into rich harmonium, horn, and high violin harmonies.',
+    summary: 'Pure unbroken B♭m / D♭ cello, viola, brass & harmonium elegy — zero piano or plucked notes, swelling into a weeping cathedral string wall.',
+    howItWorks: 'Measured B♭m / F♯ pure orchestral sustain: hushed low cello & French horn opening into full harmonium & soaring high violin harmonies with zero percussive attacks.',
     bpm: 56,
-    rubato: 0.58,
+    rubato: 0.42,
     params: studyParams({
-      droneMix: 0.86, pianoMix: 0.62, subMix: 0.76, brightness: 0.4, formant: 0.46, warmth: 0.62, felt: 0.24, foley: 0.34,
-      reverbSpace: 'cathedral', reverbMix: 0.76, shimmer: 0.2, tapeWow: 0.28, echoMix: 0.22, scaleKey: 'Bb_minor', pace: 8.4,
+      droneMix: 0.92, pianoMix: 0.0, subMix: 0.82, brightness: 0.36, formant: 0.42, warmth: 0.68, felt: 0.24, foley: 0.0,
+      attack: 4.8, release: 10.6,
+      reverbSpace: 'cathedral', reverbMix: 0.8, shimmer: 0.18, tapeWow: 0.28, echoMix: 0.22, scaleKey: 'Bb_minor', pace: 8.8,
     }),
     sections: buildArcSections({
-      introName: '0:00 Fragile Piano & Cello',
-      buildName: '2:00 Quartet Entry',
-      peakName: '5:20 Soaring Elegy',
-      outroName: '6:40 Quiet Farewell',
-      introArr: 'awvfts-chamber',
-      buildArr: 'awvfts-elegy',
+      introName: '0:00 Hushed Cello & Horn',
+      buildName: '2:00 Quartet & Harmonium',
+      peakName: '5:20 Soaring Cathedral Elegy',
+      outroName: '6:40 Endless Farewell',
+      introArr: 'sotl-glacial',
+      buildArr: 'atomos-harmonium-whine',
       peakArr: 'atomos-peak',
-      outroArr: 'awvfts-chamber',
-      introPatch: { droneMix: 0.58, pianoMix: 0.74, subMix: 0.54, brightness: 0.32, formant: 0.34 },
-      buildPatch: { droneMix: 0.86, pianoMix: 0.52, subMix: 0.78, brightness: 0.44, formant: 0.52 },
-      peakPatch: { droneMix: 0.98, pianoMix: 0.34, subMix: 0.88, brightness: 0.56, formant: 0.72 },
-      outroPatch: { droneMix: 0.52, pianoMix: 0.68, subMix: 0.48, brightness: 0.28, formant: 0.32 },
+      outroArr: 'sotl-glacial',
+      introPatch: { droneMix: 0.78, pianoMix: 0.0, subMix: 0.72, brightness: 0.3, formant: 0.32 },
+      buildPatch: { droneMix: 0.92, pianoMix: 0.0, subMix: 0.86, brightness: 0.44, formant: 0.5 },
+      peakPatch: { droneMix: 1.0, pianoMix: 0.0, subMix: 0.94, brightness: 0.56, formant: 0.74 },
+      outroPatch: { droneMix: 0.66, pianoMix: 0.0, subMix: 0.68, brightness: 0.26, formant: 0.3 },
       chordsA: [
-        ch('B♭m(add9)', 'i(add9)', 'Bb_minor', 'B♭ Minor', [34, 46, 53, 60], 38, 8400),
-        ch('G♭maj7', 'VImaj7', 'Bb_minor', 'B♭ Minor', [42, 49, 53, 61], 62, 8400),
-        ch('D♭add9', 'III(add9)', 'Bb_minor', 'B♭ Minor', [37, 49, 56, 63], 72, 8400),
-        ch('A♭sus2', 'VIIsus2', 'Bb_minor', 'B♭ Minor', [44, 51, 56, 58], 56, 8400),
+        ch('B♭m(add9)', 'i(add9)', 'Bb_minor', 'B♭ Minor', [34, 46, 53, 60], 38, 8800),
+        ch('G♭maj7', 'VImaj7', 'Bb_minor', 'B♭ Minor', [42, 49, 53, 61], 62, 8800),
+        ch('D♭add9', 'III(add9)', 'Bb_minor', 'B♭ Minor', [37, 49, 56, 63], 72, 8800),
+        ch('A♭sus2', 'VIIsus2', 'Bb_minor', 'B♭ Minor', [44, 51, 56, 58], 56, 8800),
       ],
       chordsB: [
-        ch('E♭m9', 'iv9', 'Bb_minor', 'B♭ Minor', [39, 46, 54, 61], 42, 8400),
-        ch('G♭add9', 'VI(add9)', 'Bb_minor', 'B♭ Minor', [42, 49, 58, 63], 66, 8400),
-        ch('Fm7', 'v7', 'Bb_minor', 'B♭ Minor', [41, 48, 53, 60], 48, 8400),
-        ch('B♭m9', 'i9', 'Bb_minor', 'B♭ Minor', [34, 46, 53, 60], 34, 8400),
+        ch('E♭m9', 'iv9', 'Bb_minor', 'B♭ Minor', [39, 46, 54, 61], 42, 8800),
+        ch('G♭add9', 'VI(add9)', 'Bb_minor', 'B♭ Minor', [42, 49, 58, 63], 66, 8800),
+        ch('Fm7', 'v7', 'Bb_minor', 'B♭ Minor', [41, 48, 53, 60], 48, 8800),
+        ch('B♭m9', 'i9', 'Bb_minor', 'B♭ Minor', [34, 46, 53, 60], 34, 8800),
       ],
     }),
   }),
@@ -661,22 +695,22 @@ export const SONG_STUDIES: SongStudyDef[] = [
     bpm: 108,
     rubato: 0.16,
     params: studyParams({
-      droneMix: 0.42, malletMix: 0.96, subMix: 0.44, brightness: 0.58, formant: 0.64,
-      reverbSpace: 'hall', reverbMix: 0.46, shimmer: 0.28, tapeWow: 0.12, echoMix: 0.32, warmth: 0.42, scaleKey: 'A_minor', pace: 4.44,
+      droneMix: 0.42, malletMix: 0.94, bellMix: 0.56, subMix: 0.44, brightness: 0.54, formant: 0.64,
+      reverbSpace: 'hall', reverbMix: 0.44, shimmer: 0.24, tapeWow: 0.12, echoMix: 0.3, warmth: 0.44, scaleKey: 'A_minor', pace: 4.44,
     }),
     sections: buildArcSections({
       introName: '0:00 Quiet Pulse',
-      buildName: '0:50 Steelpan & Glock Cell',
+      buildName: '0:50 Steelpan & Metal Bar',
       peakName: '1:45 Full String Surge',
       outroName: '3:05 Orbit Drift',
       introArr: 'solaris-dark-pulse',
       buildArr: 'solaris-dont-blow-it',
       peakArr: 'fs-climax',
       outroArr: 'fs-cadence',
-      introPatch: { droneMix: 0.24, malletMix: 0.78, subMix: 0.34, reverbMix: 0.44, brightness: 0.46 },
-      buildPatch: { droneMix: 0.48, malletMix: 0.96, subMix: 0.48, reverbMix: 0.42, brightness: 0.62 },
-      peakPatch: { droneMix: 0.92, malletMix: 0.94, subMix: 0.62, formant: 0.82, reverbMix: 0.54, brightness: 0.68 },
-      outroPatch: { droneMix: 0.36, malletMix: 0.82, subMix: 0.32, reverbMix: 0.52, brightness: 0.5 },
+      introPatch: { droneMix: 0.24, malletMix: 0.78, bellMix: 0.36, subMix: 0.34, reverbMix: 0.44, brightness: 0.46 },
+      buildPatch: { droneMix: 0.48, malletMix: 0.94, bellMix: 0.6, subMix: 0.48, reverbMix: 0.42, brightness: 0.56 },
+      peakPatch: { droneMix: 0.92, malletMix: 0.92, bellMix: 0.58, subMix: 0.62, formant: 0.82, reverbMix: 0.52, brightness: 0.62 },
+      outroPatch: { droneMix: 0.36, malletMix: 0.82, bellMix: 0.42, subMix: 0.32, reverbMix: 0.48, brightness: 0.48 },
       chordsA: [
         ch('Am9', 'i9', 'A_minor', 'A / E Minor', [33, 48, 55, 64], 42, 4440),
         ch('Em7', 'v7', 'A_minor', 'A / E Minor', [40, 52, 59, 64], 54, 4440),
@@ -706,7 +740,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
     bpm: 84,
     rubato: 0.24,
     params: studyParams({
-      droneMix: 0.72, malletMix: 0.72, clarinetMix: 0.14, subMix: 0.9, brightness: 0.36, formant: 0.36,
+      droneMix: 0.72, malletMix: 0.68, bellMix: 0.52, clarinetMix: 0.14, subMix: 0.9, brightness: 0.36, formant: 0.36,
       reverbSpace: 'infinite', reverbMix: 0.72, shimmer: 0.34, tapeWow: 0.22, echoMix: 0.44, warmth: 0.56, scaleKey: 'A_minor', pace: 6.4,
     }),
     sections: buildArcSections({
@@ -718,10 +752,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
       buildArr: 'fs-glock',
       peakArr: 'solaris-strings-pulse',
       outroArr: 'solaris-dark-pulse',
-      introPatch: { droneMix: 0.58, malletMix: 0.54, subMix: 0.88, brightness: 0.28 },
-      buildPatch: { droneMix: 0.68, malletMix: 0.82, subMix: 0.88, brightness: 0.46 },
-      peakPatch: { droneMix: 0.92, malletMix: 0.84, subMix: 0.94, formant: 0.56, brightness: 0.52 },
-      outroPatch: { droneMix: 0.54, malletMix: 0.48, subMix: 0.84, brightness: 0.26 },
+      introPatch: { droneMix: 0.58, malletMix: 0.52, bellMix: 0.36, subMix: 0.88, brightness: 0.28 },
+      buildPatch: { droneMix: 0.68, malletMix: 0.76, bellMix: 0.56, subMix: 0.88, brightness: 0.44 },
+      peakPatch: { droneMix: 0.92, malletMix: 0.78, bellMix: 0.58, subMix: 0.94, formant: 0.56, brightness: 0.48 },
+      outroPatch: { droneMix: 0.54, malletMix: 0.46, bellMix: 0.3, subMix: 0.84, brightness: 0.26 },
       chordsA: [
         ch('Em(add9)', 'v(add9)', 'A_minor', 'E / B Minor', [40, 52, 59, 66], 34, 6400),
         ch('Bm7', 'ii7', 'A_minor', 'E / B Minor', [35, 47, 54, 62], 46, 6400),
@@ -738,7 +772,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 11. CLIFF MARTINEZ — DEATH SHALL HAVE NO DOMINION (NEW! Measured Cm/Dm/F, intense soaring strings + metallic burst at 1:05!)
+  // 11. CLIFF MARTINEZ — DEATH SHALL HAVE NO DOMINION (Pure rapid bowed string tremolo & ominous cello — ZERO bells!)
   // =========================================================================
   makeStudy({
     id: 'study-death-dominion',
@@ -746,38 +780,39 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Cliff Martinez',
     album: 'Solaris',
     accent: '#73b2cc',
-    summary: 'Sweeping, dramatic Solaris string elegy punctuated by stark metallic chimes & soaring high violins.',
-    howItWorks: 'Measured C/D/F minor dramatic arc: dark orchestral cello/viola surge → glistening high metallic sparkle at 1:05 → peak violin lament.',
+    summary: 'Intense, dramatic Solaris bowed string tremolo (rapid 12 Hz back-and-forth bow strokes + vibrato) & dark ominous cello swells — zero glockenspiel or steelpan.',
+    howItWorks: 'Pure orchestral string tension: dark low cello/viola tremolo surging into urgent rapid-bowed violin & viola harmonies with expressive 5.4 Hz vibrato.',
     bpm: 66,
-    rubato: 0.34,
+    rubato: 0.24,
     params: studyParams({
-      droneMix: 0.94, malletMix: 0.62, subMix: 0.82, brightness: 0.5, formant: 0.62,
-      reverbSpace: 'cathedral', reverbMix: 0.72, shimmer: 0.32, tapeWow: 0.18, echoMix: 0.32, warmth: 0.54, scaleKey: 'C_minor', pace: 7.2,
+      droneMix: 0.96, malletMix: 0.0, bellMix: 0.0, subMix: 0.84, brightness: 0.48, formant: 0.64,
+      attack: 2.4, release: 6.4,
+      reverbSpace: 'cathedral', reverbMix: 0.68, shimmer: 0.16, tapeWow: 0.14, echoMix: 0.22, warmth: 0.56, scaleKey: 'C_minor', pace: 6.8,
     }),
     sections: buildArcSections({
-      introName: '0:00 Dramatic Cello Surge',
-      buildName: '0:35 High String Lament',
-      peakName: '1:05 Metallic Starlight Peak',
-      outroName: '1:50 Quiet Fade',
-      introArr: 'solaris-strings-pulse',
-      buildArr: 'atomos-peak',
-      peakArr: 'fs-climax',
-      outroArr: 'solaris-dark-pulse',
-      introPatch: { droneMix: 0.88, malletMix: 0.24, subMix: 0.8, formant: 0.44, brightness: 0.42 },
-      buildPatch: { droneMix: 0.96, malletMix: 0.48, subMix: 0.84, formant: 0.7, brightness: 0.54 },
-      peakPatch: { droneMix: 0.98, malletMix: 0.86, subMix: 0.86, formant: 0.84, brightness: 0.66, shimmer: 0.42 },
-      outroPatch: { droneMix: 0.58, malletMix: 0.32, subMix: 0.68, formant: 0.38, brightness: 0.3 },
+      introName: '0:00 Dark Cello Tremolo',
+      buildName: '0:35 Rapid Bowed Viola Surge',
+      peakName: '1:05 Urgent Violin Tremolo Peak',
+      outroName: '1:50 Shadowed String Fade',
+      introArr: 'solaris-tremolo',
+      buildArr: 'solaris-tremolo',
+      peakArr: 'solaris-tremolo',
+      outroArr: 'solaris-tremolo',
+      introPatch: { droneMix: 0.88, malletMix: 0.0, bellMix: 0.0, subMix: 0.82, formant: 0.46, brightness: 0.42 },
+      buildPatch: { droneMix: 0.96, malletMix: 0.0, bellMix: 0.0, subMix: 0.86, formant: 0.68, brightness: 0.52 },
+      peakPatch: { droneMix: 1.0, malletMix: 0.0, bellMix: 0.0, subMix: 0.9, formant: 0.84, brightness: 0.62, shimmer: 0.24 },
+      outroPatch: { droneMix: 0.66, malletMix: 0.0, bellMix: 0.0, subMix: 0.72, formant: 0.36, brightness: 0.34 },
       chordsA: [
-        ch('Cm(add9)', 'i(add9)', 'C_minor', 'C Minor', [36, 48, 55, 62], 44, 7200),
-        ch('Fm9', 'iv9', 'C_minor', 'C Minor', [41, 48, 56, 63], 56, 7200),
-        ch('Dø7', 'iiø7', 'C_minor', 'C Minor', [38, 48, 56, 62], 48, 7200),
-        ch('Gm7', 'v7', 'C_minor', 'C Minor', [43, 50, 58, 62], 66, 7200),
+        ch('Cm(add9)', 'i(add9)', 'C_minor', 'C Minor', [36, 48, 55, 62], 44, 6800),
+        ch('Fm9', 'iv9', 'C_minor', 'C Minor', [41, 48, 56, 63], 56, 6800),
+        ch('Dø7', 'iiø7', 'C_minor', 'C Minor', [38, 48, 56, 62], 48, 6800),
+        ch('Gm7', 'v7', 'C_minor', 'C Minor', [43, 50, 58, 62], 66, 6800),
       ],
       chordsB: [
-        ch('A♭maj7', 'VImaj7', 'C_minor', 'C Minor', [44, 51, 56, 63], 74, 7200),
-        ch('D♭maj7', '♭IImaj7', 'C_minor', 'C Minor', [37, 48, 56, 61], 62, 7200),
-        ch('Csus4', 'isus4', 'C_minor', 'C Minor', [36, 48, 53, 60], 50, 7200),
-        ch('Cm5', 'i5', 'C_minor', 'C Minor', [36, 48, 55, 60], 34, 7200),
+        ch('A♭maj7', 'VImaj7', 'C_minor', 'C Minor', [44, 51, 56, 63], 74, 6800),
+        ch('D♭maj7', '♭IImaj7', 'C_minor', 'C Minor', [37, 48, 56, 61], 62, 6800),
+        ch('Csus4', 'isus4', 'C_minor', 'C Minor', [36, 48, 53, 60], 50, 6800),
+        ch('Cm5', 'i5', 'C_minor', 'C Minor', [36, 48, 55, 60], 34, 6800),
       ],
     }),
   }),
@@ -796,7 +831,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
     bpm: 50,
     rubato: 0.28,
     params: studyParams({
-      droneMix: 0.78, malletMix: 0.58, clarinetMix: 0.08, subMix: 0.44, airMix: 0.26, attack: 6.4, release: 11.4,
+      droneMix: 0.78, malletMix: 0.44, bellMix: 0.42, choirMix: 0.28, clarinetMix: 0.08, subMix: 0.44, airMix: 0.26, attack: 6.4, release: 11.4,
       brightness: 0.64, detune: 12, formant: 0.82, reverbSpace: 'infinite', reverbMix: 0.86, shimmer: 0.64, tapeWow: 0.22, echoMix: 0.44, warmth: 0.38,
       scaleKey: 'A_minor', pace: 10.6,
     }),
@@ -809,10 +844,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
       buildArr: 'solaris-glass-drone',
       peakArr: 'atomos-peak',
       outroArr: 'solaris-glass-drone',
-      introPatch: { droneMix: 0.56, malletMix: 0.48, shimmer: 0.54, brightness: 0.58, formant: 0.76 },
-      buildPatch: { droneMix: 0.78, malletMix: 0.6, shimmer: 0.66, brightness: 0.66, formant: 0.84 },
-      peakPatch: { droneMix: 0.94, malletMix: 0.68, shimmer: 0.74, brightness: 0.74, formant: 0.92 },
-      outroPatch: { droneMix: 0.48, malletMix: 0.42, shimmer: 0.48, brightness: 0.52, formant: 0.72 },
+      introPatch: { droneMix: 0.56, malletMix: 0.36, bellMix: 0.34, choirMix: 0.22, shimmer: 0.54, brightness: 0.58, formant: 0.76 },
+      buildPatch: { droneMix: 0.78, malletMix: 0.48, bellMix: 0.44, choirMix: 0.34, shimmer: 0.66, brightness: 0.66, formant: 0.84 },
+      peakPatch: { droneMix: 0.94, malletMix: 0.56, bellMix: 0.52, choirMix: 0.42, shimmer: 0.74, brightness: 0.74, formant: 0.92 },
+      outroPatch: { droneMix: 0.48, malletMix: 0.32, bellMix: 0.28, choirMix: 0.2, shimmer: 0.48, brightness: 0.52, formant: 0.72 },
       chordsA: [
         ch('Am(add9)', 'i(add9)', 'A_minor', 'A Minor', [45, 52, 60, 71], 56, 10600),
         ch('Cadd9', 'III(add9)', 'A_minor', 'A Minor', [48, 55, 62, 72], 76, 10600),
@@ -837,13 +872,13 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Cliff Martinez',
     album: 'Solaris',
     accent: '#64bed4',
-    summary: 'Driving, propulsive Solaris steelpan, bright distorted bell pulse & soaring high string crescendo (-14dB → -9.4dB).',
+    summary: 'Driving, propulsive Solaris steelpan, muted distorted bar pulse & soaring high string crescendo (-14dB → -9.4dB).',
     howItWorks: 'Measured C♯m / A♭m intense kinetic arc: fast dry steelpan + saturated metallic accents building into huge climactic string power.',
     bpm: 118,
     rubato: 0.14,
     params: studyParams({
-      droneMix: 0.62, malletMix: 0.96, subMix: 0.68, brightness: 0.56, formant: 0.64,
-      reverbSpace: 'hall', reverbMix: 0.42, shimmer: 0.24, tapeWow: 0.14, echoMix: 0.28, warmth: 0.5, scaleKey: 'Fs_minor', pace: 4.06,
+      droneMix: 0.62, malletMix: 0.94, bellMix: 0.56, subMix: 0.68, brightness: 0.52, formant: 0.64,
+      reverbSpace: 'hall', reverbMix: 0.4, shimmer: 0.22, tapeWow: 0.12, echoMix: 0.26, warmth: 0.5, scaleKey: 'Fs_minor', pace: 4.06,
     }),
     sections: buildArcSections({
       introName: '0:00 Ignition Pulse',
@@ -854,10 +889,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
       buildArr: 'fs-glock',
       peakArr: 'fs-climax',
       outroArr: 'fs-cadence',
-      introPatch: { droneMix: 0.34, malletMix: 0.94, subMix: 0.54, reverbMix: 0.34, brightness: 0.52 },
-      buildPatch: { droneMix: 0.66, malletMix: 0.98, subMix: 0.72, reverbMix: 0.42, brightness: 0.62 },
-      peakPatch: { droneMix: 0.96, malletMix: 0.96, subMix: 0.84, formant: 0.84, reverbMix: 0.5, brightness: 0.7 },
-      outroPatch: { droneMix: 0.44, malletMix: 0.78, subMix: 0.48, reverbMix: 0.48, brightness: 0.48 },
+      introPatch: { droneMix: 0.34, malletMix: 0.92, bellMix: 0.48, subMix: 0.54, reverbMix: 0.34, brightness: 0.48 },
+      buildPatch: { droneMix: 0.66, malletMix: 0.96, bellMix: 0.62, subMix: 0.72, reverbMix: 0.4, brightness: 0.56 },
+      peakPatch: { droneMix: 0.96, malletMix: 0.94, bellMix: 0.6, subMix: 0.84, formant: 0.84, reverbMix: 0.48, brightness: 0.62 },
+      outroPatch: { droneMix: 0.44, malletMix: 0.82, bellMix: 0.44, subMix: 0.48, reverbMix: 0.44, brightness: 0.46 },
       chordsA: [
         ch('C♯m(add9)', 'v(add9)', 'Fs_minor', 'C♯ / F♯ Minor', [37, 49, 56, 63], 48, 4060),
         ch('Aadd9', 'III(add9)', 'Fs_minor', 'C♯ / F♯ Minor', [45, 52, 57, 64], 68, 4060),
@@ -931,7 +966,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
     summary: 'Intimate D/Am/C felt piano unfolding from wide broken 10ths → singing right-hand melody → hypnotic continuous 16th-note ostinato.',
     howItWorks: 'Pure solo close-miked felt upright piano (zero synth drone) with smooth dynamic growth across 4 connected sections: rising broken arpeggios, lyrical upper melody, rolling 16th-note ostinato, and soft return.',
     bpm: 86,
-    rubato: 0.62,
+    rubato: 0.42,
     params: studyParams({
       droneMix: 0.0, pianoMix: 0.96, subMix: 0.0, airMix: 0.1, attack: 1.0, release: 4.8, brightness: 0.3,
       detune: 4, formant: 0.3, felt: 0.24, hammer: 0.56, foley: 0.72, reverbSpace: 'hall', reverbMix: 0.44,
@@ -976,9 +1011,9 @@ export const SONG_STUDIES: SongStudyDef[] = [
         arrangement: 'midwayer-resolve',
         paramsPatch: { droneMix: 0.0, subMix: 0.0, pianoMix: 0.9, felt: 0.22, brightness: 0.27, reverbSpace: 'hall', reverbMix: 0.44 },
         chords: [
-          ch('Dm9', 'iv9', 'A_minor', 'A Minor / C', [38, 45, 53, 60], 48, 4400),
-          ch('Am9', 'i9', 'A_minor', 'A Minor / C', [33, 45, 52, 59], 40, 4400),
-          ch('Cadd9', 'III(add9)', 'A_minor', 'A Minor / C', [36, 48, 55, 62], 52, 4800),
+          ch('Dm9', 'iv9', 'A_minor', 'A Minor / C', [38, 45, 53, 60], 48, 4200),
+          ch('Am9', 'i9', 'A_minor', 'A Minor / C', [33, 45, 52, 59], 40, 4200),
+          ch('Cadd9', 'III(add9)', 'A_minor', 'A Minor / C', [36, 48, 55, 62], 52, 4200),
         ],
       },
     ],
@@ -1182,8 +1217,8 @@ export const SONG_STUDIES: SongStudyDef[] = [
     bpm: 52,
     rubato: 0.45,
     params: studyParams({
-      droneMix: 0.72, malletMix: 0.46, clarinetMix: 0.56, subMix: 0.96, airMix: 0.22, attack: 5.0, release: 10.2,
-      brightness: 0.22, detune: 14, formant: 0.2, reverbSpace: 'cathedral', reverbMix: 0.82, shimmer: 0.28, tapeWow: 0.34, echoMix: 0.44, warmth: 0.72,
+      droneMix: 0.54, malletMix: 0.0, bellMix: 0.46, choirMix: 0.68, clarinetMix: 0.56, subMix: 0.92, airMix: 0.22, attack: 5.0, release: 10.2,
+      brightness: 0.24, detune: 14, formant: 0.24, reverbSpace: 'cathedral', reverbMix: 0.82, shimmer: 0.28, tapeWow: 0.34, echoMix: 0.44, warmth: 0.72,
       scaleKey: 'G_aeolian', pace: 9.2,
     }),
     sections: buildArcSections({
@@ -1195,10 +1230,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
       buildArr: 'riven-cavern',
       peakArr: 'riven-atrus',
       outroArr: 'riven-cavern',
-      introPatch: { droneMix: 0.68, subMix: 0.96, clarinetMix: 0.44, brightness: 0.18 },
-      buildPatch: { droneMix: 0.76, subMix: 0.96, clarinetMix: 0.64, brightness: 0.24 },
-      peakPatch: { droneMix: 0.84, subMix: 0.98, clarinetMix: 0.6, malletMix: 0.56, brightness: 0.28 },
-      outroPatch: { droneMix: 0.54, subMix: 0.86, clarinetMix: 0.36, brightness: 0.16 },
+      introPatch: { droneMix: 0.48, choirMix: 0.66, subMix: 0.92, bellMix: 0.42, clarinetMix: 0.44, brightness: 0.2 },
+      buildPatch: { droneMix: 0.56, choirMix: 0.74, subMix: 0.94, bellMix: 0.46, clarinetMix: 0.64, brightness: 0.24 },
+      peakPatch: { droneMix: 0.64, choirMix: 0.8, subMix: 0.96, bellMix: 0.58, clarinetMix: 0.6, brightness: 0.28 },
+      outroPatch: { droneMix: 0.42, choirMix: 0.56, subMix: 0.84, bellMix: 0.34, clarinetMix: 0.36, brightness: 0.18 },
       chordsA: [
         ch('Gm', 'i', 'G_aeolian', 'G Minor', [31, 43, 50, 58], 26, 9200),
         ch('E♭maj7', 'VImaj7', 'G_aeolian', 'G Minor', [39, 46, 51, 58], 52, 9200),
@@ -1214,7 +1249,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 21. ROBYN MILLER — ATRUS' THEME (NEW! Measured D/G/F#/Bb, deep mythic synth-choir & muted tribal pulse!)
+  // 21. ROBYN MILLER — ATRUS' THEME (Measured D/G/F#/Bb, mythic synth-choir & muted tribal pulse!)
   // =========================================================================
   makeStudy({
     id: 'study-atrus-theme',
@@ -1223,11 +1258,11 @@ export const SONG_STUDIES: SongStudyDef[] = [
     album: 'Riven Soundtrack',
     accent: '#7a94bd',
     summary: 'Mythic G minor / D harmonic-minor synth-choir, deep organ pedal & slow echoing cavern percussion.',
-    howItWorks: 'Measured D/G/F♯/B♭ mysterious harmonic-minor palette with velvety vowel choir, French horn, and deep muffled drum heartbeat.',
+    howItWorks: 'Measured D/G/F♯/B♭ mysterious harmonic-minor palette with velvety vowel choir, French horn, rosewood knocks, and deep cavern drum heartbeat.',
     bpm: 58,
     rubato: 0.36,
     params: studyParams({
-      droneMix: 0.84, malletMix: 0.42, clarinetMix: 0.62, subMix: 0.92, airMix: 0.22, attack: 4.4, release: 9.4,
+      droneMix: 0.62, malletMix: 0.0, xyloMix: 0.56, bellMix: 0.44, choirMix: 0.78, clarinetMix: 0.58, subMix: 0.88, percMix: 0.54, airMix: 0.22, attack: 4.4, release: 9.4,
       brightness: 0.28, detune: 13, formant: 0.28, reverbSpace: 'cathedral', reverbMix: 0.8, shimmer: 0.3, tapeWow: 0.26, echoMix: 0.44, warmth: 0.66,
       scaleKey: 'G_aeolian', pace: 8.6,
     }),
@@ -1240,10 +1275,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
       buildArr: 'riven-atrus',
       peakArr: 'riven-ritual',
       outroArr: 'riven-cavern',
-      introPatch: { droneMix: 0.76, subMix: 0.9, clarinetMix: 0.54, brightness: 0.24 },
-      buildPatch: { droneMix: 0.88, subMix: 0.94, clarinetMix: 0.68, brightness: 0.32 },
-      peakPatch: { droneMix: 0.94, subMix: 0.96, malletMix: 0.58, clarinetMix: 0.62, brightness: 0.38 },
-      outroPatch: { droneMix: 0.64, subMix: 0.84, clarinetMix: 0.42, brightness: 0.2 },
+      introPatch: { droneMix: 0.56, choirMix: 0.74, subMix: 0.86, xyloMix: 0.32, percMix: 0.0, clarinetMix: 0.54, brightness: 0.24 },
+      buildPatch: { droneMix: 0.66, choirMix: 0.8, subMix: 0.9, xyloMix: 0.48, percMix: 0.3, clarinetMix: 0.68, brightness: 0.32 },
+      peakPatch: { droneMix: 0.74, choirMix: 0.84, subMix: 0.94, xyloMix: 0.72, bellMix: 0.56, percMix: 0.68, clarinetMix: 0.6, brightness: 0.38 },
+      outroPatch: { droneMix: 0.48, choirMix: 0.64, subMix: 0.82, xyloMix: 0.24, percMix: 0.0, clarinetMix: 0.42, brightness: 0.2 },
       chordsA: [
         ch('Gm', 'i', 'G_aeolian', 'G / D Minor', [31, 43, 50, 58], 30, 8600),
         ch('D(add9)', 'V(add9)', 'G_aeolian', 'G / D Minor', [38, 50, 54, 62], 54, 8600),
@@ -1260,7 +1295,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 22. ROBYN MILLER — GATEROOM (NEW! Measured Gm/Eb/F#, -13.4dB dense mysterious stone-chamber tension!)
+  // 22. ROBYN MILLER — GATEROOM (Dense mysterious stone-chamber tension!)
   // =========================================================================
   makeStudy({
     id: 'study-gateroom',
@@ -1268,12 +1303,12 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Robyn Miller',
     album: 'Riven Soundtrack',
     accent: '#7189b5',
-    summary: 'Enigmatic G minor rotating stone-chamber drone, shadowed reed choir & distant metallic mechanism chimes.',
-    howItWorks: 'Measured G/B♭/E♭/F♯ haunting tension with steady subterranean pedal, muted chime ticks, and brooding horn swells.',
+    summary: 'Enigmatic G minor rotating stone-chamber drone, shadowed synth choir & distant metallic mechanism chimes.',
+    howItWorks: 'Measured G/B♭/E♭/F♯ haunting tension with steady subterranean pedal, muted chime ticks, rosewood knocks, and brooding horn swells.',
     bpm: 64,
     rubato: 0.3,
     params: studyParams({
-      droneMix: 0.82, malletMix: 0.56, clarinetMix: 0.52, subMix: 0.94, airMix: 0.24, attack: 4.2, release: 9.2,
+      droneMix: 0.58, malletMix: 0.0, xyloMix: 0.52, bellMix: 0.54, choirMix: 0.72, clarinetMix: 0.5, subMix: 0.9, percMix: 0.56, airMix: 0.24, attack: 4.2, release: 9.2,
       brightness: 0.26, detune: 14, formant: 0.26, reverbSpace: 'cathedral', reverbMix: 0.82, shimmer: 0.32, tapeWow: 0.28, echoMix: 0.48, warmth: 0.66,
       scaleKey: 'G_aeolian', pace: 7.8,
     }),
@@ -1286,10 +1321,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
       buildArr: 'riven-ritual',
       peakArr: 'riven-atrus',
       outroArr: 'riven-cavern',
-      introPatch: { droneMix: 0.76, malletMix: 0.48, subMix: 0.92, brightness: 0.24 },
-      buildPatch: { droneMix: 0.84, malletMix: 0.66, subMix: 0.94, brightness: 0.3 },
-      peakPatch: { droneMix: 0.92, malletMix: 0.62, clarinetMix: 0.66, subMix: 0.96, brightness: 0.34 },
-      outroPatch: { droneMix: 0.72, malletMix: 0.44, subMix: 0.9, brightness: 0.22 },
+      introPatch: { droneMix: 0.54, choirMix: 0.68, bellMix: 0.46, percMix: 0.2, subMix: 0.9, brightness: 0.24 },
+      buildPatch: { droneMix: 0.62, choirMix: 0.74, xyloMix: 0.66, bellMix: 0.6, percMix: 0.68, subMix: 0.92, brightness: 0.3 },
+      peakPatch: { droneMix: 0.72, choirMix: 0.82, xyloMix: 0.52, bellMix: 0.56, percMix: 0.54, clarinetMix: 0.62, subMix: 0.94, brightness: 0.34 },
+      outroPatch: { droneMix: 0.48, choirMix: 0.62, bellMix: 0.4, percMix: 0.0, subMix: 0.88, brightness: 0.22 },
       chordsA: [
         ch('Gm', 'i', 'G_aeolian', 'G Minor', [31, 43, 50, 58], 30, 7800),
         ch('E♭maj7', 'VImaj7', 'G_aeolian', 'G Minor', [39, 46, 51, 58], 52, 7800),
@@ -1306,7 +1341,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 23. ROBYN MILLER — MOIETY CAVES (Hollow glassy breath-synth pad + dry Rosewood Xylophone + cavern drums!)
+  // 23. ROBYN MILLER — MOIETY CAVES (3-Formant Synth Choir + Dry-Forward Rosewood Xylophone + Deep Cavern Drums!)
   // =========================================================================
   makeStudy({
     id: 'study-moiety-caves',
@@ -1314,31 +1349,31 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Robyn Miller',
     album: 'Riven Soundtrack',
     accent: '#6c92a8',
-    summary: 'Eerie hollow breath-synth cavern pad with dry ping-pong Rosewood Xylophone bursts and subterranean stone drums.',
-    howItWorks: 'Uses our dedicated hollow glassy breath-synth pad (zero buzzing organ) layered with dry VCSL Rosewood Xylophone staccato bursts echoing through cavernous stereo delay and deep ritual tom thuds.',
+    summary: 'Ethereal 3-formant cavern synth choir with dry-forward echoing Rosewood Xylophone bursts and booming deep cavern drums.',
+    howItWorks: 'Routes Rosewood Xylophone & synthesized deep cavern percussion through our dedicated dry-forward percBus (direct + stereo cavern echo, minimal reverb smear!) so they cut crisply right over the haunting Ooh/Aah vocal formant synth choir.',
     bpm: 72,
-    rubato: 0.24,
+    rubato: 0.22,
     params: studyParams({
-      droneMix: 0.72, malletMix: 0.84, clarinetMix: 0.14, subMix: 0.74, airMix: 0.26, attack: 3.8, release: 8.6,
-      brightness: 0.36, detune: 12, formant: 0.26, reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.22, tapeWow: 0.18, echoMix: 0.56, warmth: 0.52,
-      scaleKey: 'D_dorian', pace: 7.4,
+      droneMix: 0.26, malletMix: 0.0, xyloMix: 0.9, bellMix: 0.0, choirMix: 0.82, clarinetMix: 0.14, subMix: 0.62, percMix: 0.72, airMix: 0.24, attack: 3.4, release: 7.8,
+      brightness: 0.38, detune: 11, formant: 0.34, reverbSpace: 'infinite', reverbMix: 0.74, shimmer: 0.2, tapeWow: 0.16, echoMix: 0.62, warmth: 0.5,
+      scaleKey: 'D_dorian', pace: 7.2,
     }),
     sections: [
       {
-        name: '0:00 Hollow Cavern Breath',
+        name: '0:00 Cavern Synth Choir',
         arrangement: 'riven-moiety-intro',
-        paramsPatch: { droneMix: 0.64, malletMix: 0.78, subMix: 0.68, reverbSpace: 'infinite', reverbMix: 0.76, echoMix: 0.54 },
+        paramsPatch: { droneMix: 0.24, choirMix: 0.8, xyloMix: 0.82, percMix: 0.0, subMix: 0.58, reverbSpace: 'infinite', reverbMix: 0.74, echoMix: 0.58 },
         chords: [
-          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 32, 7400),
-          ch('Dm(add9)', 'i(add9)', 'D_dorian', 'D Cavern', [38, 50, 57, 64], 38, 7400),
-          ch('Csus2', 'VIIsus2', 'D_dorian', 'D Cavern', [36, 48, 55, 62], 46, 7400),
-          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 34, 7400),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 32, 7200),
+          ch('Dm(add9)', 'i(add9)', 'D_dorian', 'D Cavern', [38, 50, 57, 64], 38, 7200),
+          ch('Csus2', 'VIIsus2', 'D_dorian', 'D Cavern', [36, 48, 55, 62], 46, 7200),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 34, 7200),
         ],
       },
       {
-        name: '0:45 Echoing Wood Xylophone',
+        name: '0:45 Rosewood Xylophone',
         arrangement: 'riven-moiety-xylo',
-        paramsPatch: { droneMix: 0.72, malletMix: 0.88, subMix: 0.74, reverbSpace: 'infinite', reverbMix: 0.78, echoMix: 0.6 },
+        paramsPatch: { droneMix: 0.26, choirMix: 0.82, xyloMix: 0.94, percMix: 0.36, subMix: 0.62, reverbSpace: 'infinite', reverbMix: 0.74, echoMix: 0.64 },
         chords: [
           ch('Dm9', 'i9', 'D_dorian', 'D Cavern', [38, 50, 57, 64], 44, 7200),
           ch('Gm7', 'iv7', 'D_dorian', 'D Cavern', [31, 46, 53, 62], 52, 7200),
@@ -1349,7 +1384,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
       {
         name: '1:40 Cavern Drums & Wood',
         arrangement: 'riven-moiety-ritual',
-        paramsPatch: { droneMix: 0.82, malletMix: 0.9, subMix: 0.82, reverbSpace: 'infinite', reverbMix: 0.82, echoMix: 0.62, brightness: 0.42 },
+        paramsPatch: { droneMix: 0.3, choirMix: 0.86, xyloMix: 0.92, percMix: 0.88, subMix: 0.66, reverbSpace: 'infinite', reverbMix: 0.76, echoMix: 0.66, brightness: 0.42 },
         chords: [
           ch('Dm9', 'i9', 'D_dorian', 'D Cavern', [38, 50, 57, 65], 58, 7000),
           ch('B♭maj7', 'VImaj7', 'D_dorian', 'D Cavern', [34, 46, 53, 62], 66, 7000),
@@ -1360,18 +1395,18 @@ export const SONG_STUDIES: SongStudyDef[] = [
       {
         name: '2:30 Stone Silence',
         arrangement: 'riven-moiety-intro',
-        paramsPatch: { droneMix: 0.56, malletMix: 0.72, subMix: 0.64, reverbSpace: 'infinite', reverbMix: 0.78, echoMix: 0.54 },
+        paramsPatch: { droneMix: 0.22, choirMix: 0.72, xyloMix: 0.76, percMix: 0.0, subMix: 0.54, reverbSpace: 'infinite', reverbMix: 0.76, echoMix: 0.56 },
         chords: [
-          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 32, 7800),
-          ch('Csus2', 'VIIsus2', 'D_dorian', 'D Cavern', [36, 48, 55, 62], 36, 7800),
-          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 26, 8200),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 32, 7400),
+          ch('Csus2', 'VIIsus2', 'D_dorian', 'D Cavern', [36, 48, 55, 62], 36, 7400),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 26, 7600),
         ],
       },
     ],
   }),
 
   // =========================================================================
-  // 24. ROBYN MILLER — GEHN SPEAKS (NEW! Measured Gm/D/F#/Ab, ominous Phrygian/harmonic-minor dark brass & choir!)
+  // 24. ROBYN MILLER — GEHN SPEAKS (Ominous Phrygian/harmonic-minor dark brass & choir!)
   // =========================================================================
   makeStudy({
     id: 'study-gehn-speaks',
@@ -1379,12 +1414,12 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Robyn Miller',
     album: 'Riven Soundtrack',
     accent: '#8d85a8',
-    summary: 'Ominous, regal G minor / A♭ dark pipe organ, brooding French horn & shadowy metallic chimes.',
-    howItWorks: 'Measured G/D/B♭/F♯/A♭ brooding theme: heavy bellows organ pedal & dark brass building toward stark metallic punctuation at 2:10.',
+    summary: 'Ominous, regal G minor / A♭ dark pipe organ, brooding synth choir, French horn & shadowy cavern percussion.',
+    howItWorks: 'Measured G/D/B♭/F♯/A♭ brooding theme: heavy bellows organ pedal, dark vocal choir & brass building toward stark rhythmic punctuation at 2:10.',
     bpm: 54,
     rubato: 0.34,
     params: studyParams({
-      droneMix: 0.88, malletMix: 0.36, clarinetMix: 0.44, subMix: 0.96, airMix: 0.22, attack: 4.8, release: 10.0,
+      droneMix: 0.74, malletMix: 0.0, xyloMix: 0.36, bellMix: 0.42, choirMix: 0.64, clarinetMix: 0.42, subMix: 0.94, percMix: 0.46, airMix: 0.22, attack: 4.8, release: 10.0,
       brightness: 0.24, detune: 14, formant: 0.22, reverbSpace: 'cathedral', reverbMix: 0.82, shimmer: 0.22, tapeWow: 0.28, echoMix: 0.42, warmth: 0.72,
       scaleKey: 'G_aeolian', pace: 9.2,
     }),
@@ -1397,10 +1432,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
       buildArr: 'riven-atrus',
       peakArr: 'riven-ritual',
       outroArr: 'riven-cavern',
-      introPatch: { droneMix: 0.82, subMix: 0.94, brightness: 0.2, formant: 0.2 },
-      buildPatch: { droneMix: 0.9, subMix: 0.96, brightness: 0.28, formant: 0.28 },
-      peakPatch: { droneMix: 0.96, malletMix: 0.56, subMix: 0.98, brightness: 0.36, formant: 0.36 },
-      outroPatch: { droneMix: 0.66, subMix: 0.86, brightness: 0.18, formant: 0.18 },
+      introPatch: { droneMix: 0.7, choirMix: 0.6, subMix: 0.94, percMix: 0.0, brightness: 0.2, formant: 0.2 },
+      buildPatch: { droneMix: 0.78, choirMix: 0.68, subMix: 0.96, percMix: 0.24, brightness: 0.28, formant: 0.28 },
+      peakPatch: { droneMix: 0.86, choirMix: 0.76, xyloMix: 0.54, bellMix: 0.56, percMix: 0.64, subMix: 0.98, brightness: 0.36, formant: 0.36 },
+      outroPatch: { droneMix: 0.58, choirMix: 0.52, subMix: 0.86, percMix: 0.0, brightness: 0.18, formant: 0.18 },
       chordsA: [
         ch('Gm', 'i', 'G_aeolian', 'G Minor', [31, 43, 50, 58], 26, 9200),
         ch('A♭maj7', '♭IImaj7', 'G_aeolian', 'G Minor', [32, 44, 51, 55], 42, 9200),
@@ -1417,7 +1452,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 25. THE DEAD TEXAN — TACO DE MACQUE
+  // 25. THE DEAD TEXAN — TACO DE MACQUE (Simultaneous warm vintage piano block chords + tape-warped strings!)
   // =========================================================================
   makeStudy({
     id: 'study-taco-de-macque',
@@ -1425,45 +1460,45 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'The Dead Texan',
     album: 'The Dead Texan',
     accent: '#c99b7a',
-    summary: 'Warm dusty vintage Bm/D salon piano with open fifths, deeply human rubato melody & hazy cello swell.',
-    howItWorks: 'Starts as intimate solo tape piano (-25dB), brings in warm varispeed cello haze mid-track (-16.6dB), and fades softly.',
+    summary: 'Warm dusty vintage Bm/D simultaneous piano block chords with rich micro-strummed voicings over tape-warped cello swells.',
+    howItWorks: 'Matches Taco DE Macque: lush 4-note rolled vintage upright block chords struck together on slow downbeats over warm varispeed tape strings.',
     bpm: 64,
-    rubato: 0.82,
+    rubato: 0.56,
     params: studyParams({
-      droneMix: 0.44, pianoMix: 0.9, clarinetMix: 0.08, subMix: 0.44, airMix: 0.24, attack: 3.4, release: 7.4,
-      brightness: 0.26, detune: 12, formant: 0.32, felt: 0.2, hammer: 0.46, foley: 0.56, reverbSpace: 'hall', reverbMix: 0.58,
-      shimmer: 0.12, tapeWow: 0.48, echoMix: 0.24, warmth: 0.7, scaleKey: 'D_dorian', pace: 7.4,
+      droneMix: 0.56, pianoMix: 0.92, clarinetMix: 0.08, subMix: 0.48, airMix: 0.24, attack: 3.0, release: 7.2,
+      brightness: 0.28, detune: 13, formant: 0.34, felt: 0.24, hammer: 0.48, foley: 0.58, reverbSpace: 'hall', reverbMix: 0.58,
+      shimmer: 0.14, tapeWow: 0.52, echoMix: 0.26, warmth: 0.72, scaleKey: 'D_dorian', pace: 6.4,
     }),
     sections: buildArcSections({
-      introName: '0:00 Dusty Salon Piano',
+      introName: '0:00 Vintage Block Chords',
       buildName: '0:40 Tape Cello Haze',
-      peakName: '1:18 Warm Melodic Crest',
+      peakName: '1:18 Warm String & Chord Crest',
       outroName: '2:15 Vinyl Fade',
-      introArr: 'dead-texan-salon',
-      buildArr: 'dead-texan-salon',
-      peakArr: 'awvfts-chamber',
-      outroArr: 'goldmund-intimate',
-      introPatch: { droneMix: 0.22, pianoMix: 0.9, subMix: 0.28, brightness: 0.22 },
-      buildPatch: { droneMix: 0.52, pianoMix: 0.92, subMix: 0.5, brightness: 0.28 },
-      peakPatch: { droneMix: 0.66, pianoMix: 0.94, subMix: 0.56, brightness: 0.34, formant: 0.44 },
-      outroPatch: { droneMix: 0.26, pianoMix: 0.8, subMix: 0.28, brightness: 0.2 },
+      introArr: 'dead-texan-blocks',
+      buildArr: 'dead-texan-blocks',
+      peakArr: 'dead-texan-blocks',
+      outroArr: 'dead-texan-blocks',
+      introPatch: { droneMix: 0.36, pianoMix: 0.92, subMix: 0.36, brightness: 0.24 },
+      buildPatch: { droneMix: 0.62, pianoMix: 0.92, subMix: 0.52, brightness: 0.3 },
+      peakPatch: { droneMix: 0.78, pianoMix: 0.94, subMix: 0.6, brightness: 0.36, formant: 0.48 },
+      outroPatch: { droneMix: 0.32, pianoMix: 0.82, subMix: 0.32, brightness: 0.22 },
       chordsA: [
-        ch('Bm(add9)', 'vi(add9)', 'D_dorian', 'B Minor / D', [35, 47, 54, 61], 38, 7400),
-        ch('Dmaj7', 'Imaj7', 'D_dorian', 'B Minor / D', [38, 50, 57, 61], 66, 7400),
-        ch('Gadd9', 'IV(add9)', 'D_dorian', 'B Minor / D', [43, 50, 59, 66], 72, 7400),
-        ch('Asus2', 'Vsus2', 'D_dorian', 'B Minor / D', [45, 52, 57, 59], 54, 7400),
+        ch('Bm(add9)', 'vi(add9)', 'D_dorian', 'B Minor / D', [35, 47, 54, 61], 38, 6400),
+        ch('Dmaj7', 'Imaj7', 'D_dorian', 'B Minor / D', [38, 50, 57, 61], 66, 6400),
+        ch('Gadd9', 'IV(add9)', 'D_dorian', 'B Minor / D', [43, 50, 59, 66], 72, 6400),
+        ch('Asus2', 'Vsus2', 'D_dorian', 'B Minor / D', [45, 52, 57, 59], 54, 6400),
       ],
       chordsB: [
-        ch('Em9', 'ii9', 'D_dorian', 'B Minor / D', [40, 52, 59, 66], 36, 7400),
-        ch('F♯m7', 'iii7', 'D_dorian', 'B Minor / D', [42, 49, 54, 61], 44, 7400),
-        ch('Gmaj7', 'IVmaj7', 'D_dorian', 'B Minor / D', [43, 50, 55, 66], 62, 7400),
-        ch('Dadd9', 'I(add9)', 'D_dorian', 'B Minor / D', [38, 50, 57, 64], 56, 7400),
+        ch('Em9', 'ii9', 'D_dorian', 'B Minor / D', [40, 52, 59, 66], 36, 6400),
+        ch('F♯m7', 'iii7', 'D_dorian', 'B Minor / D', [42, 49, 54, 61], 44, 6400),
+        ch('Gmaj7', 'IVmaj7', 'D_dorian', 'B Minor / D', [43, 50, 55, 66], 62, 6400),
+        ch('Dadd9', 'I(add9)', 'D_dorian', 'B Minor / D', [38, 50, 57, 64], 56, 6400),
       ],
     }),
   }),
 
   // =========================================================================
-  // 26. THE DEAD TEXAN — AEGINA AIRLINES (NEW! Measured F#m/A/C#, warm soaring tape strings + shimmering guitar!)
+  // 26. THE DEAD TEXAN — AEGINA AIRLINES (Wide echoing 2-hand piano chords + dramatic oceanic string swells!)
   // =========================================================================
   makeStudy({
     id: 'study-aegina-airlines',
@@ -1471,45 +1506,45 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'The Dead Texan',
     album: 'The Dead Texan',
     accent: '#d49d7d',
-    summary: 'Sun-faded F♯m / A major analog-tape strings, warm chorused guitar swells & nostalgic piano droplets.',
-    howItWorks: 'Measured C♯/A/F♯/E nostalgic aerial arc: warm tape-warped strings + volume-swelled guitar floating effortlessly into silence.',
+    summary: 'Wide echoing F♯m/A vintage piano chords & luminous octave motifs answering dramatic oceanic tape-string swells.',
+    howItWorks: 'Matches Aegina Airlines: spacious ringing 2-hand piano chords answered by soaring cello/violin waves and subtle chorused guitar haze.',
     bpm: 66,
-    rubato: 0.56,
+    rubato: 0.48,
     params: studyParams({
-      droneMix: 0.84, pianoMix: 0.36, pluckMix: 0.72, subMix: 0.68, airMix: 0.22, attack: 3.8, release: 8.6,
-      brightness: 0.38, detune: 13, formant: 0.48, felt: 0.26, foley: 0.2, reverbSpace: 'cathedral', reverbMix: 0.76,
-      shimmer: 0.3, tapeWow: 0.48, echoMix: 0.38, warmth: 0.68, scaleKey: 'Fs_minor', pace: 7.8,
+      droneMix: 0.88, pianoMix: 0.78, pluckMix: 0.34, subMix: 0.72, airMix: 0.22, attack: 3.4, release: 8.6,
+      brightness: 0.38, detune: 13, formant: 0.52, felt: 0.3, foley: 0.28, reverbSpace: 'cathedral', reverbMix: 0.76,
+      shimmer: 0.28, tapeWow: 0.48, echoMix: 0.38, warmth: 0.68, scaleKey: 'Fs_minor', pace: 7.2,
     }),
     sections: buildArcSections({
-      introName: '0:00 Warm Tape Takeoff',
-      buildName: '0:42 Guitar & String Clouds',
-      peakName: '1:25 Sunlit Horizon',
+      introName: '0:00 Wide Echoing Piano',
+      buildName: '0:42 Oceanic String Swell',
+      peakName: '1:25 Soaring Aerial Horizon',
       outroName: '2:25 Long Descent',
-      introArr: 'hammock-swells',
-      buildArr: 'hammock-swells',
-      peakArr: 'atomos-peak',
-      outroArr: 'awvfts-elegy',
-      introPatch: { droneMix: 0.78, pluckMix: 0.68, subMix: 0.64, brightness: 0.34 },
-      buildPatch: { droneMix: 0.86, pluckMix: 0.78, subMix: 0.72, brightness: 0.42 },
-      peakPatch: { droneMix: 0.94, pluckMix: 0.7, subMix: 0.76, formant: 0.66, brightness: 0.48, shimmer: 0.36 },
-      outroPatch: { droneMix: 0.56, pluckMix: 0.44, subMix: 0.48, brightness: 0.26 },
+      introArr: 'dead-texan-aegina',
+      buildArr: 'dead-texan-aegina',
+      peakArr: 'dead-texan-aegina',
+      outroArr: 'dead-texan-aegina',
+      introPatch: { droneMix: 0.72, pianoMix: 0.84, pluckMix: 0.22, subMix: 0.64, brightness: 0.34 },
+      buildPatch: { droneMix: 0.88, pianoMix: 0.78, pluckMix: 0.38, subMix: 0.74, brightness: 0.42 },
+      peakPatch: { droneMix: 0.98, pianoMix: 0.72, pluckMix: 0.42, subMix: 0.82, formant: 0.72, brightness: 0.5, shimmer: 0.34 },
+      outroPatch: { droneMix: 0.58, pianoMix: 0.76, pluckMix: 0.2, subMix: 0.52, brightness: 0.28 },
       chordsA: [
-        ch('Aadd9', 'III(add9)', 'Fs_minor', 'A / F♯ Minor', [45, 52, 57, 64], 66, 7800),
-        ch('F♯m9', 'i9', 'Fs_minor', 'A / F♯ Minor', [42, 49, 57, 64], 42, 7800),
-        ch('Dmaj7', 'VImaj7', 'Fs_minor', 'A / F♯ Minor', [38, 50, 57, 61], 72, 7800),
-        ch('E6', 'VII6', 'Fs_minor', 'A / F♯ Minor', [40, 52, 59, 64], 58, 7800),
+        ch('Aadd9', 'III(add9)', 'Fs_minor', 'A / F♯ Minor', [45, 52, 57, 64], 66, 7200),
+        ch('F♯m9', 'i9', 'Fs_minor', 'A / F♯ Minor', [42, 49, 57, 64], 42, 7200),
+        ch('Dmaj7', 'VImaj7', 'Fs_minor', 'A / F♯ Minor', [38, 50, 57, 61], 72, 7200),
+        ch('E6', 'VII6', 'Fs_minor', 'A / F♯ Minor', [40, 52, 59, 64], 58, 7200),
       ],
       chordsB: [
-        ch('C♯m7', 'v7', 'Fs_minor', 'A / F♯ Minor', [37, 49, 56, 61], 46, 7800),
-        ch('Bm9', 'iv9', 'Fs_minor', 'A / F♯ Minor', [35, 47, 54, 61], 38, 7800),
-        ch('Dadd9', 'VI(add9)', 'Fs_minor', 'A / F♯ Minor', [38, 50, 57, 64], 68, 7800),
-        ch('Aadd9', 'III(add9)', 'Fs_minor', 'A / F♯ Minor', [45, 52, 57, 64], 60, 7800),
+        ch('C♯m7', 'v7', 'Fs_minor', 'A / F♯ Minor', [37, 49, 56, 61], 46, 7200),
+        ch('Bm9', 'iv9', 'Fs_minor', 'A / F♯ Minor', [35, 47, 54, 61], 38, 7200),
+        ch('Dadd9', 'VI(add9)', 'Fs_minor', 'A / F♯ Minor', [38, 50, 57, 64], 68, 7200),
+        ch('Aadd9', 'III(add9)', 'Fs_minor', 'A / F♯ Minor', [45, 52, 57, 64], 60, 7200),
       ],
     }),
   }),
 
   // =========================================================================
-  // 27. THE DEAD TEXAN — LA BALLADE D'ALAIN GEORGES (NEW! Measured F#/B/Ebm, vintage tape ballad + weeping strings!)
+  // 27. THE DEAD TEXAN — LA BALLADE D'ALAIN GEORGES (Hypnotic 3/4 pulsing piano waltz + soaring bowed string melody!)
   // =========================================================================
   makeStudy({
     id: 'study-ballade-alain',
@@ -1517,39 +1552,39 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'The Dead Texan',
     album: 'The Dead Texan',
     accent: '#c48d7a',
-    summary: 'Nostalgic F♯ / B / E♭m tape-warped salon piano & weeping strings rising from quiet memory to warm swell.',
-    howItWorks: 'Measured F♯/B/E♭/C♯ nostalgic progression: dusty felt piano ballad joined by sweeping low strings and breathy clarinet.',
-    bpm: 62,
-    rubato: 0.74,
+    summary: 'Hypnotic 3/4 pulsing F♯m/Bm vintage piano waltz cradling a lush, weeping bowed violin & cello melody.',
+    howItWorks: 'Matches La Ballade D’alain Georges: steady 3/4 waltz pulse (low bass octave on beat 1, warm inner piano chords on beats 2 & 3) beneath soaring bowed strings.',
+    bpm: 68,
+    rubato: 0.36,
     params: studyParams({
-      droneMix: 0.74, pianoMix: 0.76, clarinetMix: 0.24, subMix: 0.64, airMix: 0.24, attack: 3.4, release: 8.2,
-      brightness: 0.3, detune: 13, formant: 0.38, felt: 0.22, foley: 0.46, reverbSpace: 'cathedral', reverbMix: 0.68,
-      shimmer: 0.16, tapeWow: 0.5, echoMix: 0.3, warmth: 0.72, scaleKey: 'Fs_minor', pace: 7.8,
+      droneMix: 0.84, pianoMix: 0.86, clarinetMix: 0.16, subMix: 0.64, airMix: 0.22, attack: 2.8, release: 7.4,
+      brightness: 0.28, detune: 12, formant: 0.46, felt: 0.2, foley: 0.48, reverbSpace: 'cathedral', reverbMix: 0.68,
+      shimmer: 0.16, tapeWow: 0.48, echoMix: 0.28, warmth: 0.74, scaleKey: 'Fs_minor', pace: 5.4,
     }),
     sections: buildArcSections({
-      introName: '0:00 Vintage Tape Intro',
-      buildName: '1:35 Ballad & Clarinet',
-      peakName: '3:15 Weeping String Swell',
-      outroName: '5:35 Fading Memory',
-      introArr: 'dead-texan-salon',
-      buildArr: 'awvfts-chamber',
-      peakArr: 'atomos-peak',
-      outroArr: 'dead-texan-salon',
-      introPatch: { droneMix: 0.44, pianoMix: 0.84, clarinetMix: 0.12, brightness: 0.24 },
-      buildPatch: { droneMix: 0.74, pianoMix: 0.76, clarinetMix: 0.34, brightness: 0.32 },
-      peakPatch: { droneMix: 0.92, pianoMix: 0.62, clarinetMix: 0.28, formant: 0.58, brightness: 0.42 },
-      outroPatch: { droneMix: 0.42, pianoMix: 0.72, clarinetMix: 0.16, brightness: 0.22 },
+      introName: '0:00 3/4 Piano Waltz',
+      buildName: '1:35 Cello & Violin Theme',
+      peakName: '3:15 Soaring Bowed Climax',
+      outroName: '5:35 Fading Waltz',
+      introArr: 'dead-texan-ballade',
+      buildArr: 'dead-texan-ballade',
+      peakArr: 'dead-texan-ballade',
+      outroArr: 'dead-texan-ballade',
+      introPatch: { droneMix: 0.52, pianoMix: 0.9, clarinetMix: 0.08, brightness: 0.28 },
+      buildPatch: { droneMix: 0.82, pianoMix: 0.88, clarinetMix: 0.22, brightness: 0.36 },
+      peakPatch: { droneMix: 0.96, pianoMix: 0.82, clarinetMix: 0.2, formant: 0.68, brightness: 0.46 },
+      outroPatch: { droneMix: 0.46, pianoMix: 0.8, clarinetMix: 0.1, brightness: 0.26 },
       chordsA: [
-        ch('F♯m(add9)', 'i(add9)', 'Fs_minor', 'F♯ / B Minor', [42, 49, 54, 56], 40, 7800),
-        ch('Bm9', 'iv9', 'Fs_minor', 'F♯ / B Minor', [35, 47, 54, 61], 54, 7800),
-        ch('Dmaj7', 'VImaj7', 'Fs_minor', 'F♯ / B Minor', [38, 50, 57, 61], 68, 7800),
-        ch('C♯m7', 'v7', 'Fs_minor', 'F♯ / B Minor', [37, 49, 56, 61], 46, 7800),
+        ch('F♯m(add9)', 'i(add9)', 'Fs_minor', 'F♯ / B Minor', [42, 49, 54, 56], 40, 5400),
+        ch('Bm9', 'iv9', 'Fs_minor', 'F♯ / B Minor', [35, 47, 54, 61], 54, 5400),
+        ch('Dmaj7', 'VImaj7', 'Fs_minor', 'F♯ / B Minor', [38, 50, 57, 61], 68, 5400),
+        ch('C♯m7', 'v7', 'Fs_minor', 'F♯ / B Minor', [37, 49, 56, 61], 46, 5400),
       ],
       chordsB: [
-        ch('E6', 'VII6', 'Fs_minor', 'F♯ / B Minor', [40, 47, 52, 61], 62, 7800),
-        ch('Aadd9', 'III(add9)', 'Fs_minor', 'F♯ / B Minor', [45, 52, 57, 64], 72, 7800),
-        ch('Bm7', 'iv7', 'Fs_minor', 'F♯ / B Minor', [35, 47, 54, 57], 44, 7800),
-        ch('F♯m7', 'i7', 'Fs_minor', 'F♯ / B Minor', [42, 49, 54, 57], 36, 7800),
+        ch('E6', 'VII6', 'Fs_minor', 'F♯ / B Minor', [40, 47, 52, 61], 62, 5400),
+        ch('Aadd9', 'III(add9)', 'Fs_minor', 'F♯ / B Minor', [45, 52, 57, 64], 72, 5400),
+        ch('Bm7', 'iv7', 'Fs_minor', 'F♯ / B Minor', [35, 47, 54, 57], 44, 5400),
+        ch('F♯m7', 'i7', 'Fs_minor', 'F♯ / B Minor', [42, 49, 54, 57], 36, 5400),
       ],
     }),
   }),
@@ -1903,14 +1938,59 @@ export function arrangeStudyBar(
     }
 
     case 'fs-cadence': {
-      // 2:10: Echoing warm metallic bar cadence + sparse dry steelpan
-      pushFirstSleepGlock(0.54, 0.82);
-      const eighth = (60 / study.bpm / 2) * 1000;
-      const p1 = at(2) + 12 > 76 ? at(2) : at(2) + 12;
-      const p2 = at(3) + 12 > 76 ? at(3) : at(3) + 12;
-      ev.push({ timeMs: 60, voice: 'mallet', midi: p1, velocity: 0.52 });
-      ev.push({ timeMs: Math.round(eighth * 3), voice: 'mallet', midi: p2, velocity: 0.46 });
-      ev.push({ timeMs: Math.round(eighth * 6), voice: 'mallet', midi: p1, velocity: 0.4 });
+      // 2:10–2:50: Violins fade cleanly while exact 124 BPM steelpan continues UNBROKEN + delicate clean high crystal chimes!
+      pushFirstSleepSteelpan(0.94);
+      const hi1 = Math.min(86, Math.max(76, at(3) + 12));
+      const hi2 = Math.min(88, Math.max(78, at(2) + 24));
+      if (barIndex % 2 === 0) {
+        ev.push({ timeMs: 140, voice: 'glock', midi: hi1, velocity: 0.42, drive: 0.0 });
+        ev.push({ timeMs: Math.round(dur * 0.52), voice: 'glock', midi: hi2, velocity: 0.36, drive: 0.0 });
+      } else {
+        ev.push({ timeMs: Math.round(dur * 0.28), voice: 'glock', midi: hi2, velocity: 0.4, drive: 0.0 });
+        ev.push({ timeMs: Math.round(dur * 0.72), voice: 'glock', midi: hi1, velocity: 0.34, drive: 0.0 });
+      }
+      break;
+    }
+
+    case 'solaris-tremolo': {
+      // Death Shall Have No Dominion: urgent 11.5–13.5 Hz rapid back-and-forth bowed string tremolo + dark cello — ZERO bells/steelpan!
+      const sec = barInfo?.sectionIndex ?? 0;
+      const durSec = (dur / 1000) * 1.04;
+      const celloMidi = at(1);
+      const violaMidi = at(2);
+      const vlnBase = at(3) < 67 ? at(3) + 12 : at(3);
+      if (sec === 0) {
+        // 0:00 Dark Cello & Viola Tremolo
+        ev.push({ timeMs: 40, voice: 'tremolo', midi: celloMidi, velocity: 0.66, durSec });
+        ev.push({ timeMs: 260, voice: 'tremolo', midi: violaMidi, velocity: 0.58, durSec: durSec * 0.94 });
+      } else if (sec === 1) {
+        // 0:35 Rapid Bowed Viola & Mid-Violin Surge
+        ev.push({ timeMs: 40, voice: 'tremolo', midi: celloMidi, velocity: 0.72, durSec });
+        ev.push({ timeMs: 140, voice: 'tremolo', midi: violaMidi, velocity: 0.74, durSec: durSec * 0.96 });
+        ev.push({ timeMs: 320, voice: 'tremolo', midi: Math.min(79, vlnBase), velocity: 0.7, durSec: durSec * 0.9 });
+        ev.push({
+          timeMs: Math.round(dur * 0.52),
+          voice: 'tremolo',
+          midi: stepInScale(Math.min(79, vlnBase), chord.scaleKey, 1),
+          velocity: 0.66,
+          durSec: durSec * 0.54,
+        });
+      } else if (sec === 2) {
+        // 1:05 Urgent High Violin & Viola Tremolo Wall
+        ev.push({ timeMs: 40, voice: 'tremolo', midi: violaMidi, velocity: 0.78, durSec });
+        ev.push({ timeMs: 120, voice: 'tremolo', midi: Math.min(82, vlnBase), velocity: 0.84, durSec });
+        ev.push({
+          timeMs: Math.round(dur * 0.44),
+          voice: 'tremolo',
+          midi: Math.min(84, stepInScale(vlnBase, chord.scaleKey, 2)),
+          velocity: 0.86,
+          durSec: durSec * 0.62,
+        });
+      } else {
+        // 1:50 Shadowed Tremolo Fade
+        ev.push({ timeMs: 60, voice: 'tremolo', midi: celloMidi, velocity: 0.52, durSec });
+        ev.push({ timeMs: 360, voice: 'tremolo', midi: violaMidi, velocity: 0.44, durSec: durSec * 0.88 });
+      }
       break;
     }
 
@@ -1935,7 +2015,7 @@ export function arrangeStudyBar(
     }
 
     case 'solaris-strings-pulse': {
-      // Dramatic Solaris strings (Death Shall Have No Dominion / Puppet) + calibrated warm metallic bar accents
+      // Dramatic Solaris strings (Puppet) + calibrated warm metallic bar accents
       const vNote = at(3) < 68 ? at(3) + 12 : at(3);
       ev.push({ timeMs: 80, voice: 'violin', midi: Math.min(84, vNote), velocity: 0.74, durSec: dur / 1000 });
       ev.push({ timeMs: Math.round(dur * 0.32), voice: 'glock', midi: Math.max(64, Math.min(76, at(3) + 12)), velocity: 0.5, drive: 0.52 });
@@ -1953,7 +2033,7 @@ export function arrangeStudyBar(
 
     case 'solaris-glass-drone': {
       if (barIndex % 2 === 0) ev.push({ timeMs: 1800, voice: 'chime', midi: at(3), velocity: 0.34 });
-      else ev.push({ timeMs: 4200, voice: 'glock', midi: Math.min(91, at(3) + 12), velocity: 0.3, drive: 0.2 });
+      else ev.push({ timeMs: 4200, voice: 'glock', midi: Math.min(91, at(3) + 12), velocity: 0.3, drive: 0.0 });
       break;
     }
 
@@ -1973,7 +2053,13 @@ export function arrangeStudyBar(
       const vHi = at(3) < 70 ? at(3) + 12 : at(3);
       ev.push({ timeMs: 200, voice: 'violin', midi: Math.min(85, vHi), velocity: 0.78, durSec: (dur / 1000) * 1.05 });
       if (barIndex % 2 === 0) {
-        ev.push({ timeMs: Math.round(dur * 0.52), voice: 'violin', midi: Math.min(86, vHi + 2), velocity: 0.7, durSec: (dur / 1000) * 0.58 });
+        ev.push({
+          timeMs: Math.round(dur * 0.52),
+          voice: 'violin',
+          midi: Math.min(86, stepInScale(vHi, chord.scaleKey, 1)),
+          velocity: 0.7,
+          durSec: (dur / 1000) * 0.58,
+        });
       }
       break;
     }
@@ -2038,7 +2124,12 @@ export function arrangeStudyBar(
       }
       const melHi = at(3) + 12 > 76 ? at(3) : at(3) + 12;
       ev.push({ timeMs: Math.round(eighth * 2.1), voice: 'piano', midi: melHi, velocity: 0.54 });
-      ev.push({ timeMs: Math.round(eighth * 6.2), voice: 'piano', midi: melHi - (barIndex % 2 === 0 ? 2 : 0), velocity: 0.48 });
+      ev.push({
+        timeMs: Math.round(eighth * 6.2),
+        voice: 'piano',
+        midi: barIndex % 2 === 0 ? stepInScale(melHi, chord.scaleKey, -1) : melHi,
+        velocity: 0.48,
+      });
       break;
     }
 
@@ -2075,7 +2166,7 @@ export function arrangeStudyBar(
       ev.push({ timeMs: 50, voice: 'piano', midi: lh, velocity: 0.5 });
       ev.push({ timeMs: 240, voice: 'piano', midi: at(2), velocity: 0.38 });
       ev.push({ timeMs: Math.round(dur * 0.28), voice: 'piano', midi: hi, velocity: 0.46 });
-      ev.push({ timeMs: Math.round(dur * 0.56), voice: 'piano', midi: hi - 2, velocity: 0.38 });
+      ev.push({ timeMs: Math.round(dur * 0.56), voice: 'piano', midi: stepInScale(hi, chord.scaleKey, -1), velocity: 0.38 });
       if (barIndex % 2 === 0) ev.push({ timeMs: Math.round(dur * 0.78), voice: 'piano', midi: at(2), velocity: 0.3 });
       break;
     }
@@ -2089,10 +2180,101 @@ export function arrangeStudyBar(
       if (barIndex % 2 === 0) {
         ev.push({ timeMs: 1550, voice: 'piano', midi: melHi, velocity: 0.48 });
         ev.push({ timeMs: 3250, voice: 'piano', midi: melMid, velocity: 0.42 });
-        ev.push({ timeMs: 5150, voice: 'piano', midi: melHi - 2, velocity: 0.36 });
+        ev.push({ timeMs: 5150, voice: 'piano', midi: stepInScale(melHi, chord.scaleKey, -1), velocity: 0.36 });
       } else {
         ev.push({ timeMs: 2100, voice: 'piano', midi: melMid, velocity: 0.45 });
         ev.push({ timeMs: 4650, voice: 'piano', midi: melHi, velocity: 0.38 });
+      }
+      break;
+    }
+
+    case 'dead-texan-blocks': {
+      // Taco DE Macque: warm simultaneous 4-note vintage piano block chords (22ms human finger roll) over tape-warped strings!
+      const sec = barInfo?.sectionIndex ?? 0;
+      const root = at(0) < 40 ? at(0) + 12 : at(0);
+      const lowMid = at(1);
+      const upperMid = at(2);
+      const top = at(3) > 72 ? at(3) - 12 : at(3);
+      const pushBlock = (baseMs: number, vScale: number) => {
+        ev.push({ timeMs: baseMs, voice: 'piano', midi: root, velocity: 0.58 * vScale });
+        ev.push({ timeMs: baseMs + 22, voice: 'piano', midi: lowMid, velocity: 0.48 * vScale });
+        ev.push({ timeMs: baseMs + 44, voice: 'piano', midi: upperMid, velocity: 0.46 * vScale });
+        ev.push({ timeMs: baseMs + 66, voice: 'piano', midi: top, velocity: 0.52 * vScale });
+      };
+      // Rich downbeat block chord + softer re-voiced half-bar block chord
+      pushBlock(35, 1.0);
+      pushBlock(Math.round(dur * 0.5), 0.78);
+      // Tender nostalgic top-voice sigh answering the second chord
+      const sigh = stepInScale(top + 12 > 76 ? top : top + 12, chord.scaleKey, barIndex % 2 === 0 ? 0 : -1);
+      ev.push({ timeMs: Math.round(dur * 0.76), voice: 'piano', midi: sigh, velocity: 0.38 });
+      if (sec >= 1 && sec <= 2) {
+        ev.push({ timeMs: 220, voice: 'violin', midi: Math.min(76, top + 12), velocity: sec === 2 ? 0.56 : 0.4, durSec: (dur / 1000) * 0.92 });
+      }
+      break;
+    }
+
+    case 'dead-texan-aegina': {
+      // Aegina Airlines: wide echoing 2-hand piano chord + luminous octave answering motif over dramatic oceanic string swells!
+      const sec = barInfo?.sectionIndex ?? 0;
+      const root = at(0) < 38 ? at(0) + 12 : at(0);
+      const mid = at(2);
+      const hi = at(3) + 12 > 77 ? at(3) : at(3) + 12;
+      // Wide resonant 2-hand echoing chord
+      ev.push({ timeMs: 40, voice: 'piano', midi: root, velocity: 0.62 });
+      ev.push({ timeMs: 68, voice: 'piano', midi: at(1), velocity: 0.46 });
+      ev.push({ timeMs: 96, voice: 'piano', midi: mid, velocity: 0.44 });
+      ev.push({ timeMs: 124, voice: 'piano', midi: hi, velocity: 0.56 });
+      // Luminous echoing octave answer
+      const ans = stepInScale(hi, chord.scaleKey, barIndex % 2 === 0 ? -1 : -2);
+      ev.push({ timeMs: Math.round(dur * 0.38), voice: 'piano', midi: ans, velocity: 0.48 });
+      ev.push({ timeMs: Math.round(dur * 0.38) + 22, voice: 'piano', midi: ans - 12, velocity: 0.34 });
+      ev.push({ timeMs: Math.round(dur * 0.66), voice: 'piano', midi: hi, velocity: 0.42 });
+      // Dramatic oceanic bowed string swell + subtle chorused guitar volume swell
+      ev.push({
+        timeMs: 180,
+        voice: 'violin',
+        midi: Math.min(82, hi),
+        velocity: sec === 2 ? 0.78 : sec === 1 ? 0.64 : 0.48,
+        durSec: (dur / 1000) * 1.02,
+      });
+      ev.push({ timeMs: Math.round(dur * 0.22), voice: 'pluck', midi: mid, velocity: 0.42, swelled: true });
+      break;
+    }
+
+    case 'dead-texan-ballade': {
+      // La Ballade D'alain Georges: steady hypnotic 3/4 pulsing vintage piano waltz beneath weeping legato strings!
+      const sec = barInfo?.sectionIndex ?? 0;
+      const beatMs = dur / 6; // Two crisp 3/4 waltz bars per 5400ms chord (900ms/beat)
+      const root = at(0) < 38 ? at(0) + 12 : at(0);
+      const inner1 = at(1) < 48 ? at(1) + 12 : at(1);
+      const inner2 = at(2) < 52 ? at(2) + 12 : at(2);
+      const inner3 = at(3) > 72 ? at(3) - 12 : at(3);
+
+      for (let b = 0; b < 6; b++) {
+        const t = Math.round(b * beatMs + 30);
+        const waltzBeat = b % 3;
+        if (waltzBeat === 0) {
+          // Beat 1: warm low left-hand bass octave pulse
+          ev.push({ timeMs: t, voice: 'piano', midi: root, velocity: b === 0 ? 0.58 : 0.5 });
+          ev.push({ timeMs: t + 20, voice: 'piano', midi: root + 12, velocity: 0.38 });
+        } else {
+          // Beats 2 & 3: soft warm dusty inner chord pulses (classic hypnotic 3/4 waltz sway!)
+          const vel = waltzBeat === 1 ? 0.4 : 0.31;
+          ev.push({ timeMs: t, voice: 'piano', midi: inner1, velocity: vel });
+          ev.push({ timeMs: t + 18, voice: 'piano', midi: inner2, velocity: vel * 0.92 });
+          if (waltzBeat === 1) {
+            ev.push({ timeMs: t + 34, voice: 'piano', midi: inner3, velocity: vel * 0.85 });
+          }
+        }
+      }
+      // Lush overlapping legato bowed string melody singing across the 3/4 waltz (builds strongly in sections 1 & 2!)
+      const vln1 = Math.min(81, inner3 + 12);
+      const vln2 = stepInScale(vln1, chord.scaleKey, barIndex % 2 === 0 ? -1 : 1);
+      if (sec >= 1 && sec <= 2) {
+        ev.push({ timeMs: 120, voice: 'violin', midi: vln1, velocity: sec === 2 ? 0.78 : 0.64, durSec: (dur / 1000) * 0.72 });
+        ev.push({ timeMs: Math.round(dur * 0.48), voice: 'violin', midi: vln2, velocity: sec === 2 ? 0.74 : 0.58, durSec: (dur / 1000) * 0.68 });
+      } else if (barIndex % 2 === 1) {
+        ev.push({ timeMs: Math.round(dur * 0.45), voice: 'violin', midi: vln1, velocity: 0.44, durSec: (dur / 1000) * 0.68 });
       }
       break;
     }
@@ -2107,7 +2289,7 @@ export function arrangeStudyBar(
       ev.push({ timeMs: 420, voice: 'piano', midi: at(1), velocity: 0.44 });
       ev.push({ timeMs: 1850, voice: 'piano', midi: hi, velocity: 0.48 });
       ev.push({ timeMs: 3650, voice: 'piano', midi: mid, velocity: 0.4 });
-      if (barIndex % 2 === 0) ev.push({ timeMs: 5600, voice: 'piano', midi: hi - 2, velocity: 0.34 });
+      if (barIndex % 2 === 0) ev.push({ timeMs: 5600, voice: 'piano', midi: stepInScale(hi, chord.scaleKey, -1), velocity: 0.34 });
       break;
     }
 
@@ -2137,136 +2319,149 @@ export function arrangeStudyBar(
 
     case 'midwayer-prelude':
     case 'midwayer-resolve': {
-      // 0:00 Midwayer: warm wide-open rising broken 10th arpeggios (D2 -> A2 -> F3 -> C4) + singing upper echo (8-10 notes/bar!)
-      const eighth = (60 / study.bpm / 2) * 1000;
+      // 0:00 & 3:30 Midwayer: unified 8th-note grid rising broken 10ths + pure diatonic upper answer (ZERO chromatic clashes!)
+      const eighth = dur / 8;
       const root = at(0) < 36 ? at(0) + 12 : at(0);
       const fifth = at(1);
       const tenth = at(2);
       const top = at(3);
       const highMel = top + 12 > 76 ? top : top + 12;
       const arp = [root, fifth, tenth, top, tenth, fifth, top, tenth];
-      let t = 35;
-      let step = 0;
-      while (t < dur - 140) {
-        const isDownbeat = step % 4 === 0;
+      for (let slot = 0; slot < 8; slot++) {
+        const t = Math.round(slot * eighth + 30);
         ev.push({
-          timeMs: Math.round(t),
+          timeMs: t,
           voice: 'piano',
-          midi: arp[step % arp.length],
-          velocity: isDownbeat ? 0.54 : step % 4 === 3 ? 0.44 : 0.34,
+          midi: arp[slot],
+          velocity: slot === 0 ? 0.56 : slot === 4 ? 0.46 : slot % 4 === 3 ? 0.42 : 0.34,
         });
-        step++;
-        t += eighth * 1.08;
       }
-      // Gentle lyrical upper-hand answering notes
-      ev.push({ timeMs: Math.round(dur * 0.42), voice: 'piano', midi: highMel, velocity: 0.46 });
+      // Cleanly grid-locked diatonic upper answering notes
+      ev.push({ timeMs: Math.round(4 * eighth + 30), voice: 'piano', midi: highMel, velocity: 0.46 });
       if (arrangement === 'midwayer-prelude') {
-        ev.push({ timeMs: Math.round(dur * 0.72), voice: 'piano', midi: highMel - 2, velocity: 0.38 });
+        ev.push({
+          timeMs: Math.round(6 * eighth + 30),
+          voice: 'piano',
+          midi: stepInScale(highMel, chord.scaleKey, -1),
+          velocity: 0.38,
+        });
       }
       break;
     }
 
     case 'midwayer-melody': {
-      // 1:00 Midwayer: continuous rolling 8th-note left hand + singing right-hand melody with grace notes (13-15 notes/bar!)
-      const eighth = (60 / study.bpm / 2) * 1000;
+      // 1:00 Midwayer: ONE cohesive pianist on a unified 8th-note grid — 100% diatonic singing RH melody over warm rolling LH!
+      const eighth = dur / 8;
       const root = at(0) < 36 ? at(0) + 12 : at(0);
-      const lh = [root, at(1), at(2), at(3), at(2), at(1), at(2), at(3)];
-      let t = 30;
-      let step = 0;
-      while (t < dur - 120) {
+      const lh = [root, at(1), at(2), at(3), at(1), at(2), at(3), at(2)];
+      for (let slot = 0; slot < 8; slot++) {
         ev.push({
-          timeMs: Math.round(t),
+          timeMs: Math.round(slot * eighth + 30),
           voice: 'piano',
-          midi: lh[step % lh.length],
-          velocity: step % 4 === 0 ? 0.56 : 0.36,
+          midi: lh[slot],
+          velocity: slot === 0 ? 0.52 : slot === 4 ? 0.42 : 0.31,
         });
-        step++;
-        t += eighth * 0.96;
       }
-      // Singing expressive right-hand theme (E5 -> D5 -> C5 -> B4 -> A4 contour with grace note!)
+      // 100% diatonic singing right-hand theme locked cleanly onto the exact same 8th-note pulse!
       const melTop = at(3) + 12 > 77 ? at(3) : at(3) + 12;
-      const phrase =
+      const d0 = melTop;
+      const d1 = stepInScale(melTop, chord.scaleKey, -1);
+      const d2 = stepInScale(melTop, chord.scaleKey, -2);
+      const d3 = stepInScale(melTop, chord.scaleKey, -3);
+      const u1 = stepInScale(melTop, chord.scaleKey, 1);
+
+      const phrase: Array<[number, number, number]> =
         barIndex % 2 === 0
           ? [
-              [0.08, melTop, 0.58],
-              [0.24, melTop - 2, 0.5],
-              [0.4, melTop - 4, 0.52],
-              [0.54, melTop - 2, 0.46],
-              [0.68, melTop, 0.54],
-              [0.82, melTop - 5, 0.44],
+              [0, d0, 0.58],
+              [2, d1, 0.52],
+              [3, d2, 0.48],
+              [4, d1, 0.5],
+              [6, d0, 0.54],
+              [7, d2, 0.44],
             ]
           : [
-              [0.06, melTop - 2, 0.54],
-              [0.14, melTop, 0.48], // delicate grace-note turn
-              [0.32, melTop - 4, 0.52],
-              [0.52, melTop - 5, 0.48],
-              [0.72, melTop - 2, 0.5],
+              [0, d1, 0.54],
+              [1, u1, 0.48],
+              [2, d0, 0.56],
+              [4, d2, 0.52],
+              [6, d3, 0.48],
+              [7, d1, 0.46],
             ];
-      for (const [frac, note, vel] of phrase) {
-        ev.push({ timeMs: Math.round(dur * frac), voice: 'piano', midi: note, velocity: vel });
+      for (const [slot, note, vel] of phrase) {
+        ev.push({ timeMs: Math.round(slot * eighth + 30), voice: 'piano', midi: note, velocity: vel });
       }
       break;
     }
 
     case 'midwayer-flow': {
-      // 2:10 Midwayer Climax: hypnotic continuous rolling 16th-note felt-piano ostinato over deep bass octaves (18-20 notes/bar!)
-      const sixteenth = (60 / study.bpm / 4) * 1000;
+      // 2:10 Midwayer: seamless double-time 16th-note breathing 8-note undulating arch + warm bass octaves + diatonic top bell
+      const sixteenth = dur / 16;
       const bass = at(0) < 36 ? at(0) + 12 : at(0);
-      ev.push({ timeMs: 25, voice: 'piano', midi: bass, velocity: 0.68 });
-      ev.push({ timeMs: Math.round(dur * 0.5), voice: 'piano', midi: bass, velocity: 0.58 });
-      const inner = [at(1) + 12, at(2) + 12, at(3), at(2) + 12, at(3) + 12, at(2) + 12].map((p) =>
-        p > 74 ? p - 12 : p < 52 ? p + 12 : p
-      );
-      let t = 65;
-      let idx = 0;
-      while (t < dur - 110) {
-        const wave = 0.74 + 0.26 * Math.sin((idx / 6) * Math.PI);
-        const accent = idx % 4 === 0 ? 1.14 : 0.88;
+      ev.push({ timeMs: 30, voice: 'piano', midi: bass, velocity: 0.62 });
+      ev.push({ timeMs: Math.round(8 * sixteenth + 30), voice: 'piano', midi: bass, velocity: 0.54 });
+
+      const clampFlow = (p: number) => (p > 74 ? p - 12 : p < 52 ? p + 12 : p);
+      const n1 = clampFlow(at(1) + 12);
+      const n2 = clampFlow(at(2) + 12);
+      const n3 = clampFlow(at(3));
+      const n4 = stepInScale(n3, chord.scaleKey, 1);
+      const arch = [n1, n2, n3, n4, n3, n2, n3, n1];
+      for (let slot = 0; slot < 16; slot++) {
+        const wave = 0.72 + 0.28 * Math.sin(((slot % 8) / 7) * Math.PI);
+        const accent = slot % 8 === 0 ? 1.12 : slot % 8 === 3 ? 1.08 : 0.88;
         ev.push({
-          timeMs: Math.round(t),
+          timeMs: Math.round(slot * sixteenth + 30),
           voice: 'piano',
-          midi: inner[idx % inner.length],
-          velocity: Math.min(0.68, 0.42 * wave * accent),
+          midi: arch[slot % arch.length],
+          velocity: Math.min(0.62, 0.37 * wave * accent),
         });
-        idx++;
-        t += sixteenth * 1.12;
       }
-      // Floating singing top bell-register counter-notes
+      // Clean diatonic bell-register melody on beats 2 & 4
       const topBell = Math.min(81, at(3) + 12);
-      ev.push({ timeMs: Math.round(dur * 0.25), voice: 'piano', midi: topBell, velocity: 0.56 });
-      ev.push({ timeMs: Math.round(dur * 0.75), voice: 'piano', midi: topBell - 2, velocity: 0.52 });
+      ev.push({ timeMs: Math.round(4 * sixteenth + 30), voice: 'piano', midi: topBell, velocity: 0.52 });
+      ev.push({
+        timeMs: Math.round(12 * sixteenth + 30),
+        voice: 'piano',
+        midi: stepInScale(topBell, chord.scaleKey, -1),
+        velocity: 0.48,
+      });
       break;
     }
 
     case 'riven-moiety-intro': {
-      // 0:00 Moiety Caves: eerie hollow cavern pad + sparse dry echoing Rosewood Xylophone knocks!
-      const w1 = at(2) + 12 > 74 ? at(2) : at(2) + 12; // ~A4 / G4
-      const w2 = at(3) > 74 ? at(3) - 12 : at(3) < 62 ? at(3) + 12 : at(3); // ~D4 / E4 / C5
-      const w3 = at(1) + 12 > 72 ? at(1) : at(1) + 12; // ~D4 / F4
-      ev.push({ timeMs: Math.round(dur * 0.22), voice: 'xylo', midi: w1, velocity: 0.62 });
-      ev.push({ timeMs: Math.round(dur * 0.29), voice: 'xylo', midi: w2, velocity: 0.54 });
-      ev.push({ timeMs: Math.round(dur * 0.36), voice: 'xylo', midi: w3, velocity: 0.48 });
+      // 0:00 Moiety Caves: ethereal 3-formant synth choir + crisp dry echoing Rosewood Xylophone knocks!
+      const w1 = at(2) + 12 > 76 ? at(2) : at(2) + 12;
+      const w2 = at(3) > 76 ? at(3) - 12 : at(3) < 64 ? at(3) + 12 : at(3);
+      const w3 = at(1) + 12 > 74 ? at(1) : at(1) + 12;
+      ev.push({ timeMs: Math.round(dur * 0.2), voice: 'xylo', midi: w1, velocity: 0.7 });
+      ev.push({ timeMs: Math.round(dur * 0.26), voice: 'xylo', midi: w2, velocity: 0.62 });
+      ev.push({ timeMs: Math.round(dur * 0.32), voice: 'xylo', midi: w3, velocity: 0.56 });
       if (barIndex % 2 === 1) {
-        ev.push({ timeMs: Math.round(dur * 0.74), voice: 'xylo', midi: w1, velocity: 0.5 });
+        ev.push({ timeMs: Math.round(dur * 0.72), voice: 'xylo', midi: w1, velocity: 0.58 });
+        ev.push({ timeMs: Math.round(dur * 0.78), voice: 'xylo', midi: w2, velocity: 0.5 });
       }
       break;
     }
 
     case 'riven-moiety-xylo': {
-      // 0:45 Moiety Caves: unmistakable crisp syncopated Rosewood Xylophone ping-pong phrases echoing in the cave!
+      // 0:45 Moiety Caves: unmistakable dry-forward Rosewood Xylophone ping-pong bursts + distant cavern drum heartbeat!
       const eighth = (60 / study.bpm / 2) * 1000;
       const notes = [at(1) + 12, at(2) + 12, at(3), at(2) + 12, at(1) + 12].map((p) =>
-        p > 75 ? p - 12 : p < 62 ? p + 12 : p
+        p > 77 ? p - 12 : p < 64 ? p + 12 : p
       );
+      if (barIndex % 2 === 0) {
+        ev.push({ timeMs: 120, voice: 'pulse', midi: 36, velocity: 0.52 });
+      }
       const bursts = [
-        [2, 0, 0.7],
-        [3.5, 1, 0.62],
-        [5, 2, 0.58],
-        [6.5, 1, 0.52],
-        [10, 0, 0.66],
-        [11.5, 2, 0.56],
-        [13, 3, 0.5],
-        [15, 4, 0.46],
+        [2, 0, 0.76],
+        [3.2, 1, 0.68],
+        [4.5, 2, 0.64],
+        [6, 1, 0.58],
+        [9.5, 0, 0.74],
+        [10.8, 2, 0.64],
+        [12, 3, 0.58],
+        [14, 4, 0.52],
       ];
       for (const [slot, idx, vel] of bursts) {
         const t = Math.round(slot * eighth + 80);
@@ -2278,23 +2473,24 @@ export function arrangeStudyBar(
     }
 
     case 'riven-moiety-ritual': {
-      // 1:40 Moiety Caves peak: deep resonant cavern tom/taiko thuds + echoing Rosewood Xylophone bursts!
+      // 1:40 Moiety Caves peak: booming synthesized deep stone cavern drums + dry-forward Rosewood Xylophone bursts!
       const eighth = (60 / study.bpm / 2) * 1000;
-      // Deep stone cavern drums
-      ev.push({ timeMs: 120, voice: 'pulse', midi: 38, velocity: 0.54 });
-      ev.push({ timeMs: Math.round(eighth * 2.5), voice: 'pulse', midi: 36, velocity: 0.42 });
-      ev.push({ timeMs: Math.round(dur * 0.54), voice: 'pulse', midi: 38, velocity: 0.5 });
-      // Echoing wooden xylophone phrases weaving between cavern drums
+      // Booming deep stone cavern drums (all sub-48 low cavern shells for massive ancient stone-cave weight!)
+      ev.push({ timeMs: 90, voice: 'pulse', midi: 35, velocity: 0.86 });
+      ev.push({ timeMs: Math.round(eighth * 2.2), voice: 'pulse', midi: 38, velocity: 0.64 });
+      ev.push({ timeMs: Math.round(dur * 0.48), voice: 'pulse', midi: 35, velocity: 0.8 });
+      ev.push({ timeMs: Math.round(dur * 0.62), voice: 'pulse', midi: 43, velocity: 0.62 });
+      // Echoing dry Rosewood Xylophone bursts cutting cleanly over the choir & drums
       const notes = [at(1) + 12, at(2) + 12, at(3), at(2) + 12, at(3)].map((p) =>
-        p > 75 ? p - 12 : p < 62 ? p + 12 : p
+        p > 77 ? p - 12 : p < 64 ? p + 12 : p
       );
       for (const [slot, idx, vel] of [
-        [4, 0, 0.72],
-        [5.2, 1, 0.64],
-        [6.5, 2, 0.6],
-        [10.5, 1, 0.68],
-        [12, 2, 0.62],
-        [13.5, 3, 0.54],
+        [3.8, 0, 0.78],
+        [5, 1, 0.7],
+        [6.2, 2, 0.66],
+        [10, 1, 0.74],
+        [11.3, 2, 0.68],
+        [12.6, 3, 0.6],
       ]) {
         const t = Math.round(slot * eighth + 60);
         if (t < dur - 160) {
@@ -2312,11 +2508,11 @@ export function arrangeStudyBar(
       ev.push({ timeMs: 800, voice: 'chime', midi: hi1, velocity: 0.44 });
       ev.push({ timeMs: Math.round(dur * 0.56), voice: 'chime', midi: hi2, velocity: 0.36 });
       if (arrangement === 'riven-ritual') {
-        // Deep hollow cavern heartbeat pulse + dry wooden xylophone knock (Atrus' Theme / Gateroom!)
-        ev.push({ timeMs: 120, voice: 'pulse', midi: 36, velocity: 0.42 });
-        ev.push({ timeMs: Math.round(dur * 0.5), voice: 'pulse', midi: 36, velocity: 0.32 });
-        ev.push({ timeMs: Math.round(dur * 0.28), voice: 'xylo', midi: Math.max(64, hi2), velocity: 0.56 });
-        ev.push({ timeMs: Math.round(dur * 0.36), voice: 'xylo', midi: Math.max(64, hi1), velocity: 0.48 });
+        // Deep hollow cavern heartbeat drum + dry wooden xylophone knock (Atrus' Theme / Gateroom!)
+        ev.push({ timeMs: 120, voice: 'pulse', midi: 36, velocity: 0.68 });
+        ev.push({ timeMs: Math.round(dur * 0.5), voice: 'pulse', midi: 38, velocity: 0.56 });
+        ev.push({ timeMs: Math.round(dur * 0.28), voice: 'xylo', midi: Math.max(64, hi2), velocity: 0.64 });
+        ev.push({ timeMs: Math.round(dur * 0.36), voice: 'xylo', midi: Math.max(64, hi1), velocity: 0.56 });
       }
       if (barIndex % 2 === 0) {
         ev.push({ timeMs: 2200, voice: 'clarinet', midi: at(3), velocity: 0.56 });

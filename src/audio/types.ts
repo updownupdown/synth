@@ -26,27 +26,39 @@ export type VoiceKey =
   | 'droneMix'
   | 'pianoMix'
   | 'malletMix'
+  | 'xyloMix'
+  | 'bellMix'
+  | 'choirMix'
   | 'clarinetMix'
   | 'pluckMix'
-  | 'subMix';
+  | 'subMix'
+  | 'percMix';
 
 export interface SynthParams {
   /** Active voice source: Hybrid CC0 Micro-Samples + Synth bus, or Pure Web Audio Synthesis. */
   source: EngineSource;
 
-  // Dry Ingredients — 6 Color-Coded Voices (0..1)
-  /** Bowed Chamber Strings (Cello & Viola) / Formant Drone. */
+  // 10 Transparent Color-Coded Instrument Voices (0..1)
+  /** Bowed Chamber Strings (Cello, Viola, High Violins & Bowed Tremolo). */
   droneMix: number;
   /** Close-miked Felt Upright Piano. */
   pianoMix: number;
-  /** Solaris Hammered Steelpan + Bowed Vibraphone metallic resonance. */
+  /** Solaris Mellow Rubber-Mallet Tenor Steelpan. */
   malletMix: number;
-  /** Breathy Concert Clarinet / Tape Reed Choir (Bing & Ruth). */
+  /** Dry Hollow Rosewood Xylophone & Marimba (Moiety Caves / Riven). */
+  xyloMix: number;
+  /** Warm-Distorted Metallic Bar, Vibraphone & Crystalline Chimes (Solaris). */
+  bellMix: number;
+  /** Multi-Formant Vocal Synth Choir (Ooh/Aah Cavern & Cathedral Pad). */
+  choirMix: number;
+  /** Breathy Concert Clarinet (Bing & Ruth / Riven). */
   clarinetMix: number;
-  /** Muted Acoustic Harp / Guitar Pluck (Helios / Balmorhea). */
+  /** Clean Studio Electric Guitar & Concert Harp (Hammock / Dead Texan). */
   pluckMix: number;
-  /** Sub-Harmonic Bass & Deep Tape Weight. */
+  /** Full-Stop Harmonium, Free-Reed Whine, Pipe Organ & Sub Bass. */
   subMix: number;
+  /** Synthesized Deep Cavern Percussion & Membrane Drums (Riven). */
+  percMix: number;
   /** Room Air / Tape Floor (0..1). */
   airMix: number;
 

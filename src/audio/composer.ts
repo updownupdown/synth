@@ -23,16 +23,16 @@ export type PhrasingGrammar =
 
 export interface ScheduledNoteEvent {
   timeMs: number;
-  voice: 'piano' | 'mallet' | 'glock' | 'xylo' | 'violin' | 'pluck' | 'clarinet' | 'chime' | 'pulse';
+  voice: 'piano' | 'mallet' | 'glock' | 'xylo' | 'violin' | 'tremolo' | 'pluck' | 'clarinet' | 'chime' | 'pulse';
   midi: number;
   velocity: number;
   /** Optional swell-in flag (e.g., Hammock volume-pedal electric guitar swell). */
   swelled?: boolean;
   /** Optional starting MIDI pitch for expressive slide/bend guitar glides. */
   bendFromMidi?: number;
-  /** Optional warm tube-overdrive bite (0..1) for First Sleep's sharp distorted metallic glockenspiel. */
+  /** Optional warm tube-overdrive bite (0..1) for Solaris muted metallic bar. */
   drive?: number;
-  /** Optional sustain duration in seconds for expressive soaring violin / clarinet melody notes. */
+  /** Optional sustain duration in seconds for expressive soaring violin / tremolo / clarinet melody notes. */
   durSec?: number;
 }
 
@@ -149,7 +149,7 @@ export function composeStepPerformance(
       });
     }
     // Distant cavernous chime / glass droplet (Riven Catherine's Theme) — sparse, never repetitive!
-    if (params.malletMix >= 0.2 && (stepIndex === 0 || stepIndex === 2 || stepIndex === 4)) {
+    if ((params.bellMix >= 0.2 || params.malletMix >= 0.2) && (stepIndex === 0 || stepIndex === 2 || stepIndex === 4)) {
       const n1 = scaleStepFrom(upperAnchor, motif.intervals[0], scale);
       events.push({
         timeMs: Math.round(650 + rng() * 600),
@@ -165,6 +165,23 @@ export function composeStepPerformance(
           midi: n2,
           velocity: (0.34 + rng() * 0.12) * phraseIntensity,
         });
+      }
+    }
+    // Echoing dry Rosewood Xylophone bursts when xyloMix is active (Shadowed Vault / Riven)
+    if (params.xyloMix >= 0.25) {
+      const x1 = Math.max(64, Math.min(77, scaleStepFrom(upperAnchor, motif.intervals[0], scale)));
+      const x2 = Math.max(64, Math.min(77, scaleStepFrom(upperAnchor, motif.intervals[1 % motif.intervals.length], scale)));
+      events.push({ timeMs: Math.round(chordMs * 0.22), voice: 'xylo', midi: x1, velocity: 0.64 * phraseIntensity });
+      events.push({ timeMs: Math.round(chordMs * 0.31), voice: 'xylo', midi: x2, velocity: 0.54 * phraseIntensity });
+      if (stepIndex % 2 === 1) {
+        events.push({ timeMs: Math.round(chordMs * 0.68), voice: 'xylo', midi: x1, velocity: 0.52 * phraseIntensity });
+      }
+    }
+    // Deep cavern drum heartbeat when percMix is active
+    if (params.percMix >= 0.25) {
+      events.push({ timeMs: 140, voice: 'pulse', midi: 36, velocity: 0.66 * phraseIntensity });
+      if (stepIndex % 2 === 1) {
+        events.push({ timeMs: Math.round(chordMs * 0.52), voice: 'pulse', midi: 38, velocity: 0.52 * phraseIntensity });
       }
     }
     return events;
@@ -213,6 +230,18 @@ export function composeStepPerformance(
       }
       t += basePulse;
       beat++;
+    }
+
+    // Sparse warm-fuzzy muted metallic bar counter-accent when bellMix is active
+    if (params.bellMix >= 0.24 && (stepIndex === 1 || stepIndex === 3 || stepIndex === 5)) {
+      const barMidi = Math.max(62, Math.min(76, cellNotes[0]));
+      events.push({
+        timeMs: Math.round(chordMs * 0.34),
+        voice: 'glock',
+        midi: barMidi,
+        velocity: 0.54 * phraseIntensity,
+        drive: 0.56,
+      });
     }
 
     // Occasional soft piano or pluck harmonic accent at step 0 or 3

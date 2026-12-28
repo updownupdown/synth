@@ -50,7 +50,7 @@ import {
   StereoRingBuffer,
   synthesizePaulStretchCloud,
 } from './shimmer';
-import { applyHumanRubato, arrangeStudyBar, flattenStudyBars, SONG_STUDIES } from './studies';
+import { applyHumanRubato, arrangeStudyBar, flattenStudyBars, SONG_STUDIES, stepInScale } from './studies';
 import { explainChordTheory, getChordVisualSpec } from './theory';
 import { encodeWavPCM16 } from './wav';
 import {
@@ -326,10 +326,10 @@ describe('Anti-crackle DSP guardrails & Solaris steelpan voice', () => {
   });
 });
 
-describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Rubato & Chord Visuals (v9)', () => {
-  it('defines 8 cohesive Album Worlds (24 presets), 6 Instrument Voices, and 103 verified CC0/PD zones', () => {
+describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Rubato & Chord Visuals (v11)', () => {
+  it('defines 8 cohesive Album Worlds (24 presets), 10 transparent Instrument Sliders, and 114 verified CC0/PD zones', () => {
     expect(WORLDS).toHaveLength(8);
-    expect(DRY_VOICES).toHaveLength(6);
+    expect(DRY_VOICES).toHaveLength(10);
     expect(TONE_MOODS).toHaveLength(6);
     for (const w of WORLDS) {
       expect(w.recipes).toHaveLength(3);
@@ -370,7 +370,7 @@ describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Ruba
     expect(bank.getState().total).toBe(114);
   });
 
-  it('defines all 32 whole-song multi-section Song Studies (excluding Bless This Morning Year) with human rubato', () => {
+  it('defines all 32 whole-song multi-section Song Studies (excluding Bless This Morning Year) with v11 accuracy fixes', () => {
     expect(SONG_STUDIES).toHaveLength(32);
     expect(SONG_STUDIES.some((s) => s.id === 'study-bless-morning')).toBe(false);
 
@@ -379,8 +379,13 @@ describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Ruba
       const bars = flattenStudyBars(st);
       expect(bars.length).toBeGreaterThanOrEqual(12);
       const eventsBar0 = arrangeStudyBar(st, 0, bars[0].chord, bars[0].arrangement);
-      const eventsMid = arrangeStudyBar(st, Math.floor(bars.length / 2), bars[Math.floor(bars.length / 2)].chord, bars[Math.floor(bars.length / 2)].arrangement);
-      if (st.id !== 'study-dont-bother' && st.id !== 'study-broken-harbors') {
+      const eventsMid = arrangeStudyBar(
+        st,
+        Math.floor(bars.length / 2),
+        bars[Math.floor(bars.length / 2)].chord,
+        bars[Math.floor(bars.length / 2)].arrangement
+      );
+      if (st.id !== 'study-dont-bother' && st.id !== 'study-broken-harbors' && st.id !== 'study-all-farewells') {
         expect(eventsBar0.length + eventsMid.length).toBeGreaterThan(0);
       }
       for (const e of eventsBar0) {
@@ -389,35 +394,82 @@ describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Ruba
       }
     }
 
-    // First Sleep exact 5-section arc: 124 BPM dry steelpan -> 0:30 warm midrange metallic bar (MIDI 64..76) -> 2:02 soaring violins
+    // 1. First Sleep: exact 124 BPM steelpan unbroken at 2:10 + short muted metal bar at 0:30 + clean crystal chimes at 2:10
     const fs = SONG_STUDIES.find((s) => s.id === 'study-first-sleep')!;
     expect(fs.bpm).toBe(124);
     expect(fs.sections).toHaveLength(5);
     const fsBars = flattenStudyBars(fs);
     const fsSec1 = fsBars.find((b) => b.sectionIndex === 1)!;
     const fsSec3 = fsBars.find((b) => b.sectionIndex === 3)!;
+    const fsSec4 = fsBars.find((b) => b.sectionIndex === 4)!;
     const glockEvents = arrangeStudyBar(fs, fsSec1.barIndex, fsSec1.chord, fsSec1.arrangement);
     const violinEvents = arrangeStudyBar(fs, fsSec3.barIndex, fsSec3.chord, fsSec3.arrangement);
+    const cadenceEvents = arrangeStudyBar(fs, fsSec4.barIndex, fsSec4.chord, fsSec4.arrangement);
     const metallicBars = glockEvents.filter((e) => e.voice === 'glock');
     expect(metallicBars.length).toBeGreaterThan(0);
     expect(metallicBars.every((e) => e.midi >= 64 && e.midi <= 76 && (e.drive ?? 0) > 0.3)).toBe(true);
     expect(violinEvents.some((e) => e.voice === 'violin')).toBe(true);
+    expect(fsSec4.chord.durationMs).toBe(3870);
+    expect(cadenceEvents.filter((e) => e.voice === 'mallet').length).toBeGreaterThanOrEqual(12);
+    expect(cadenceEvents.some((e) => e.voice === 'glock' && (e.drive ?? 0) === 0)).toBe(true);
 
-    // Moiety Caves plays dry wooden Rosewood Xylophone bursts
+    // 2. All Farewells Are Sudden: pure unbroken strings/brass/harmonium — ZERO piano notes across all bars!
+    const farewells = SONG_STUDIES.find((s) => s.id === 'study-all-farewells')!;
+    expect(farewells.params.pianoMix).toBe(0);
+    for (const b of flattenStudyBars(farewells)) {
+      const ev = arrangeStudyBar(farewells, b.barIndex, b.chord, b.arrangement);
+      expect(ev.filter((e) => e.voice === 'piano' || e.voice === 'mallet' || e.voice === 'pluck')).toHaveLength(0);
+    }
+
+    // 3. Death Shall Have No Dominion: rapid bowed string tremolo & ZERO glockenspiel or steelpan!
+    const death = SONG_STUDIES.find((s) => s.id === 'study-death-dominion')!;
+    expect(death.params.bellMix).toBe(0);
+    expect(death.params.malletMix).toBe(0);
+    for (const b of flattenStudyBars(death)) {
+      const ev = arrangeStudyBar(death, b.barIndex, b.chord, b.arrangement);
+      expect(ev.some((e) => e.voice === 'tremolo')).toBe(true);
+      expect(ev.filter((e) => e.voice === 'glock' || e.voice === 'mallet')).toHaveLength(0);
+    }
+
+    // 4. Moiety Caves: Synth Choir + dry Rosewood Xylophone + Deep Cavern Percussion!
     const moiety = SONG_STUDIES.find((s) => s.id === 'study-moiety-caves')!;
+    expect(moiety.params.choirMix).toBeGreaterThan(0.7);
+    expect(moiety.params.xyloMix).toBeGreaterThan(0.8);
     const moietyBars = flattenStudyBars(moiety);
     const moietyXylo = arrangeStudyBar(moiety, moietyBars[4].barIndex, moietyBars[4].chord, moietyBars[4].arrangement);
+    const moietyRitual = arrangeStudyBar(moiety, moietyBars[8].barIndex, moietyBars[8].chord, moietyBars[8].arrangement);
     expect(moietyXylo.filter((e) => e.voice === 'xylo').length).toBeGreaterThanOrEqual(6);
+    expect(moietyRitual.filter((e) => e.voice === 'pulse').length).toBeGreaterThanOrEqual(3);
 
-    // Midwayer delivers dense flowing felt piano (12+ notes/bar in singing theme & 16+ in ostinato)
+    // 5. Midwayer: 100% diatonic to A minor (ZERO chromatic clashes!) & uniform 4200ms bar tempo across all 4 sections
     const midwayer = SONG_STUDIES.find((s) => s.id === 'study-midwayer')!;
+    const aMinorPcs = new Set([0, 2, 4, 5, 7, 9, 11]);
     const mwBars = flattenStudyBars(midwayer);
+    for (const b of mwBars) {
+      expect(b.chord.durationMs).toBe(4200);
+      const ev = arrangeStudyBar(midwayer, b.barIndex, b.chord, b.arrangement);
+      for (const e of ev) {
+        expect(aMinorPcs.has(((e.midi % 12) + 12) % 12)).toBe(true);
+      }
+    }
     const mwMelody = arrangeStudyBar(midwayer, mwBars[4].barIndex, mwBars[4].chord, mwBars[4].arrangement);
     const mwFlow = arrangeStudyBar(midwayer, mwBars[8].barIndex, mwBars[8].chord, mwBars[8].arrangement);
     expect(mwMelody.filter((e) => e.voice === 'piano').length).toBeGreaterThanOrEqual(12);
     expect(mwFlow.filter((e) => e.voice === 'piano').length).toBeGreaterThanOrEqual(16);
+    expect(stepInScale(60, 'A_minor', -1)).toBe(59); // C4 -> B3 (never Bb3)
+    expect(stepInScale(64, 'A_minor', -2)).toBe(60); // E4 -> C4
 
-    // Atomos I has 4 sections with high harmonium/organ oomph
+    // 6. The Dead Texan: distinct simultaneous block chords (Taco) & 3/4 waltz + soaring violin (La Ballade)
+    const taco = SONG_STUDIES.find((s) => s.id === 'study-taco-de-macque')!;
+    const tacoEv = arrangeStudyBar(taco, 0, taco.sections[0].chords[0], taco.sections[0].arrangement);
+    expect(tacoEv.filter((e) => e.voice === 'piano' && e.timeMs < 150).length).toBeGreaterThanOrEqual(4);
+    const ballade = SONG_STUDIES.find((s) => s.id === 'study-ballade-alain')!;
+    const balladeSec1 = flattenStudyBars(ballade).find((b) => b.sectionIndex === 1)!;
+    const balladeEv = arrangeStudyBar(ballade, balladeSec1.barIndex, balladeSec1.chord, balladeSec1.arrangement);
+    expect(balladeEv.filter((e) => e.voice === 'piano').length).toBeGreaterThanOrEqual(12);
+    expect(balladeEv.some((e) => e.voice === 'violin')).toBe(true);
+
+    // Atomos I preserves 4 sections with high harmonium/organ oomph
     const atomos = SONG_STUDIES.find((s) => s.id === 'study-atomos')!;
     expect(atomos.sections).toHaveLength(4);
 

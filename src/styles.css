@@ -1,7 +1,7 @@
 :root {
   --font-ui: 'Outfit Variable', 'Outfit', system-ui, sans-serif;
-  --font-serif: 'Newsreader Variable', 'Newsreader', Georgia, serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+  --font-serif: 'Outfit Variable', 'Outfit', system-ui, sans-serif;
+  --font-mono: 'Outfit Variable', 'Outfit', 'JetBrains Mono Variable', system-ui, sans-serif;
 
   --bg: #0c0d10;
   --bg-panel: #121318;
@@ -2721,16 +2721,28 @@ input[type='range'].ensemble-range {
 .c2-instruments-card {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .c2-ensemble-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   align-content: start;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(236, 230, 218, 0.16) transparent;
+}
+
+.c2-ensemble-grid .ensemble-card {
+  padding: 7px 9px;
+  gap: 6px;
 }
 
 .c2-acoustics-card {
@@ -2838,8 +2850,14 @@ input[type='range'].ensemble-range {
 .c2-graph-canvas-wrap {
   position: relative;
   width: 100%;
-  height: 158px;
+  height: clamp(205px, 31vh, 360px);
   overflow: hidden;
+}
+
+@media (min-width: 1440px) and (min-height: 820px) {
+  .c2-graph-canvas-wrap {
+    height: clamp(280px, 36vh, 400px);
+  }
 }
 
 .c2-theory-bar {
