@@ -74,7 +74,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   study("study-paris", "paris", "Paris s'enflamme", "Joep Beving", "Henosis", "#d8bc9b",
     "Restless piano figures that thicken over five minutes, then fall away."),
   study("study-noumenon", "noumenon", "Noumenon", "Joep Beving", "Hermetism", "#c2b0d8",
-    "Repeated organ and piano chords, a steady two and three quarter seconds apart, over a slow organ bass."),
+    "Piano chords repeated at a slow, steady beat, with organ and strings held behind them."),
   study("study-dervish", "dervish", "Dervish", "Joep Beving", "Hermetism", "#e0c9a3",
     "Slow, dark piano with a lot of air between the notes. The bass and the line answer each other."),
   study("study-for-steven", "for-steven", "For Steven", "Joep Beving", "Hermetism", "#dec59e",
@@ -104,7 +104,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   study("study-shade-wings", "shade-wings", "They Will Shade Us With Their Wings", "Max Richter", "Songs from Before", "#a9b6cf",
     "A bass scale that descends without end under a fast piano and harp shimmer."),
   study("study-pei", "pei", "Pei", "Hammock", "Columbus", "#9dbbd4",
-    "Volume-swelled guitar and bowed metal around a slow bass, with strings underneath."),
+    "Strings held in wide, bright chords that lean on two or three harmonies, with a low bowed note under them that comes and goes."),
   study("study-bless-morning", "bless-morning", "Bless This Morning Year", "Helios", "Eingya", "#d99270",
     "Soft drums, bass and layered guitars in a short loop: the brightest and most rhythmic piece here."),
 ];

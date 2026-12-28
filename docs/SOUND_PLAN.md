@@ -184,6 +184,12 @@ the real recording instead of a smoothed spectrum.
 
 (First number `score.py`, second `second.py`, one performance each.)
 
-Checks: `score.py` (one judge, used for tuning), `second.py` (another, never tuned against), `strikes.py` (how many
+`heard.py` scores only what James has pointed out by ear: how many notes begin, how fast and how loud, register,
+steps, swells, jumps in loudness, a low end that hits, clicks and roughness. It says in words what is furthest off,
+so read it first when a song sounds wrong. Furthest off on December 28: Atrus' Theme (too few notes), Catherine (James
+likes it, so leave it), A Symphonie Pathetique (too few struck notes) and Paris (too many notes at once).
+
+Checks: `score.py` (one judge, used for tuning), `second.py` (another; no setting was fitted to it, but since build 48 it
+has been used to choose between versions of a song, so its gains since then count for less), `strikes.py` (how many
 notes begin, how fast, how loud), `long.py` (loudness over minutes, roughness, clicks), `breath.py`.
 None of them hears. James does.
