@@ -1,7 +1,7 @@
 import type { VoiceKey } from '../audio/types';
 
 /** 24-unit line icons. */
-const PATHS = {
+export const PATHS = {
   play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 6v12M15.5 6v12', volume: 'M5 9.5h3l4-3.5v12l-4-3.5H5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11', muted: 'M5 9.5h3l4-3.5v12l-4-3.5H5zM16 9.5l5 5M21 9.5l-5 5',
   search: 'M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M15 15l4 4', plus: 'M12 6v12M6 12h12', minus: 'M6 12h12', grip: 'M7 9h10M7 15h10', map: 'M4 7l5-2 6 2 5-2v12l-5 2-6-2-5 2zM9 5v12M15 7v12',
   land: 'M3 18l6-8 4.5 5.5 3-3.500L21 18M17 6.500a1.800 1.800 0 1 0 .01 0', sliders: 'M4 8h9M17 8h3M15 5.8v4.4M4 16h3M11 16h9M9 13.8v4.4', left: 'M14.5 6l-6 6 6 6', right: 'M9.5 6l6 6-6 6', down: 'M6 9.500l6 6 6-6', up: 'M6 14.5l6-6 6 6',

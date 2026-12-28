@@ -1,39 +1,33 @@
 /**
- * The notes of the harmony as small worlds around the moon. Three seats on the inner circle belong to the
- * home chord. A note that belongs there sits on that circle; any other is as far out as it is from home,
- * counted along the circle of fifths. So a chord at home is close and round, and one far away is scattered.
+ * The twelve notes as small worlds around the moon. Each has its own direction, the home note on top and the
+ * others next to the ones they sound closest to (the circle of fifths). A note of the harmony comes in close
+ * and lights up; the rest wait outside. The home chord is golden, so a glance shows how much of it is in play.
  */
-import type { ScoredChord } from './score';
+import { pitchName } from '../audio/naming';
+import { keyHasSharps, type ScoredChord } from './score';
 
-/** `on` and `seat` are 0..1. Distances are in moon radii. */
-export interface Star { angle: number; far: number; on: number; seat: number; home: boolean; bass: boolean }
+/** `on` and `home` are 0..1, `far` is in moon radii. */
+export interface Star { angle: number; far: number; on: number; home: number; bass: boolean; letter: string }
 
 const TAU = Math.PI * 2, mod = (n: number, m = 12): number => ((n % m) + m) % m;
-const FIFTH = TAU / 12;
-export const INNER = 1.9;
-/** Steps of a fifth from the home note, -5..6. */
-const fifths = (pc: number, tonic: number): number => { const f = mod((pc - tonic) * 7); return f > 6 ? f - 12 : f; };
-const apart = (a: number, b: number): number => { const d = mod(a - b); return Math.min(d, 12 - d); };
-
-/** Where a note sits for a harmony: its angle, and how many steps it is from the nearest home note. */
-export function seatOf(pc: number, tonic: number, home: number[]): { angle: number; steps: number } {
-  const f = fifths(pc, tonic);
-  return { angle: f * FIFTH - Math.PI / 2, steps: Math.min(...home.map((h) => apart(f, fifths(h, tonic)))) };
-}
+export const INNER = 2.05, OUTER = 3;
+/** The direction of a note, for a home note. */
+export const angleOf = (pc: number, tonic: number): number => (mod((pc - tonic) * 7) / 12) * TAU - Math.PI / 2;
 
 export class Orbit {
-  readonly stars: Star[] = Array.from({ length: 12 }, () => ({ angle: 0, far: INNER, on: 0, seat: 0, home: false, bass: false }));
+  readonly stars: Star[] = Array.from({ length: 12 }, () => ({ angle: 0, far: OUTER, on: 0, home: 0, bass: false, letter: '' }));
+  private fresh = true;
   /** Lets the notes drift to where the harmony wants them. */
   step(chord: ScoredChord | null, dt: number): void {
     if (!chord) return;
-    const k = 1 - Math.exp(-dt * 2.6);
+    const k = this.fresh ? 1 : 1 - Math.exp(-dt * 2.6), sharps = keyHasSharps(chord.key);
+    this.fresh = false;
     this.stars.forEach((s, pc) => {
-      const { angle, steps } = seatOf(pc, chord.tonic, chord.home), far = INNER + 0.52 * steps, on = chord.step.notes.some((n) => mod(n) === pc) ? 1 : 0, seat = steps === 0 ? 1 : 0;
-      if (s.on < 0.02 && s.seat < 0.02) { s.angle = angle; s.far = far; } // unseen, so it may start in its place
-      let turn = mod(angle - s.angle, TAU);
+      const on = chord.step.notes.some((n) => mod(n) === pc) ? 1 : 0, home = chord.home.includes(pc) ? 1 : 0;
+      let turn = mod(angleOf(pc, chord.tonic) - s.angle, TAU);
       if (turn > Math.PI) turn -= TAU;
-      s.angle += turn * k; s.far += (far - s.far) * k; s.on += (on - s.on) * k; s.seat += (seat - s.seat) * k;
-      s.home = steps === 0;
+      s.angle += turn * k; s.far += ((on ? INNER : OUTER) - s.far) * k; s.on += (on - s.on) * k; s.home += (home - s.home) * k;
+      s.letter = pitchName(pc, sharps);
       if (on) s.bass = mod(chord.step.notes[0]) === pc;
     });
   }

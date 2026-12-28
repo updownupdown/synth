@@ -8,6 +8,7 @@ import type { SynthParams } from '../audio/types';
 import { biomeAt, blendAt, keyAt, nameAt, OWN_SPOTS, placeAt, setOwn, spotOf, type OwnWorld, type Point } from '../land/places';
 import layout from '../land/layout.json';
 import { Land, type Part } from '../land/land';
+import { musicOf } from '../land/players';
 import type { ScoredChord } from '../land/score';
 import { setPlaying } from '../pwa/updates';
 import { arrival, endless, ENDLESS, firstRoute, legsOf, lengthOf, MAX_STAY, MAX_STRAY, MIN_STAY, newStop, onSong, planRoute, quickStop, readRoute, spotAt, starts, stopAt, writeRoute, type Leg, type Quick, type Route, type Settings, type Spot, type Stop } from './route';
@@ -111,15 +112,15 @@ export class Session {
       seen.set(l.stop, k + 1);
       return { group: `${q.id}.${k}`, seed: seedOf(q, k), at: l.at, leave: l.leave, cross: l.cross };
     });
-    const { version, chords } = this.engine.getEvening(), mark = JSON.stringify([parts, this.route.stops.map((q) => [q.x, q.y])]);
+    const { version, chords } = this.engine.getEvening(), played = this.engine.getRoute(), mark = JSON.stringify([parts, this.route.stops.map((q) => [q.x, q.y]), played.map((q) => [q.mix, q.with])]);
     if (mark === this.laid && version === this.read) return;
     this.moved = moved;
     const same = mark === this.laid;
     this.read = version;
     this.laid = mark;
     if (same) { this.land = this.land.over(chords); return; }
-    const { route, legs } = this;
-    this.land = new Land(parts, (t) => { const p = spotAt(route, legs, t); return biomeAt(p.x, p.y); }, chords);
+    const { route, legs } = this, music = musicOf(played);
+    this.land = new Land(parts, (t) => { const p = spotAt(route, legs, t); return biomeAt(p.x, p.y); }, music, chords);
     this.lights = [];
   }
   /** The harmony now, and the ones after it. */

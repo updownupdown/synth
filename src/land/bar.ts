@@ -1,0 +1,30 @@
+/** The line that marks a moment on the land. Where it crosses a hill it says who plays there. */
+import { PATHS } from '../ui/icons';
+import type { Players } from './players';
+import { edgeOf, heightOf, type SceneView } from './scene';
+
+const INK = ['#d3e4dc', '#f6f0e4', '#f6f0e4', '#ffd88f'];
+const shapes = new Map<string, Path2D>();
+const shape = (name: keyof typeof PATHS): Path2D => { let p = shapes.get(name); if (!p) shapes.set(name, p = new Path2D(PATHS[name])); return p; };
+
+/** `strong` is 1 for now and less for a moment being looked at. */
+export function paintBar(c: CanvasRenderingContext2D, v: SceneView, players: Players, x: number, strong: number, names = true): void {
+  const t = v.t + (x - v.now) / v.speed, r = v.h < 420 ? 10 : 12.5, gap = r * 2 + 2, at = INK.map((_, k) => edgeOf(v, k, t));
+  c.globalAlpha = strong; c.strokeStyle = 'rgba(255,250,240,.8)'; c.lineWidth = strong < 1 ? 1.2 : 1.8;
+  c.beginPath(); c.moveTo(x, heightOf(v, 72) - v.px * 3); c.lineTo(x, v.floor + v.px); c.stroke();
+  c.globalAlpha = 1;
+  if (!names) return;
+  const who = INK.map((_, k) => players.who(k, t)), on = [0, 1, 2, 3].filter((k) => who[k]);
+  for (let n = 0; n < 6; n++) for (let i = 0; i + 1 < on.length; i++) { const over = gap - (at[on[i]] - at[on[i + 1]]); if (over > 0) { at[on[i]] += over / 2; at[on[i + 1]] -= over / 2; } }
+  c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `500 ${v.h < 420 ? 11.5 : 13}px "Outfit Variable", system-ui, sans-serif`; c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const k of on) {
+    const p = who[k]!, y = at[k], left = x + r + 8 + c.measureText(p.name).width > v.w - 4, a = strong * Math.min(1, 0.55 + 0.6 * players.loud(k, t));
+    c.globalAlpha = strong; c.fillStyle = 'rgba(18,16,26,.86)'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = a; c.strokeStyle = INK[k]; c.lineWidth = 1.4; c.stroke();
+    const z = (r * 1.34) / 24;
+    c.save(); c.translate(x - 12 * z, y - 12 * z); c.scale(z, z); c.lineWidth = 1.5 / z; c.stroke(shape(p.icon)); c.restore();
+    c.textAlign = left ? 'right' : 'left'; c.shadowColor = 'rgba(12,10,20,.7)'; c.shadowBlur = 5; c.fillStyle = INK[k];
+    c.fillText(p.name, left ? x - r - 7 : x + r + 7, y - r * 0.75); c.shadowBlur = 0;
+  }
+  c.globalAlpha = 1;
+}
