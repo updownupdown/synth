@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { spotAt, wayPoint } from '../journey/route';
+import { wayPoint } from '../journey/route';
 import { fitMap, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
 import { biomeAt, css, MOVE_SPOTS, paletteOf, placeAt, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
 import { Still } from './Still';
@@ -39,7 +39,7 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
     for (let i = 0; i < stops.length - 1; i++) for (let u = i ? 1 : 0; u <= 14; u++) { const [x, y] = wayPoint(stops, i, u / 14); d += `${d ? 'L' : 'M'}${mapX(m, x).toFixed(1)} ${mapY(m, y).toFixed(1)}`; }
     return d;
   }, [stops, m]);
-  const here = s.spot(), still = spotAt(s.route, s.time, false);
+  const here = s.spot(), still = s.stop;
 
   const down = (e: React.PointerEvent, id: string) => {
     if (e.button) return;
@@ -95,7 +95,7 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
           {stops.map((q, i) => {
             const on = picked === q.id, name = placeAt(q.x, q.y).title;
             return (
-              <g key={q.id} className={`pin ${on ? 'on' : ''} ${still.i === i ? 'now' : ''}`} transform={`translate(${X(q.x).toFixed(1)} ${Y(q.y).toFixed(1)})`} role="button" tabIndex={0} aria-label={`Stop ${i + 1}, ${name}. Drag to move it, or use the arrow keys.`} onPointerDown={(e) => down(e, q.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={(e) => nudge(e, q.id)}>
+              <g key={q.id} className={`pin ${on ? 'on' : ''} ${still === i ? 'now' : ''}`} transform={`translate(${X(q.x).toFixed(1)} ${Y(q.y).toFixed(1)})`} role="button" tabIndex={0} aria-label={`Stop ${i + 1}, ${name}. Drag to move it, or use the arrow keys.`} onPointerDown={(e) => down(e, q.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={(e) => nudge(e, q.id)}>
                 <circle r={24} fill="transparent" />
                 <circle className="pin-edge" r={on ? 17.5 : 15} />
                 <circle className="pin-face" r={on ? 15 : 12.5} style={on ? undefined : { fill: css(paletteOf(biomeAt(q.x, q.y))[4]) }} />

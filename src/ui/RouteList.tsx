@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import { spotAt } from '../journey/route';
 import { soundAt } from '../journey/session';
 import { keyAt, keyChange, placeAt, songsAt, type Point } from '../land/places';
 import { DRY_VOICES } from '../audio/worlds';
@@ -9,7 +8,7 @@ import { useSession } from './useSession';
 
 /** The evening as a list. A row opens its stop, its picture plays from there, its handle moves it. */
 export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => void; onAdd: () => void; onSaved: () => void }) {
-  const s = useSession(), { stops } = s.route, now = spotAt(s.route, s.time, false).i, list = useRef<HTMLOListElement>(null), [held, setHeld] = useState<{ from: number; to: number; dy: number } | null>(null), [asking, setAsking] = useState(false);
+  const s = useSession(), { stops } = s.route, now = s.stop, list = useRef<HTMLOListElement>(null), [held, setHeld] = useState<{ from: number; to: number; dy: number } | null>(null), [asking, setAsking] = useState(false);
   const grab = useRef<{ i: number; y: number; h: number } | null>(null);
   const down = (e: React.PointerEvent, i: number) => {
     if (e.button) return;
@@ -86,7 +85,7 @@ function Makeup({ x, y }: { x: number; y: number }) {
 export function StopCard({ id, onBack, onSound }: { id: string; onBack: () => void; onSound: () => void }) {
   const s = useSession(), i = s.route.stops.findIndex((q) => q.id === id), q = s.route.stops[i];
   if (!q) return null;
-  const p = placeAt(q.x, q.y), here = spotAt(s.route, s.time, false).i === i, changed = Object.keys(q.set).length > 0;
+  const p = placeAt(q.x, q.y), here = s.stop === i, changed = Object.keys(q.set).length > 0, part = here && p.study ? s.part(i, p.study.sections) : -1;
   return (
     <div className="card-page">
       <div className="card-head">
@@ -106,9 +105,9 @@ export function StopCard({ id, onBack, onSound }: { id: string; onBack: () => vo
         </div>
       </div>
       <Makeup x={q.x} y={q.y} />
-      {here && s.info?.activeStudyId && p.study?.id === s.info.activeStudyId && (
+      {here && p.study && p.study.sections.length > 1 && (
         <div className="chips" role="group" aria-label="Parts of this piece">
-          {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={`chip ${s.info!.activeSectionIdx === k ? 'on' : ''}`} aria-pressed={s.info!.activeSectionIdx === k} onClick={() => s.engine.jumpToStudySection(k)}>{c.name}</button>)}
+          {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={`chip ${part === k ? 'on' : ''}`} aria-pressed={part === k} onClick={() => s.goPart(i, p.study!.sections, k)}>{c.name}</button>)}
         </div>
       )}
       <div className="row">
@@ -129,7 +128,7 @@ export function PeekCard({ at, onBack, onAdded }: { at: Point; onBack: () => voi
       <div className="card-title"><div><h2>{p.title}</h2><p>{p.sub ? `${p.sub}, ` : ''}{keyAt(x, y).label}</p></div></div>
       <Makeup x={x} y={y} />
       <div className="row">
-        <button type="button" className="btn main" onClick={() => { const i = spotAt(s.route, s.time, false).i; const id = s.addStop(x, y, i); s.go(i + 1); onAdded(id); }}>Play here now</button>
+        <button type="button" className="btn main" onClick={() => { const i = s.stop; const id = s.addStop(x, y, i); s.go(i + 1); onAdded(id); }}>Play here now</button>
         <button type="button" className="btn" onClick={() => onAdded(s.addStop(x, y))}>Add to the end</button>
       </div>
     </div>

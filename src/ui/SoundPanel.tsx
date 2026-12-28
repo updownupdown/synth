@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { SCALE_LIST } from '../audio/harmony';
 import type { ReverbSpace, SynthParams, VoiceKey } from '../audio/types';
 import { DRY_VOICES, TONE_MOODS, VOICE_CREDITS } from '../audio/worlds';
-import { spotAt } from '../journey/route';
 import type { Prefs } from '../journey/session';
 import { placeAt } from '../land/places';
 import { BuildLabel, UpdateDot } from '../pwa/BuildLabel';
@@ -16,7 +15,7 @@ const LEVELS: Array<[keyof SynthParams, string, string]> = [['reverbMix', 'Depth
 
 /** Where a change counts, in words: the stop's own name against the whole evening. */
 export function Reach({ everywhere, onChange }: { everywhere: boolean; onChange: (e: boolean) => void }) {
-  const s = useSession(), i = spotAt(s.route, s.time, false).i, q = s.route.stops[i], name = placeAt(q.x, q.y).title, changed = Object.keys(s.changedAt(everywhere)).length > 0;
+  const s = useSession(), i = s.stop, q = s.route.stops[i], name = placeAt(q.x, q.y).title, changed = Object.keys(s.changedAt(everywhere)).length > 0;
   return (
     <div className="reach">
       <Choice label="Where changes count" items={[['stop', `Only at stop ${i + 1}`], ['all', 'All evening']]} value={everywhere ? 'all' : 'stop'} onChange={(v) => onChange(v === 'all')} />
@@ -29,7 +28,7 @@ export function Reach({ everywhere, onChange }: { everywhere: boolean; onChange:
 }
 
 export function SoundPanel({ half, everywhere, onMore, section, onSection, onSaved }: { half: boolean; everywhere: boolean; onMore: () => void; section: Section; onSection: (s: Section) => void; onSaved: () => void }) {
-  const s = useSession(), p = s.params, i = s.spot().i, own = { ...s.route.all, ...s.route.stops[i]?.set };
+  const s = useSession(), p = s.params, i = s.stop, own = { ...s.route.all, ...s.route.stops[i]?.set };
   const set = <K extends keyof SynthParams>(k: K) => (v: SynthParams[K]) => s.setSound(k, v, everywhere);
   const voice = (key: VoiceKey) => { const v = DRY_VOICES.find((q) => q.key === key)!; return <Bar key={key} label={v.short} icon={key} color={v.color} value={p[key]} onChange={set(key)} changed={key in own} />; };
   const [heard, setHeard] = useState<VoiceKey[] | null>(null);

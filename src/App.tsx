@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { spotAt, starts } from './journey/route';
+import { starts } from './journey/route';
 import { Session } from './journey/session';
 import { biomeAt, css, mixRgb, paletteOf, placeAt, type Point } from './land/places';
 import { UpdateDot } from './pwa/BuildLabel';
@@ -44,7 +44,7 @@ function Strip() {
 }
 
 function LandHead() {
-  const s = useSession(), here = s.spot(), q = s.route.stops[spotAt(s.route, s.time, false).i], p = placeAt(q.x, q.y), going = here.to >= 0 && s.playing ? placeAt(s.route.stops[here.to].x, s.route.stops[here.to].y) : null;
+  const s = useSession(), here = s.spot(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), going = here.to >= 0 && s.playing ? placeAt(s.route.stops[here.to].x, s.route.stops[here.to].y) : null;
   return (
     <div className="land-head">
       <h1>{going ? `To ${going.title}` : p.title}</h1>
@@ -64,7 +64,7 @@ function ChordName({ height, wide, onOpen }: { height: number; wide: boolean; on
 
 function PlayButton({ big }: { big?: boolean }) {
   const s = useSession(), on = s.playing || s.starting;
-  return <button type="button" className={`play ${big ? 'big' : ''} ${s.starting ? 'wait' : ''}`} onClick={() => void s.toggle()} aria-label={on ? 'Pause' : 'Play'}><Icon name={on ? 'pause' : 'play'} size={30} fill={!on} /></button>;
+  return <button type="button" className={`play ${big ? 'big' : ''} ${s.starting ? 'wait' : ''}`} onClick={() => s.toggle()} aria-label={on ? 'Pause' : 'Play'}><Icon name={on ? 'pause' : 'play'} size={30} fill={!on} /></button>;
 }
 
 type List = 'places' | 'saved' | null;
@@ -110,7 +110,7 @@ function Screens() {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (e.key === 'Escape') { setSound('closed'); setList(null); setChord(false); setPicked(null); setPeek(null); }
-      if (e.code === 'Space' && !e.repeat && !el.closest('button,input,select,summary,[role=button],[role=slider]')) { e.preventDefault(); void s.toggle(); }
+      if (e.code === 'Space' && !e.repeat && !el.closest('button,input,select,summary,[role=button],[role=slider]')) { e.preventDefault(); s.toggle(); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);

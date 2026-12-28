@@ -38,6 +38,7 @@ class Heights {
 }
 
 const VOICES = ['#d3e4dc', '#f6f0e4', '#f6f0e4', '#ffd88f'];
+const shine = [1, 1, 1, 1];
 /** Letters sit on the bar at the height of their hills, pushed apart when two are close. */
 function paintBar(c: CanvasRenderingContext2D, v: SceneView, s: Session, top: number, dark: string): void {
   const ys = [0, 1, 2, 3].map((k) => edgeOf(v, k, v.t)), r = v.h < 420 ? 10 : 12.5, gap = r * 2 + 1;
@@ -46,11 +47,16 @@ function paintBar(c: CanvasRenderingContext2D, v: SceneView, s: Session, top: nu
   const at = [...ys];
   for (let n = 0; n < 6; n++) for (let k = 0; k < 3; k++) { const over = gap - (at[k] - at[k + 1]); if (over > 0) { at[k] += over / 2; at[k + 1] -= over / 2; } }
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `600 ${r * 1.18}px "Outfit Variable", system-ui, sans-serif`;
+  // a letter is bright while its note rings and steps back while it rests
+  const ring = new Set(s.engine.getSounding().map((n) => n.midi % 12));
   at.forEach((y, k) => {
-    c.fillStyle = dark; c.beginPath(); c.arc(v.now, y, r, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = VOICES[k]; c.lineWidth = 1.5; c.stroke();
+    const on = !s.playing || ring.has(s.score.class(k, v.t));
+    shine[k] += ((on ? 1 : 0.5) - shine[k]) * 0.12;
+    c.globalAlpha = 1; c.fillStyle = dark; c.beginPath(); c.arc(v.now, y, r, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = shine[k]; c.strokeStyle = VOICES[k]; c.lineWidth = 1.5; c.stroke();
     c.fillStyle = VOICES[k]; c.fillText(s.score.letter(k, v.t), v.now, y + r * 0.08);
   });
+  c.globalAlpha = 1;
 }
 
 /** Where the bar stands and how high the chord name hangs, so the name can be real text above the canvas. */

@@ -56,36 +56,83 @@ export interface Spot {
   /** How far along the way, 0..1. */
   u: number;
 }
+/** One place the music goes to, in evening seconds. The engine is given these as its route. */
+export interface Leg {
+  x: number;
+  y: number;
+  /** The stop it belongs to. */
+  stop: number;
+  /** When it is reached, when it is left, and how long the way there takes. */
+  at: number;
+  leave: number;
+  cross: number;
+}
 
 const near = (s: { x: number; y: number }, p: { x: number; y: number }): boolean => Math.hypot(s.x - p.x, s.y - p.y) < 9;
 export const onSong = (s: { x: number; y: number }): boolean => SONG_SPOTS.some((p) => near(s, p));
+export const mainWorld = (x: number, y: number): number => { const b = biomeAt(x, y); return b.indexOf(Math.max(...b)); };
 
 /** Where the music strolls while it stays: round a world's movements, or in a small loop. A song stays put. */
-function stroll(s: Stop, t: number): Point {
-  if (onSong(s)) return [0, 0];
+function strolls(s: Stop): Point[] {
+  if (onSong(s)) return [];
   const home = WORLD_SPOTS.find((w) => near(s, w));
-  if (home) {
-    const m = MOVE_SPOTS.filter((q) => q.world.id === home.world.id), k = Math.floor(t / 210), a = m[k % m.length], b = m[(k + 1) % m.length], u = smooth((t / 210 - k - 0.64) / 0.36);
-    return [a.x + (b.x - a.x) * u - home.x, a.y + (b.y - a.y) * u - home.y];
-  }
-  return [20 * Math.sin(t / 97), 14 * Math.sin(t / 61)];
+  if (home) return MOVE_SPOTS.filter((q) => q.world.id === home.world.id).map((m) => [m.x, m.y]);
+  return [[s.x, s.y], [s.x + 19, s.y - 8], [s.x + 3, s.y + 16], [s.x - 18, s.y + 2]];
+}
+const STAY = 140, GLIDE = 70;
+
+/** When a stop is reached and left. */
+export const arrival = (r: Route, i: number, st = starts(r)): number => st[i] + (i ? crossing(r, i - 1) / 2 : 0);
+const departure = (r: Route, i: number, st: number[]): number => st[i + 1] - (i < r.stops.length - 1 ? crossing(r, i) / 2 : 0);
+
+/** The whole evening as places in time: every stop, the strolls around it, and a world crossed on the way. */
+export function legsOf(r: Route, drift: boolean): Leg[] {
+  const st = starts(r), out: Leg[] = [];
+  let before = 0;
+  r.stops.forEach((s, i) => {
+    let t = arrival(r, i, st);
+    const end = departure(r, i, st), walk = drift ? strolls(s) : [];
+    out.push({ x: s.x, y: s.y, stop: i, at: t, leave: end, cross: before });
+    for (let k = 1; walk.length && t + STAY + GLIDE + 60 < end; k++) {
+      out[out.length - 1].leave = t + STAY;
+      t += STAY + GLIDE;
+      const [x, y] = walk[k % walk.length];
+      out.push({ x, y, stop: i, at: t, leave: end, cross: GLIDE });
+    }
+    if (i === r.stops.length - 1) return;
+    const c = crossing(r, i), [x, y] = wayPoint(r.stops, i, 0.5), w = mainWorld(x, y), next = r.stops[i + 1];
+    before = c;
+    if (w === mainWorld(s.x, s.y) || w === mainWorld(next.x, next.y) || c < 40) return;
+    // the road leads through a third world, so the music does too
+    out.push({ x, y, stop: i, at: st[i + 1] - 3, leave: st[i + 1] + 3, cross: c / 2 - 3 });
+    before = c / 2 - 3;
+  });
+  return out;
+}
+
+/** The stop we are at, or closest to, after `sec` seconds. */
+export function stopAt(r: Route, sec: number): number {
+  const st = starts(r);
+  let i = 0;
+  while (i < r.stops.length - 1 && sec >= st[i + 1]) i++;
+  return i;
 }
 
 /** Where we are after `sec` seconds of the evening. */
-export function spotAt(r: Route, sec: number, drift: boolean): Spot {
-  const st = starts(r), n = r.stops.length, t = clamp(sec, 0, st[n] - 0.001);
-  let i = 0;
-  while (i < n - 1 && t >= st[i + 1]) i++;
-  if (i < n - 1) { const c = crossing(r, i), from = st[i + 1] - c / 2; if (t > from) { const u = (t - from) / c, [x, y] = wayPoint(r.stops, i, smooth(u)); return { x, y, i, to: i + 1, u }; } }
-  if (i > 0) { const c = crossing(r, i - 1), from = st[i] - c / 2; if (t < from + c) { const u = (t - from) / c, [x, y] = wayPoint(r.stops, i - 1, smooth(u)); return { x, y, i, to: i, u }; } }
-  const s = r.stops[i];
-  if (!drift) return { x: s.x, y: s.y, i, to: -1, u: 0 };
-  const since = t - st[i] - (i ? crossing(r, i - 1) / 2 : 0), left = i < n - 1 ? st[i + 1] - crossing(r, i) / 2 - t : 1e9;
-  const [dx, dy] = stroll(s, since), e = smooth(Math.min(since, left) / 45);
-  return { x: s.x + dx * e, y: s.y + dy * e, i, to: -1, u: 0 };
+export function spotAt(r: Route, legs: Leg[], sec: number): Spot {
+  const st = starts(r), n = r.stops.length, t = clamp(sec, 0, st[n] - 0.001), i = stopAt(r, t);
+  const k = Math.max(0, legs.findLastIndex((l) => l.at - l.cross <= t && l.stop <= i));
+  for (const j of [i, i - 1]) {
+    if (j < 0 || j > n - 2) continue;
+    const c = crossing(r, j), from = st[j + 1] - c / 2;
+    if (t <= from || t >= from + c) continue;
+    // along the road, from wherever the stroll had got to
+    const u = (t - from) / c, e = smooth(u), [x, y] = wayPoint(r.stops, j, e), last = legs.findLast((l) => l.stop === j && l.at <= from) ?? legs[0], s = r.stops[j];
+    return { x: x + (last.x - s.x) * (1 - e), y: y + (last.y - s.y) * (1 - e), i, to: j + 1, u };
+  }
+  const l = legs[k], a = legs[k - 1], u = a && l.cross ? smooth((t - (l.at - l.cross)) / l.cross) : 1;
+  return a && u < 1 && a.stop === l.stop ? { x: a.x + (l.x - a.x) * u, y: a.y + (l.y - a.y) * u, i, to: -1, u: 0 } : { x: l.x, y: l.y, i, to: -1, u: 0 };
 }
-/** When a stop has been reached, counted from the start of the evening. */
-export const arrival = (r: Route, i: number): number => starts(r)[i] + (i ? crossing(r, i - 1) / 2 : 0);
 
 /** A new evening of five stops. `close` keeps each stop near the one before. */
 export function planRoute(close: boolean, from: { x: number; y: number } | null, all: Settings, rnd: () => number = Math.random): Route {
@@ -112,4 +159,3 @@ export function readRoute(raw: unknown): Route | null {
     .map((s) => ({ ...newStop(s.x, s.y, clamp(Math.round(s.min), MIN_STAY, MAX_STAY)), set: s.set && typeof s.set === 'object' ? s.set : {} }));
   return stops.length ? { stops, all: r.all && typeof r.all === 'object' ? r.all : {} } : null;
 }
-export const mainWorld = (x: number, y: number): number => { const b = biomeAt(x, y); return b.indexOf(Math.max(...b)); };

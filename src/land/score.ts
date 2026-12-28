@@ -43,7 +43,7 @@ export function lead(prev: number[] | null, notes: number[]): number[] {
       if (cost < low) { low = cost; best = [bass, a, b, c]; }
     }
   }
-  return best.length ? best : [bass, bass + 12, bass + 19, bass + 24];
+  return best.length ? best : [bass, bass + 12, bass + 24, bass + 36];
 }
 
 const PARENT: Record<string, number> = { major: 0, minor: 3, Dorian: 10, Lydian: 7, Mixolydian: 5, Phrygian: 8, 'harmonic minor': 3 };
@@ -109,4 +109,6 @@ export class Score {
   }
   /** The letter a voice shows at a time. It changes half way up the slope. */
   letter(v: number, time: number): string { return this.at(time - LAG[v])?.letters[v] ?? ''; }
+  /** The pitch class of that letter, 0 = C. */
+  class(v: number, time: number): number { return mod(this.at(time - LAG[v])?.midi[v] ?? 0); }
 }
