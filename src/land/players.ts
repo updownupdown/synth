@@ -13,6 +13,7 @@ import { placeOf, type Score } from './score';
 
 /** The hills from near to far: the bass, the warm held middle, what is struck or plucked, and the high held sounds. */
 export const HILLS = 4;
+const HELD = new Set<Layer['role']>(['pad', 'drone']);
 const STRUCK = new Set<Layer['role']>(['pulse', 'run', 'chords', 'line', 'roll']);
 export function hillOf(l: Pick<Layer, 'role' | 'lo' | 'hi'>): number {
   if (l.role === 'bass' || l.role === 'hits') return 0;
@@ -30,14 +31,14 @@ const nameOf = (l: Layer): string => (l.inst === 'synth' ? SYNTH[l.id.split('-')
 
 /** The one heard most on a hill. */
 export interface Player { name: string; icon: VoiceKey }
-interface Band { loud: number; who: Player | null; quick: number; wave: number }
-const NONE: Band = { loud: 0, who: null, quick: 0, wave: 12 };
+interface Band { loud: number; who: Player | null; quick: number; wave: number; move: number }
+const NONE: Band = { loud: 0, who: null, quick: 0, wave: 12, move: 0.5 };
 
 const GRID = 4, DEEP = 32;
 /** Where a hill lies when nothing plays on it, and how high it can rise. */
 const BASE = [35, 44.5, 54, 62.5], RISE = [14, 14, 11.5, 11];
-/** Harmonies that pass quickly share a wave, so a hill is never shorter than this. */
-const SHORT = 7;
+/** Harmonies that pass quickly share a wave, so a hill is never shorter than this many seconds. */
+const SHORT = [14, 18, 9, 18];
 /** A hill answers a new harmony a little after the one before it, so they never all dip at once. */
 const LAG = [0, 2.4, 0.9, 4.2];
 
@@ -58,23 +59,30 @@ export function musicOf(stops: RouteStop[]): (t: number) => Moment {
 export class Players {
   private readonly seen = new Map<number, Band[]>();
   private readonly of = new WeakMap<Moment, Band[]>();
-  /** Where the waves begin: at harmonies, counted afresh in every place so a change elsewhere never moves them. */
-  private readonly starts: number[] = [];
+  /**
+   * Where the waves of each hill begin: at harmonies, counted afresh in every place so a change elsewhere
+   * never moves them. The bass begins one only when its note changes, and held sounds one for each breath.
+   */
+  private readonly starts: number[][] = SHORT.map(() => []);
   constructor(private readonly moment: (t: number) => Moment, score: Score) {
-    let place = '';
-    for (const c of score.chords) {
-      const p = placeOf(c.uid);
-      if (p !== place || c.at - this.starts[this.starts.length - 1] >= SHORT) this.starts.push(c.at);
-      place = p;
-    }
-    this.starts.push((score.chords[score.chords.length - 1]?.at ?? 0) + 20);
+    const last = score.chords[score.chords.length - 1], end = last ? last.at + last.sec : 20;
+    this.starts.forEach((starts, hill) => {
+      let place = '', bass = -1;
+      for (const c of score.chords) {
+        const p = placeOf(c.uid), fresh = p !== place, breath = moment(c.at).breath;
+        const least = hill % 2 && breath && breath.depth >= 5 ? Math.max(SHORT[hill], breath.every * 0.8) : SHORT[hill];
+        if (fresh || (c.at - starts[starts.length - 1] >= least && (hill !== 0 || c.step.bass !== bass))) { starts.push(c.at); bass = c.step.bass; }
+        place = p;
+      }
+      starts.push(Math.max(end, (starts[starts.length - 1] ?? 0) + 1));
+    });
   }
-  /** The stretch of harmony a moment lies in. */
-  private phrase(t: number): { at: number; sec: number } {
-    const { starts } = this;
+  /** The stretch of music a moment lies in, on one hill. */
+  private phrase(hill: number, t: number): { at: number; sec: number } {
+    const starts = this.starts[hill];
     let a = 0, b = starts.length - 2;
     while (a < b) { const m = (a + b + 1) >> 1; if (starts[m] <= t) a = m; else b = m - 1; }
-    return { at: starts[a], sec: Math.max(1, starts[a + 1] - starts[a]) };
+    return { at: starts[a] ?? 0, sec: Math.max(1, (starts[a + 1] ?? 1) - (starts[a] ?? 0)) };
   }
   /** The same players over other harmonies. */
   over(score: Score): Players { return new Players(this.moment, score); }
@@ -89,14 +97,17 @@ export class Players {
       let top = -60;
       for (const l of m.layers) if (l.role !== 'air' && l.level > -60) { list[hillOf(l)].push(l); top = Math.max(top, l.level); }
       const full = (top - 3) / 2; // half against what else plays, half for what it is
+      const breath = m.breath && m.breath.depth >= 5 ? m.breath.every : 0;
       b = list.map((ls) => {
         if (!ls.length) return NONE;
         const amp = (l: Layer) => 10 ** (l.level / 20), sum = ls.reduce((a, l) => a + amp(l), 0), lead = ls.reduce((a, l) => (l.level > a.level ? l : a));
         const db = 10 * Math.log10(ls.reduce((a, l) => a + amp(l) ** 2, 0)), of = (f: (l: Layer) => number) => ls.reduce((a, l) => a + amp(l) * f(l), 0) / sum;
         return {
           loud: Math.max(0, Math.min(1, 1 - (full - db) / DEEP)), who: { name: nameOf(lead), icon: FAMILY[lead.inst] },
-          quick: of((l) => (l.role === 'pulse' || l.role === 'run' || l.role === 'roll' ? 1 : l.role === 'line' ? 0.7 : l.role === 'chords' ? 0.45 : l.role === 'hits' ? 0.5 : 0)),
-          wave: of((l) => Math.max(5, Math.min(26, l.every || 14))),
+          quick: of((l) => (l.role === 'pulse' || l.role === 'run' ? 1 : l.role === 'line' ? 0.7 : l.role === 'chords' ? 0.45 : l.role === 'hits' ? 0.5 : l.role === 'roll' ? 0.25 : 0)),
+          wave: of((l) => (HELD.has(l.role) ? breath || Math.max(16, Math.min(30, (l.every || 14) * 1.25)) : Math.max(8, Math.min(30, (l.every || 14) * 1.25)))),
+          // a drone lies almost level; what breathes, is bowed or struck rises and falls
+          move: of((l) => (HELD.has(l.role) ? (breath ? Math.min(0.7, 0.35 + m.breath!.depth / 50) : 0.4) : 0.7)),
         };
       });
       this.of.set(m, b);
@@ -114,13 +125,13 @@ export class Players {
   who(hill: number, t: number): Player | null { const b = this.bands(Math.round(t / GRID))[hill]; return b.loud > 0.12 ? b.who : null; }
 
   /**
-   * The line of a hill. It is as high as its players are loud. Each harmony is a wave of it: the bass is
-   * struck and fades, held sounds swell and sink, and quick notes ripple.
+   * The line of a hill. It is as high as its players are loud. The bass is struck and fades each time its
+   * note changes, held sounds lie nearly level or swell as slowly as they breathe, and quick notes ripple.
    */
   height(hill: number, time: number): number {
     const t = time - LAG[hill], loud = this.loud(hill, time);
     if (loud <= 0) return BASE[hill];
-    const { at, sec } = this.phrase(t), u = Math.max(0, Math.min(1, (t - at) / sec)), b = this.bands(Math.round((at + sec / 2) / GRID))[hill], s0 = Math.round(at * 10) + hill * 53;
+    const { at, sec } = this.phrase(hill, t), u = Math.max(0, Math.min(1, (t - at) / sec)), b = this.bands(Math.round((at + sec / 2) / GRID))[hill], s0 = Math.round(at * 10) + hill * 53;
     /** Waves of about `long` seconds, some tall and some low, each leaning a little. It rests at both ends. */
     const waves = (long: number, vary: number, seed: number) => {
       const n = Math.max(1, Math.round(sec / long)), x = u * n, k = Math.min(n - 1, Math.floor(x));
@@ -130,8 +141,8 @@ export class Players {
     if (hill === 0) {
       const up = Math.min(0.42, 3.4 / sec);
       shape = (u < up ? 0.5 - 0.5 * Math.cos((Math.PI * u) / up) : (0.5 + 0.5 * Math.cos((Math.PI * (u - up)) / (1 - up))) ** 1.25) * (1 - 0.6 * hash(s0, 7));
-    } else shape = waves(Math.max(8, b.wave * 1.25), 0.62, 8);
+    } else shape = waves(b.wave, 0.62, 8);
     if (hill === 2 && b.quick > 0.05) shape = shape * (1 - 0.4 * b.quick) + 0.4 * b.quick * waves(3.6 + 2 * hash(s0, 5), 0.7, 9);
-    return BASE[hill] + RISE[hill] * loud ** 1.2 * (0.3 + 0.7 * shape);
+    return BASE[hill] + RISE[hill] * loud ** 1.2 * (1 - b.move + b.move * shape);
   }
 }
