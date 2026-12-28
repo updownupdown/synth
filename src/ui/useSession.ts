@@ -5,7 +5,7 @@ export const SessionContext = createContext<Session | null>(null);
 /** The running evening. The component draws again whenever it changes, about twice a second while playing. */
 export function useSession(): Session {
   const s = useContext(SessionContext)!;
-  useSyncExternalStore(s.subscribe, s.snapshot);
+  useSyncExternalStore(s.subscribe, s.snapshot, s.snapshot);
   return s;
 }
 /** The running evening for things that read it every frame and never need drawing again. */

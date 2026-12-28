@@ -1,9 +1,11 @@
 /**
- * An evening: stops on the map, how long to stay at each, and what was changed there.
+ * Where the music goes: one home, and how far it may wander from there. Out of these two comes a route, which is
+ * what the engine follows. At home alone, or strolling close by, the route is a single stop without an end. From
+ * WIDE on it is a round trip through places inside the ring. Evenings saved by older versions are routes as well.
  * Everything here is arithmetic on time, so the map, the landscape and the sound always agree on where we are.
  */
 import type { SynthParams } from '../audio/types';
-import { BOX, MOVE_SPOTS, movedSpot, nameAt, placeAt, SONG_SPOTS, spotOf, WORLD_SPOTS, type Point } from '../land/places';
+import { BOX, MOVE_SPOTS, movedSpot, nameAt, OWN_SPOTS, placeAt, SONG_SPOTS, spotOf, WORLD_SPOTS, type Point } from '../land/places';
 import { hash } from '../land/sow';
 
 export type Settings = Partial<SynthParams>;
@@ -19,9 +21,11 @@ export interface Stop {
   /** Decides the harmonies here, so a stop keeps its land wherever it goes in the evening. */
   seed: number;
 }
-/** Several stops are a journey. A single one has no end: the music stays there. */
+/** Several stops are a journey. A single one has no end: the music stays there, or strolls around it. */
 export interface Route { stops: Stop[] }
-export const MAX_STRAY = 150;
+/** From this distance on the music travels from place to place, and strolls around home below it. */
+export const WIDE = 200;
+export const MAX_STRAY = WIDE;
 /** Seconds of land laid out for a single stop, before it comes round again. */
 export const ENDLESS = 5400;
 export const endless = (r: Route): boolean => r.stops.length === 1;
@@ -36,6 +40,7 @@ export function newStop(x: number, y: number, min = 12): Stop {
   return { id: `s${Date.now().toString(36)}${(count++).toString(36)}`, x: Math.round(x), y: Math.round(y), ...(at ? { at } : {}), min, stray: /^(song|own):/.test(at ?? '') ? 0 : 60, seed: 1 + Math.floor(Math.random() * 1e6) };
 }
 const at = (id: string, min: number): Stop => { const w = WORLD_SPOTS.find((s) => s.world.id === id)!; return newStop(w.x, w.y, min); };
+/** The evening older versions began with. */
 export const firstRoute = (): Route => ({ stops: [at('cathedral-strings', 17), at('midnight-felt', 12), at('tape-clarinet', 14), at('orbital-steelpan', 15), at('shadowed-vault', 19)] });
 
 /** Seconds from the start of the evening at which each stop begins, and the whole length last. */
@@ -78,8 +83,6 @@ export interface Leg {
   cross: number;
 }
 
-const near = (s: { x: number; y: number }, p: { x: number; y: number }): boolean => Math.hypot(s.x - p.x, s.y - p.y) < 9;
-export const onSong = (s: { x: number; y: number }): boolean => SONG_SPOTS.some((p) => near(s, p));
 
 const STAY = 150, GLIDE = 18;
 /** Where the music has strayed to at the k-th place of a stop. Every third time it is home again. */
@@ -141,31 +144,68 @@ export function spotAt(r: Route, legs: Leg[], sec: number): Spot {
   return a && u < 1 && a.stop === l.stop ? { x: a.x + (l.x - a.x) * u, y: a.y + (l.y - a.y) * u, i, to: -1, u: 0 } : { x: l.x, y: l.y, i, to: -1, u: 0 };
 }
 
-/** A new evening of five stops. `close` keeps each stop near the one before. */
-export function planRoute(close: boolean, from: { x: number; y: number } | null, rnd: () => number = Math.random): Route {
-  const pool = [...MOVE_SPOTS.map((m) => ({ x: m.x, y: m.y })), ...SONG_SPOTS.map((s) => ({ x: s.x, y: s.y }))];
-  const stops: Stop[] = [];
-  let cur = from ?? pool[Math.floor(rnd() * pool.length)];
-  const len = () => 11 + Math.floor(rnd() * 9);
-  stops.push(newStop(cur.x, cur.y, len()));
-  while (stops.length < 5) {
-    const far = (p: Point | { x: number; y: number }) => { const q = Array.isArray(p) ? { x: p[0], y: p[1] } : p; return Math.min(...stops.map((s) => Math.hypot(s.x - q.x, s.y - q.y))); };
-    const ok = pool.filter((p) => { const d = Math.hypot(p.x - cur.x, p.y - cur.y); return far(p) > 60 && (close ? d < 230 : d > 190); });
-    const list = ok.length ? ok : pool.filter((p) => far(p) > 40);
-    cur = list[Math.floor(rnd() * list.length)];
-    stops.push(newStop(cur.x, cur.y, len()));
-  }
-  return { stops };
-}
+// ---- one home, and how far
 
-export type Quick = 'near' | 'far' | 'mix';
-/** One more stop without looking for it: close to the last one, somewhere not visited yet, or between the last one and a song beside it. */
-export function quickStop(r: Route, kind: Quick, rnd: () => number = Math.random): Stop {
-  const last = r.stops[r.stops.length - 1], pool = [...MOVE_SPOTS.map((m) => ({ x: m.x, y: m.y })), ...SONG_SPOTS.map((s) => ({ x: s.x, y: s.y }))];
-  const gap = (p: { x: number; y: number }) => Math.min(...r.stops.map((s) => Math.hypot(s.x - p.x, s.y - p.y))), free = pool.filter((p) => gap(p) > 30);
-  const byLast = [...free].sort((a, b) => Math.hypot(a.x - last.x, a.y - last.y) - Math.hypot(b.x - last.x, b.y - last.y));
-  const list = kind === 'far' ? [...free].sort((a, b) => gap(b) - gap(a)).slice(0, 9) : byLast.slice(0, 7), p = list[Math.floor(rnd() * list.length)] ?? pool[0];
-  return kind === 'mix' ? newStop((last.x + p.x) / 2, (last.y + p.y) / 2) : newStop(p.x, p.y, onSong(p) ? 8 : 12);
+/** The slider's first part, where the music stays home. */
+export const STILL = 0.04;
+/** How far the music may go from home, on the map, for a slider from 0 to 1. */
+export const radiusOf = (far: number): number => (far < STILL ? 0 : 24 + 760 * Math.min(1, far) ** 1.6);
+/** The slider for a distance. */
+export const farOf = (radius: number): number => (radius < 24 ? 0 : clamp(Math.max(STILL, ((radius - 24) / 760) ** (1 / 1.6))));
+
+interface Spotted { x: number; y: number; at: string }
+/** Everything with a name inside the ring. */
+function inside(home: { x: number; y: number }, r: number): Spotted[] {
+  const all: Spotted[] = [
+    ...SONG_SPOTS.map((q) => ({ x: q.x, y: q.y, at: `song:${q.study.song.id}` })),
+    ...MOVE_SPOTS.map((m) => ({ x: m.x, y: m.y, at: `move:${m.world.id}/${m.recipe.id}` })),
+    ...OWN_SPOTS.map((o) => ({ x: o.x, y: o.y, at: `own:${o.id}` })),
+  ];
+  return all.filter((p) => { const d = apart(p, home); return d > 12 && d <= r; });
+}
+const apart = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+/** Places on a round trip, home among them, and the minutes at each. */
+export const ROUND = 8, LEG_MIN = 18;
+const dice = (at: string, seed: number, k = 1): number => hash([...at].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, seed % 9973), k);
+const visit = (p: Spotted, seed: number): Stop => ({ id: `v${seed}.${p.at}`, x: Math.round(p.x), y: Math.round(p.y), at: p.at, min: LEG_MIN, stray: p.at.startsWith('move:') ? 50 : 0, seed: 1 + Math.floor(dice(p.at, seed, 5) * 1e6) });
+
+/** The route for a home and a distance. The same ones always give the same route, so a slider moved and moved back changes nothing. */
+export function wander(home: Stop, far: number, seed: number): Route {
+  const r = radiusOf(far);
+  if (r < WIDE) return { stops: [{ ...home, stray: r }] };
+  // it leans to the outer part of the ring, so that going farther really leads farther
+  const pool = inside(home, r).map((p) => ({ p, rank: dice(p.at, seed) * (1.4 - 0.9 * (apart(p, home) / r)) })).sort((a, b) => a.rank - b.rank).map((q) => q.p);
+  const picks: Spotted[] = [];
+  for (const gap of [110, 70, 45, 25]) for (const p of pool) {
+    if (picks.length >= ROUND - 1) break;
+    if (!picks.includes(p) && apart(p, home) > Math.min(gap, 60) && picks.every((q) => apart(p, q) > gap)) picks.push(p);
+  }
+  return { stops: [{ ...home, stray: 0, min: LEG_MIN }, ...round(home, picks, dice('way', seed) < 0.5).map((p) => visit(p, seed))] };
+}
+/** Puts places in the order of a short round trip, so the way never crosses itself. */
+function round(home: { x: number; y: number }, picks: Spotted[], back: boolean): Spotted[] {
+  const way: Array<{ x: number; y: number }> = [home];
+  for (const p of picks) {
+    let best = 0, add = Infinity;
+    way.forEach((a, i) => { const b = way[(i + 1) % way.length], d = apart(a, p) + apart(p, b) - apart(a, b); if (d < add) { add = d; best = i + 1; } });
+    way.splice(best, 0, p);
+  }
+  for (let again = true, n = 0; again && n < 30; n++) {
+    again = false;
+    for (let i = 1; i < way.length - 1; i++) for (let j = i + 1; j < way.length; j++) {
+      const a = way[i - 1], b = way[i], c = way[j], d = way[(j + 1) % way.length];
+      if (apart(a, c) + apart(b, d) < apart(a, b) + apart(c, d) - 0.01) { way.splice(i, j - i + 1, ...way.slice(i, j + 1).reverse()); again = true; }
+    }
+  }
+  const out = way.slice(1) as Spotted[];
+  return back ? out.reverse() : out;
+}
+/** Another place for one stop of a round trip, in the same part of the way. */
+export function swapped(r: Route, i: number, home: Stop, far: number, rnd: () => number = Math.random): Route {
+  const left = inside(home, radiusOf(far)).filter((p) => !r.stops.some((q) => apart(p, q) < 25));
+  if (i < 1 || !r.stops[i] || !left.length) return r;
+  const a = r.stops[i - 1], b = r.stops[(i + 1) % r.stops.length], near = left.sort((p, q) => apart(a, p) + apart(p, b) - apart(a, q) - apart(q, b)).slice(0, 6);
+  return { stops: r.stops.map((q, k) => (k === i ? visit(near[Math.floor(rnd() * near.length)], 1 + Math.floor(rnd() * 1e6)) : q)) };
 }
 
 /** Reads a stored route, or null when it isn't one. `mine` turns sliders changed at a stop, which older versions allowed, into a world of its own. */
@@ -174,11 +214,11 @@ export function readRoute(raw: unknown, mine?: (name: string, at: Point, set: Se
   if (!r || !Array.isArray(r.stops)) return null;
   const isMap = (o: unknown): o is Settings => !!o && typeof o === 'object';
   const stops = r.stops.filter((s) => Number.isFinite(s?.x) && Number.isFinite(s?.y) && Number.isFinite(s?.min)).slice(0, MAX_STOPS).map((s) => {
-    let [x, y]: Point = r.v === 2 ? (s.at && spotOf(s.at)) || [s.x!, s.y!] : movedSpot(s.x!, s.y!);
+    let [x, y]: Point = (r.v ?? 0) >= 2 ? (s.at && spotOf(s.at)) || [s.x!, s.y!] : movedSpot(s.x!, s.y!);
     const set = { ...(isMap(r.all) ? r.all : {}), ...(isMap(s.set) ? s.set : {}) };
     if (mine && Object.keys(set).length) [x, y] = mine(`My ${placeAt(x, y).title}`, [x, y], set);
     const q = newStop(x, y, clamp(Math.round(s.min!), MIN_STAY, MAX_STAY));
-    return { ...q, ...(Number.isFinite(s.seed) ? { seed: s.seed! } : {}), ...(Number.isFinite(s.stray) ? { stray: clamp(s.stray!, 0, MAX_STRAY) } : {}) };
+    return { ...q, ...(typeof s.id === 'string' ? { id: s.id } : {}), ...(Number.isFinite(s.seed) ? { seed: s.seed! } : {}), ...(Number.isFinite(s.stray) ? { stray: clamp(s.stray!, 0, MAX_STRAY) } : {}) };
   });
   return stops.length ? { stops } : null;
 }

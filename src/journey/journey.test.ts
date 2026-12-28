@@ -3,7 +3,7 @@ import { SONG_STUDIES } from '../audio/studies';
 import { Route as EngineRoute } from '../audio/route';
 import { biomeAt, blendAt, keyAt, MOVE_SPOTS, nameAt, placeAt, setOwn, SONG_SPOTS, WORLD_SPOTS, BOX } from '../land/places';
 import { awayOf, homeOf, keyHasSharps, Score } from '../land/score';
-import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt, strayed, writeRoute, ENDLESS } from './route';
+import { arrival, farOf, firstRoute, legsOf, lengthOf, newStop, radiusOf, readRoute, ROUND, spotAt, stopAt, strayed, swapped, wander, wayPoint, WIDE, writeRoute, ENDLESS } from './route';
 import { soundAt, soundOf, spotFor } from './sound';
 import { VOICE_KEYS } from '../audio/shape';
 import before from '../land/layout-1.json';
@@ -70,18 +70,11 @@ describe('the evening', () => {
     legs.forEach((l, k) => { expect(l.leave).toBeGreaterThan(l.at); expect(e.timeOf(k), `leg ${k}`).toBeCloseTo(l.at, 3); });
     expect(legs[legs.length - 1].leave).toBeCloseTo(lengthOf(r), 6);
   });
-  it('finds one more stop of each kind, never on top of another', () => {
-    for (const kind of ['near', 'far', 'mix'] as const) for (let i = 0; i < 30; i++) {
-      const q = quickStop(r, kind), gap = Math.min(...r.stops.map((s) => Math.hypot(s.x - q.x, s.y - q.y)));
-      expect(gap, kind).toBeGreaterThan(kind === 'mix' ? 10 : 30);
-    }
-  });
   it('works with one short stop, and reads back what it stores', () => {
     const one = { stops: [newStop(100, 100, 2)] };
     expect(spotAt(one, legsOf(one), 119)).toMatchObject({ i: 0, to: -1 });
     expect(readRoute(JSON.parse(JSON.stringify(writeRoute(r))))!.stops.map((s) => [s.x, s.y, s.min])).toEqual(r.stops.map((s) => [s.x, s.y, s.min]));
     expect(readRoute({ stops: [{ x: 'a' }] })).toBeNull();
-    for (const close of [true, false]) { const p = planRoute(close, null); expect(p.stops).toHaveLength(5); expect(starts(p)[5]).toBeGreaterThan(50 * 60); }
   });
 });
 
@@ -95,6 +88,38 @@ describe('staying in one place', () => {
     expect(new Set(l.map((p) => `${p.x},${p.y}`)).size).toBeGreaterThan(5);
     expect(strayed(q, 7)).toEqual(strayed(q, 7));
     expect(legsOf({ stops: [{ ...q, stray: 0 }] })).toHaveLength(1);
+  });
+});
+
+describe('one home, and how far', () => {
+  const homes = [...WORLD_SPOTS, ...SONG_SPOTS].map((w) => newStop(w.x, w.y));
+  it('stays home at the left end, strolls close by, and travels from far enough on', () => {
+    expect([radiusOf(0), radiusOf(0.03)]).toEqual([0, 0]);
+    for (const v of [0.04, 0.2, 0.5, 1]) expect(farOf(radiusOf(v))).toBeCloseTo(v, 6);
+    for (const h of homes) {
+      const still = wander(h, 0, 5), near = wander(h, 0.3, 5);
+      expect(legsOf(still)).toHaveLength(1);
+      expect(near.stops).toHaveLength(1);
+      for (const l of legsOf(near)) expect(Math.hypot(l.x - h.x, l.y - h.y)).toBeLessThanOrEqual(radiusOf(0.3) + 1);
+    }
+  });
+  it('makes a round trip of different places inside the ring, the same each time', () => {
+    for (const h of homes) for (const v of [farOf(WIDE + 1), 0.6, 0.8, 1]) {
+      const r = wander(h, v, 7), key = r.stops.map((q) => q.at ?? 'home');
+      expect(r.stops[0].id).toBe(h.id);
+      expect(r.stops.length).toBeGreaterThan(v > 0.55 ? ROUND - 1 : 3);
+      expect(new Set(key).size).toBe(key.length);
+      for (const q of r.stops) expect(Math.hypot(q.x - h.x, q.y - h.y)).toBeLessThanOrEqual(radiusOf(v) + 1);
+      expect(r.stops.some((q) => Math.hypot(q.x - h.x, q.y - h.y) > Math.min(radiusOf(v), 420) / 2)).toBe(true);
+      expect(wander(h, v, 7)).toEqual(r);
+    }
+  });
+  it('trades one place for another and leaves the rest', () => {
+    const h = homes[0], r = wander(h, 0.7, 3), q = swapped(r, 2, h, 0.7);
+    expect(q.stops.filter((k, i) => k === r.stops[i])).toHaveLength(r.stops.length - 1);
+    expect(r.stops.map((k) => k.at)).not.toContain(q.stops[2].at);
+    expect(swapped(r, 0, h, 0.7)).toBe(r);
+    expect(wayPoint(q.stops, 0, 0)).toEqual([h.x, h.y]);
   });
 });
 

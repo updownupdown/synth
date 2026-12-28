@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_STRAY, wayPoint } from '../journey/route';
+import { wayPoint } from '../journey/route';
 import { fitMap, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
 import { biomeAt, css, MOVE_SPOTS, OWN_SPOTS, paletteOf, placeAt, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
 import { Still } from './Still';
@@ -14,10 +14,10 @@ export function snap(x: number, y: number): Point {
 }
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
-/** The map with the evening's way across it. Numbers drag; the ground stays still. */
-export function MapView({ picked, onPick, peek, onPeek }: { picked: string | null; onPick: (id: string | null) => void; peek: Point | null; onPeek: (p: Point | null) => void }) {
-  const s = useSession(), box = useRef<HTMLDivElement>(null), ground = useRef<HTMLCanvasElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), [drag, setDrag] = useState<string | null>(null);
-  const grab = useRef<{ id: string; dx: number; dy: number; x: number; y: number; moved: boolean; to: Point | null } | null>(null);
+/** The map: home, how far the music may go from it, and the way once that is far enough. A press makes a spot home; the ground stays still. */
+export function MapView({ onHome }: { onHome: () => void }) {
+  const s = useSession(), box = useRef<HTMLDivElement>(null), ground = useRef<HTMLCanvasElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), [drag, setDrag] = useState<Point | null>(null);
+  const grab = useRef<{ dx: number; dy: number; x: number; y: number; to: Point | null } | null>(null);
   useEffect(() => {
     const el = box.current!, watch = new ResizeObserver(() => setSize({ w: Math.round(el.clientWidth), h: Math.round(el.clientHeight) }));
     watch.observe(el);
@@ -33,52 +33,50 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
     paintGround(c, m, document.createElement('canvas'));
   }, [m, size]);
 
-  const X = (x: number) => mapX(m, x), Y = (y: number) => mapY(m, y), { stops } = s.route;
+  const X = (x: number) => mapX(m, x), Y = (y: number) => mapY(m, y), { plan, kept } = s;
+  const now = s.route.stops[s.stop], home: Point = drag ?? [s.home.x, s.home.y], next = s.next(kept ? 12 : 3), key = kept ? kept.id : next.map((q) => q.stop.id).join();
+  const at = Math.max(0, plan.stops.findIndex((q) => q.id === now.id));
+  // a saved evening shows its whole way, and otherwise the next few places are enough
   const way = useMemo(() => {
+    const all = plan.stops, n = all.length;
+    if (n < 2 || drag) return '';
+    const l = kept ? all : Array.from({ length: Math.min(4, n) }, (_, k) => all[(at + k) % n]);
     let d = '';
-    for (let i = 0; i < stops.length - 1; i++) for (let u = i ? 1 : 0; u <= 14; u++) { const [x, y] = wayPoint(stops, i, u / 14); d += `${d ? 'L' : 'M'}${mapX(m, x).toFixed(1)} ${mapY(m, y).toFixed(1)}`; }
+    for (let i = 0; i < l.length - 1; i++) for (let u = i ? 1 : 0; u <= 14; u++) { const [x, y] = wayPoint(l, i, u / 14); d += `${d ? 'L' : 'M'}${mapX(m, x).toFixed(1)} ${mapY(m, y).toFixed(1)}`; }
     return d;
-  }, [stops, m]);
-  const here = s.spot(), still = s.stop;
+  }, [plan, m, at, key, drag]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dots = drag ? [] : (kept ? kept.route.stops : [now, ...next.map((q) => q.stop)]).filter((q) => (kept || Math.hypot(q.x - home[0], q.y - home[1]) > 9));
+  /** Everything a name on the map should stay clear of. */
+  const stops = [...(kept ? [] : [{ x: home[0], y: home[1] }]), ...dots];
+  const here = s.spot();
 
-  const down = (e: React.PointerEvent, id: string) => {
+  const down = (e: React.PointerEvent) => {
     if (e.button) return;
-    const st = stops.find((q) => q.id === id)!, b = box.current!.getBoundingClientRect();
-    grab.current = { id, dx: e.clientX - b.left - X(st.x), dy: e.clientY - b.top - Y(st.y), x: e.clientX, y: e.clientY, moved: false, to: null };
+    const b = box.current!.getBoundingClientRect();
+    grab.current = { dx: e.clientX - b.left - X(s.home.x), dy: e.clientY - b.top - Y(s.home.y), x: e.clientX, y: e.clientY, to: null };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     e.stopPropagation();
   };
   const move = (e: React.PointerEvent) => {
     const g = grab.current;
-    if (!g) return;
-    if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6) return;
-    if (!g.moved) { g.moved = true; setDrag(g.id); onPeek(null); }
+    if (!g || (!g.to && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6)) return;
     const b = box.current!.getBoundingClientRect(), p = mapInv(m, clamp(e.clientX - b.left - g.dx, 14, size.w - 14), clamp(e.clientY - b.top - g.dy, 52, size.h - 14));
     g.to = snap(...p);
-    s.dragStop(g.id, ...g.to);
+    setDrag(g.to);
   };
+  const go = (x: number, y: number) => { s.setHome(Math.round(clamp(x, 10, 830)), Math.round(clamp(y, 30, 700))); onHome(); };
   const up = (e: React.PointerEvent) => {
     const g = grab.current;
     grab.current = null;
     setDrag(null);
-    if (!g) return;
-    if (g.moved && g.to) s.moveStop(g.id, ...g.to);
-    else if (e.type === 'pointerup') { onPeek(null); onPick(picked === g.id ? null : g.id); }
+    if (!g || e.type !== 'pointerup') return;
+    if (g.to) go(...g.to); else go(s.home.x, s.home.y);
   };
-  const tapGround = (e: React.MouseEvent) => {
-    const b = box.current!.getBoundingClientRect(), p = snap(...mapInv(m, e.clientX - b.left, e.clientY - b.top));
-    onPick(null);
-    onPeek([Math.round(clamp(p[0], 10, 830)), Math.round(clamp(p[1], 30, 700))]);
+  const tapGround = (e: React.MouseEvent) => { const b = box.current!.getBoundingClientRect(); go(...snap(...mapInv(m, e.clientX - b.left, e.clientY - b.top))); };
+  const nudge = (e: React.KeyboardEvent) => {
+    const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
+    if (d) { e.preventDefault(); go(s.home.x + d[0], s.home.y + d[1]); }
   };
-  const nudge = (e: React.KeyboardEvent, id: string) => {
-    const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key], st = stops.find((q) => q.id === id)!;
-    if (d) { e.preventDefault(); s.moveStop(id, clamp(st.x + d[0], 10, 830), clamp(st.y + d[1], 30, 700)); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(picked === id ? null : id); }
-  };
-  // the ring: how far the music strays from the stop that is open, or playing
-  const ringed = stops.find((q) => q.id === picked) ?? (s.endless || s.playing ? stops[still] : undefined);
-  const pull = useRef<{ id: string; on: boolean } | null>(null);
-  const reach = (e: React.PointerEvent) => { const q = stops.find((k) => k.id === pull.current!.id)!, b = box.current!.getBoundingClientRect(); return Math.min(MAX_STRAY, Math.hypot(e.clientX - b.left - X(q.x), e.clientY - b.top - Y(q.y)) / m.k); };
-  const moving = drag && stops.find((q) => q.id === drag);
   // names that would sit under a stop move to the other side of it
   const names = WORLD_SPOTS.reduce<{ x: number; y: number; half: number }[]>((l, w) => {
     const half = w.world.name.length * 3.6, x = clamp(X(w.x), 62, size.w - 62);
@@ -110,37 +108,20 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
           </g>
           <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
           {s.own.map((o) => { const at = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} />{at && <text x={at[0]} y={at[1]}>{short(o.name)}</text>}</g>; })}
-          {ringed && ringed.stray > 0 && <circle className="stray" cx={X(ringed.x)} cy={Y(ringed.y)} r={ringed.stray * m.k} pointerEvents="none" />}
-          {peek && <circle className="peek" cx={X(peek[0])} cy={Y(peek[1])} r={11} pointerEvents="none" />}
-          {s.playing && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={15} pointerEvents="none" />}
-          {stops.map((q, i) => {
-            const on = picked === q.id, name = placeAt(q.x, q.y).title;
-            return (
-              <g key={q.id} className={`pin ${on ? 'on' : ''} ${still === i ? 'now' : ''}`} transform={`translate(${X(q.x).toFixed(1)} ${Y(q.y).toFixed(1)})`} role="button" tabIndex={0} aria-label={`Stop ${i + 1}, ${name}. Drag to move it, or use the arrow keys.`} onPointerDown={(e) => down(e, q.id)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={(e) => nudge(e, q.id)}>
-                <circle r={24} fill="transparent" />
-                <circle className="pin-edge" r={on ? 17.5 : 15} />
-                <circle className="pin-face" r={on ? 15 : 12.5} style={on ? undefined : { fill: css(paletteOf(biomeAt(q.x, q.y))[4]) }} />
-                <text y={5}>{i + 1}</text>
-              </g>
-            );
-          })}
-          {ringed && ringed.id === picked && !drag && (() => {
-            const a = X(ringed.x) + (ringed.stray || 26 / m.k) * m.k > size.w - 16 ? Math.PI : 0, d = Math.max(30, ringed.stray * m.k);
-            return (
-              <g className="stray-grip" transform={`translate(${(X(ringed.x) + Math.cos(a) * d).toFixed(1)} ${Y(ringed.y).toFixed(1)})`} aria-hidden="true"
-                onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); pull.current = { id: ringed.id, on: false }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
-                onPointerMove={(e) => { if (pull.current) { pull.current.on = true; s.setStray(ringed.id, reach(e), false); } }}
-                onPointerUp={(e) => { const p = pull.current; if (p?.on) s.setStray(p.id, reach(e)); pull.current = null; }}
-                onPointerCancel={() => { const p = pull.current; pull.current = null; if (p?.on) s.setStray(p.id, stops.find((q) => q.id === p.id)!.stray); }}>
-                <circle r={22} fill="transparent" />
-                <circle className="stray-dot" r={7} />
-              </g>
-            );
-          })()}
-          {s.playing && (here.to >= 0 || Math.hypot(here.x - stops[still].x, here.y - stops[still].y) * m.k > 9) && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={6.5} pointerEvents="none" />}
+          {!kept && s.radius > 0 && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" />}
+          <g className="soon" pointerEvents="none">{dots.map((q) => <circle key={q.id} cx={X(q.x)} cy={Y(q.y)} r={6} style={{ fill: css(paletteOf(biomeAt(q.x, q.y))[4]) }} />)}</g>
+          {s.playing && !drag && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={15} pointerEvents="none" />}
+          {!kept && (
+            <g className="home" transform={`translate(${X(home[0]).toFixed(1)} ${Y(home[1]).toFixed(1)})`} role="button" tabIndex={0} aria-label={`Home, ${placeAt(...home).title}. Drag to move it, or use the arrow keys.`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={nudge}>
+              <circle r={24} fill="transparent" />
+              <circle className="home-face" r={15} />
+              <path d="M-7 .500L0-6 7 .500M-4.800-1V6.500H4.800V-1" />
+            </g>
+          )}
+          {s.playing && !drag && (kept || Math.hypot(here.x - home[0], here.y - home[1]) * m.k > 9) && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={6.5} pointerEvents="none" />}
         </svg>
       )}
-      {moving && <Preview x={moving.x} y={moving.y} left={X(moving.x)} top={Y(moving.y)} w={size.w} />}
+      {drag && <Preview x={drag[0]} y={drag[1]} left={X(drag[0])} top={Y(drag[1])} w={size.w} />}
     </div>
   );
 }

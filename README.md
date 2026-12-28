@@ -8,8 +8,9 @@ the home screen, works offline and updates itself ([docs/PWA.md](docs/PWA.md)).
 
 ## What it does
 
-- **Map:** every studied song and world has a place on it. Set stops for an evening, drag them
-  anywhere, and the music travels between them. A spot between two songs sounds like both. Or stay in one place for as long as you like, with a ring that says how far the music may stray. The songs'
+- **Map:** every studied song and world has a place on it. Press one to make it home.
+  One slider says how far the music may go from there: not at all, close by, or across the whole map, with
+  the way shown on the map. A spot between two songs sounds like both. The songs'
   melodies are not in here, and neither are their recordings.
 - **Landscape:** the land you are in, drawn by the music. Its four hills are the instruments,
   bass in front and high sounds behind, as high as they are loud. The twelve notes circle the moon, and those of the chord light up. Notes that sound lift a bird or a light.

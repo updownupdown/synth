@@ -5,23 +5,27 @@ import { SynthEngine, type EngineStateInfo, type RouteStop, type SoundingNote } 
 import type { Role } from '../audio/core/model';
 import { DEFAULT_PARAMS } from '../audio/params';
 import type { SynthParams } from '../audio/types';
-import { biomeAt, blendAt, keyAt, nameAt, OWN_SPOTS, placeAt, setOwn, spotOf, type OwnWorld, type Point } from '../land/places';
+import { biomeAt, blendAt, keyAt, OWN_SPOTS, placeAt, setOwn, spotOf, WORLD_SPOTS, type OwnWorld, type Point } from '../land/places';
 import layout from '../land/layout.json';
 import { Land, type Part } from '../land/land';
 import { playOf } from '../land/players';
 import type { ScoredChord } from '../land/score';
 import { setPlaying } from '../pwa/updates';
-import { arrival, endless, ENDLESS, firstRoute, legsOf, lengthOf, MAX_STAY, MAX_STRAY, MIN_STAY, newStop, onSong, planRoute, quickStop, readRoute, spotAt, starts, stopAt, writeRoute, type Leg, type Quick, type Route, type Settings, type Spot, type Stop } from './route';
+import { arrival, endless, farOf, firstRoute, legsOf, lengthOf, newStop, radiusOf, readRoute, spotAt, starts, STILL, stopAt, swapped, wander, writeRoute, type Leg, type Route, type Settings, type Spot, type Stop } from './route';
 import { soundOf, spotFor } from './sound';
 
+/** An evening of stops, from when the app still had them. */
 export interface SavedEvening { id: string; name: string; savedAt: number; route: Route }
 /** Preferences of this device. */
 export interface Prefs { fade: boolean; awake: boolean; hide: boolean; notes: boolean; volume: number; muted: boolean }
 
 const KEY = 'synth.evening.v1', SAVED = 'synth.evenings.v1', PREFS = 'synth.prefs.v1', OWN = 'synth.own.v1', ASIDE = 'synth.aside.v1', OLD = 'synth.patches.v3';
+/** What is stored of where the music is. */
+interface Stored { v: number; home: Stop; far: number; dice: number; before: Stop | null; kept: string | null }
 const PREFS0: Prefs = { fade: true, awake: true, hide: true, notes: true, volume: 0.74, muted: false };
 const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
-const write = (k: string, v: unknown): void => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is full or blocked: the evening still plays */ } };
+/** Says whether it worked: storage can be full or blocked, and the music plays all the same. */
+const write = (k: string, v: unknown): boolean => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const readPrefs = (): Prefs => { const p = read(PREFS) as Record<string, unknown> | null, out: Record<string, unknown> = { ...PREFS0 }; for (const k of Object.keys(PREFS0)) if (typeof p?.[k] === typeof out[k]) out[k] = p![k]; return out as unknown as Prefs; };
 
 /** Sliders that belong to the device or the engine, never to a world. */
@@ -36,11 +40,22 @@ const LAYOUT = 1 + JSON.stringify(layout).length + Object.values(layout.songs).r
 const seedOf = (q: Stop, k: number): number => q.seed * 37 + k;
 
 export class Session {
+  /** What the engine follows. It comes from `home` and `far`, or from a saved evening. */
   route: Route;
+  /** Where the music lives. */
+  home: Stop;
+  /** The slider: how far the music may wander from home, 0..1. */
+  far = 0;
+  /** The home before this one. */
+  before: Stop | null = null;
+  /** The saved evening that is playing in place of home. */
+  kept: SavedEvening | null = null;
+  /** While the slider moves: the route it would give. The music waits until the finger lifts. */
+  private planned: Route | null = null;
+  /** Decides which places lie on the way. */
+  private dice = 1 + Math.floor(Math.random() * 1e6);
   prefs: Prefs = readPrefs();
   saved: SavedEvening[] = [];
-  /** The journey that was set aside to stay in one place. */
-  aside: Route | null = null;
   /** Seconds into the evening. */
   time = 0;
   playing = false;
@@ -75,27 +90,54 @@ export class Session {
     this.engine.onNotes = (n) => this.notes(n);
     this.recall();
     const mine = (name: string, at: Point, set: Settings): Point => { const o = this.adopt(name, blendAt(...at).mix, { ...blendAt(...at).with, ...set }); return o ? [o.x, o.y] : at; };
-    this.route = readRoute(read(KEY), mine) ?? firstRoute();
-    this.aside = readRoute(read(ASIDE));
     const list = read(SAVED);
     this.saved = Array.isArray(list) ? (list as SavedEvening[]).flatMap((e) => { const route = readRoute(e?.route, mine); return route ? [{ id: String(e.id), name: String(e.name), savedAt: Number(e.savedAt) || 0, route }] : []; }) : [];
+    const now = read(KEY) as Stored | null, route = readRoute(now, mine), home = now?.v === 3 ? readRoute({ v: 2, stops: [now.home] })?.stops[0] : undefined;
+    if (home) {
+      this.home = home;
+      this.far = Number.isFinite(now!.far) ? Math.max(0, Math.min(1, now!.far)) : 0;
+      this.dice = Number.isFinite(now!.dice) ? now!.dice : this.dice;
+      this.before = readRoute({ v: 2, stops: [now!.before] })?.stops[0] ?? null;
+      this.kept = this.saved.find((e) => e.id === now!.kept) ?? null;
+      // a way with places swapped by hand is kept as it is
+      this.route = this.kept ? this.kept.route : route && !endless(route) && radiusOf(this.far) ? route : wander(home, this.far, this.dice);
+    } else {
+      // an evening of stops from an older version: it joins the saved ones, and its first stop is home
+      const q = route?.stops[0], w = WORLD_SPOTS.find((k) => k.world.id === 'cathedral-strings')!;
+      this.home = q ?? newStop(w.x, w.y);
+      if (route && endless(route)) this.far = farOf(q!.stray);
+      this.keepOld([route, readRoute(read(ASIDE), mine)]);
+      this.route = wander(this.home, this.far, this.dice);
+    }
     this.engine.setParams({ ...this.engine.getParams(), toneMood: 'auto', master: this.gain() });
     this.params = this.engine.setKey('auto');
     this.travel(0, 0);
     // what older versions stored is written back in today's form, once and for all
     this.keep();
-    this.keepSaved();
+    if (this.keepSaved()) try { localStorage.removeItem(ASIDE); } catch { /* it stays, and does no harm */ }
     this.keepOwn();
+  }
+  /** Evenings of stops from an older version, put with the saved ones unless they are there already or nobody made them. */
+  private keepOld(list: Array<Route | null>): void {
+    const mark = (r: Route) => r.stops.map((q) => `${q.at ?? `${q.x},${q.y}`} ${q.min} ${q.stray}`).join(), seen = new Set([firstRoute(), ...this.saved.map((e) => e.route)].map(mark));
+    const day = new Date().toLocaleDateString([], { month: 'short', day: 'numeric' });
+    for (const [i, r] of list.entries()) {
+      if (!r || endless(r) || seen.has(mark(r))) continue;
+      seen.add(mark(r));
+      this.saved = [{ id: `${Date.now().toString(36)}${i}`, name: `Your stops until ${day}`, savedAt: Date.now(), route: r }, ...this.saved];
+    }
   }
 
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   snapshot = (): number => this.version;
   private changed(): void { this.version++; for (const fn of this.listeners) fn(); }
-  private keep(): void { write(KEY, writeRoute(this.route)); }
-  private keepSaved(): void { write(SAVED, this.saved.map((e) => ({ ...e, route: writeRoute(e.route) }))); }
-  private setAside(r: Route | null): void { this.aside = r; write(ASIDE, r && writeRoute(r)); }
+  private keep(): void { write(KEY, { ...(writeRoute(this.route) as object), v: 3, home: this.home, far: this.far, dice: this.dice, before: this.before, kept: this.kept?.id ?? null } satisfies Stored); }
+  private keepSaved(): boolean { return write(SAVED, this.saved.map((e) => ({ ...e, route: writeRoute(e.route) }))); }
   /** One place, for as long as the listener likes. */
   get endless(): boolean { return endless(this.route); }
+
+  /** Only a saved evening can have an end. */
+  get fades(): boolean { return this.prefs.fade && !!this.kept && !this.endless; }
 
   // ---- the land
 
@@ -128,8 +170,12 @@ export class Session {
   coming(n: number): ScoredChord[] { const { score } = this.land, i = score.indexAt(this.clock()); return score.chords.slice(i + 1, i + 1 + n); }
   /** Moves to a moment of the land. */
   visit(t: number): void { this.seek(t); }
-  /** Other harmonies for the stop we are at. */
-  reseed(): void { const id = this.route.stops[this.stop].id; this.edit((l) => l.map((q) => (q.id === id ? { ...q, seed: 1 + Math.floor(Math.random() * 1e6) } : q))); }
+  /** Other harmonies for the place we are at. */
+  reseed(): void {
+    const id = this.route.stops[this.stop].id, seed = 1 + Math.floor(Math.random() * 1e6), f = (q: Stop) => (q.id === id ? { ...q, seed } : q);
+    this.home = f(this.home);
+    this.edit({ stops: this.route.stops.map(f) });
+  }
 
   private hear(i: EngineStateInfo): void {
     this.info = i;
@@ -179,7 +225,7 @@ export class Session {
     });
     const k = Math.max(0, this.legs.findLastIndex((l) => l.at <= time + 0.001));
     this.leaving = true;
-    this.params = this.engine.travel(stops, { from: { stop: k, sec: Math.max(0, time - this.legs[k].at) }, sec, end: this.prefs.fade && !this.endless ? 'fade' : 'loop' });
+    this.params = this.engine.travel(stops, { from: { stop: k, sec: Math.max(0, time - this.legs[k].at) }, sec, end: this.fades ? 'fade' : 'loop' });
     this.leaving = false;
     this.time = time;
     this.lay(time - was);
@@ -224,7 +270,7 @@ export class Session {
     this.playing = false;
     window.clearInterval(this.timer);
   }
-  /** Next and previous on the lock screen go by the evening's stops, not by the strolls between them. */
+  /** Next and previous on the lock screen go by the places on the way, not by the strolls between them. */
   private buttons(): void {
     if (!('mediaSession' in navigator)) return;
     const on = (a: MediaSessionAction, by: number) => { try { navigator.mediaSession.setActionHandler(a, () => { this.where(); const i = this.stop + by; if (this.route.stops[i]) this.go(i); }); } catch { /* not offered here */ } };
@@ -247,94 +293,87 @@ export class Session {
     return k;
   }
   goPart(i: number, sections: Array<{ sec: number }>, k: number): void {
-    const into = sections.slice(0, k).reduce((s, q) => s + q.sec, 0) + 0.1, need = Math.ceil((into + sections[k].sec) / 60) + 2, q = this.route.stops[i];
-    if (q.min < need) this.setMinutes(q.id, need); // stay long enough to hear it
-    this.seek(arrival(this.route, i) + into);
+    this.seek(arrival(this.route, i) + sections.slice(0, k).reduce((s, q) => s + q.sec, 0) + 0.1);
     if (!this.playing) void this.play();
   }
 
-  // ---- building the evening
+  // ---- home, and how far from it
 
-  /** Changes the route but stays where we are: at the same stop, the same time after it began. */
-  private edit(f: (stops: Route['stops']) => Route['stops']): void {
+  /** The distance the slider allows, on the map. */
+  get radius(): number { return radiusOf(this.far); }
+  /** What the slider gives while it moves, and otherwise what plays. */
+  get plan(): Route { return this.planned ?? this.route; }
+  /** The places after this one, and in how many seconds each begins. */
+  next(n: number): Array<{ stop: Stop; i: number; sec: number }> {
+    const { stops } = this.plan, all = stops.length, k = Math.max(0, stops.findIndex((q) => q.id === this.route.stops[this.stop].id)), out = [];
+    if (all < 2) return [];
+    let sec = this.planned ? stops[k].min * 60 : starts(this.route)[k + 1] - this.time;
+    for (let j = 1; j <= Math.min(n, this.fades ? all - 1 - k : all - 1); j++) { const i = (k + j) % all; out.push({ stop: stops[i], i, sec }); sec += stops[i].min * 60; }
+    return out;
+  }
+
+  /** Changes the route but stays where we are: at the same place, the same time after it began. Where that place is gone, home begins. */
+  private edit(route: Route): void {
     this.where();
-    const i0 = this.stop, id = this.route.stops[i0].id, into = this.time - starts(this.route)[i0];
-    const alone = this.endless;
-    this.route = { stops: f(this.route.stops) };
-    const kept = this.route.stops.findIndex((q) => q.id === id), i = kept < 0 ? Math.min(i0, this.route.stops.length - 1) : kept;
-    // where the stop itself was taken out, the next one begins
-    this.travel(kept < 0 ? arrival(this.route, i) + 0.01 : starts(this.route)[i] + (alone && !this.endless ? Math.min(into, 60) : Math.min(into, (this.endless ? ENDLESS : this.route.stops[i].min * 60) - 5)), this.playing ? 1.25 : 0);
+    const id = this.route.stops[this.stop].id, into = this.time - starts(this.route)[this.stop];
+    this.route = route;
+    const i = route.stops.findIndex((q) => q.id === id), st = starts(route), long = i < 0 ? 0 : st[i + 1] - st[i];
+    this.travel(i < 0 ? 0.01 : st[i] + (into < long - 60 ? into : 60), this.playing ? 1.25 : 0);
     this.keep();
     this.changed();
   }
-  /** While a finger drags: the map and the preview follow, the music waits for the end. */
-  dragStop(id: string, x: number, y: number): void {
-    this.route = { stops: this.route.stops.map((s) => (s.id === id ? { ...s, x, y } : s)) };
-    this.changed();
-  }
-  moveStop(id: string, x: number, y: number): void {
-    const p = { x: Math.round(x), y: Math.round(y) };
-    this.edit((l) => l.map((s) => (s.id === id ? { ...s, ...p, at: nameAt(p.x, p.y) } : s)));
-  }
-  /** The ring around a stop. `done` when the finger lets go. */
-  setStray(id: string, stray: number, done = true): void {
-    const v = Math.round(Math.max(0, Math.min(MAX_STRAY, stray))), f = (l: Stop[]) => l.map((s) => (s.id === id ? { ...s, stray: v < 10 ? 0 : v } : s));
-    if (done) this.edit(f); else { this.route = { stops: f(this.route.stops) }; this.changed(); }
-  }
-  /** Plays one place and nothing else, until something else is chosen. */
-  stay(x: number, y: number): string {
-    const s = newStop(x, y);
-    if (!this.endless) { this.where(); this.left = this.time; this.setAside(this.route); }
-    this.replace({ stops: [s] });
-    if (!this.playing) void this.play();
-    return s.id;
-  }
-  /** Back to the journey that was set aside, where it was left. */
-  resume(): void { const r = this.aside; if (!r) return; this.setAside(null); this.replace(r, Math.min(this.left, lengthOf(r) - 1)); this.left = 0; }
-  private left = 0;
-  addStop(x: number, y: number, after = this.route.stops.length - 1): string {
-    const s = newStop(x, y, onSong({ x, y }) ? 8 : 12);
-    this.edit((l) => [...l.slice(0, after + 1), s, ...l.slice(after + 1)]);
-    return s.id;
-  }
-  quick(kind: Quick): string { const s = quickStop(this.route, kind); this.edit((l) => [...l, s]); return s.id; }
-  /** The stop taken out last, for a while, so it can come back. */
-  removed: { stop: Stop; at: number } | null = null;
-  private forgetting = 0;
-  removeStop(id: string): void {
-    const at = this.route.stops.findIndex((s) => s.id === id);
-    if (at < 0 || this.route.stops.length < 2) return;
-    this.removed = { stop: this.route.stops[at], at };
-    window.clearTimeout(this.forgetting);
-    this.forgetting = window.setTimeout(() => { this.removed = null; this.changed(); }, 12_000);
-    this.edit((l) => l.filter((s) => s.id !== id));
-  }
-  putBack(): void {
-    const r = this.removed;
-    if (!r) return;
-    this.removed = null;
-    this.edit((l) => [...l.slice(0, r.at), r.stop, ...l.slice(r.at)]);
-  }
-  setMinutes(id: string, min: number): void { this.edit((l) => l.map((s) => (s.id === id ? { ...s, min: Math.max(MIN_STAY, Math.min(MAX_STAY, min)) } : s))); }
-  reorder(from: number, to: number): void { this.edit((l) => { const n = [...l], [s] = n.splice(from, 1); n.splice(to, 0, s); return n; }); }
-  newEvening(close: boolean): void {
-    this.setAside(null);
-    this.replace(planRoute(close, close ? this.route.stops[this.stop] : null));
-  }
-  private replace(r: Route, from = 0): void {
-    this.removed = null;
+  private replace(r: Route): void {
+    this.planned = null;
     this.route = r;
-    this.travel(from, this.playing ? 1.75 : 0);
+    this.travel(0, this.playing ? 1.75 : 0);
     this.keep();
     this.changed();
   }
-  save(name: string): void {
-    this.saved = [{ id: Date.now().toString(36), name, savedAt: Date.now(), route: structuredClone(this.route) }, ...this.saved].slice(0, 50);
-    this.keepSaved();
-    this.changed();
+  /** Makes a spot home and goes there. The slider keeps its place. */
+  setHome(x: number, y: number): void {
+    if (this.kept || Math.hypot(x - this.home.x, y - this.home.y) > 1) { this.settleAt(newStop(x, y)); return; }
+    if (this.stop) this.go(0); else if (!this.playing) void this.play();
   }
-  load(id: string): void { const e = this.saved.find((q) => q.id === id), r = e && readRoute(writeRoute(structuredClone(e.route))); if (r) { this.setAside(null); this.replace(r); } }
-  forget(id: string): void { this.saved = this.saved.filter((q) => q.id !== id); this.keepSaved(); this.changed(); }
+  private settleAt(q: Stop): void {
+    if (!this.kept || q.id !== this.home.id) this.before = this.home;
+    this.kept = null;
+    this.home = q;
+    this.replace(wander(q, this.far, this.dice));
+    if (!this.playing) void this.play();
+  }
+  /** Back to the home before this one, or from a saved evening to home. */
+  back(): void { const q = this.kept ? this.home : this.before; if (q) this.settleAt(q); }
+  /** The slider. Until `done` only the picture follows, and the music goes on as it was. */
+  setFar(v: number, done = true): void {
+    const far = v < STILL ? 0 : Math.min(1, v);
+    if (far === this.far && !(done && this.planned)) return;
+    this.far = far;
+    const r = wander(this.home, far, this.dice);
+    if (!done) { this.planned = r; this.changed(); return; }
+    this.planned = null;
+    this.edit(r);
+  }
+  /** Something else for one place on the way. */
+  swap(i: number): void { if (i !== this.stop) this.edit(swapped(this.route, i, this.home, this.far)); }
+  /** Another way through other places. */
+  another(): void { this.dice = 1 + Math.floor(Math.random() * 1e6); this.edit(wander(this.home, this.far, this.dice)); }
+
+  // ---- evenings from when the app had stops
+
+  load(id: string): void {
+    const e = this.saved.find((q) => q.id === id);
+    if (!e) return;
+    const q = e.route.stops[0];
+    if (endless(e.route)) { this.far = farOf(q.stray); this.settleAt({ ...q }); return; }
+    this.kept = e;
+    this.replace(e.route);
+    if (!this.playing) void this.play();
+  }
+  forget(id: string): void {
+    this.saved = this.saved.filter((q) => q.id !== id);
+    this.keepSaved();
+    if (this.kept?.id === id) this.back(); else this.changed();
+  }
 
   // ---- worlds of one's own
 
@@ -363,16 +402,18 @@ export class Session {
     this.place(id);
     return OWN_SPOTS.find((o) => o.id === id)!;
   }
-  /** A new world that begins as a copy of a spot. A stop given here becomes that world. */
-  makeOwn(x: number, y: number, stop?: string): OwnWorld | null {
+  /** A new world that begins as a copy of a spot. It becomes home, so it is heard while it changes. */
+  makeOwn(x: number, y: number): OwnWorld | null {
     const b = blendAt(x, y), p = placeAt(x, y), o = this.adopt(p.own ? p.own.name : `My ${p.title}`, b.mix, b.with);
     if (!o) return null;
     this.keepOwn();
-    if (stop) this.moveStop(stop, o.x, o.y); else this.changed();
+    this.setHome(o.x, o.y);
     return o;
   }
-  /** Stops at a world follow it when it finds a new place. */
-  private follow(id: string): void { const p = spotOf(`own:${id}`); if (p) for (const r of [this.route, this.aside, ...this.saved.map((e) => e.route)]) r?.stops.forEach((q) => { if (q.at === `own:${id}`) { q.x = p[0]; q.y = p[1]; } }); }
+  /** Everything that remembers a place: the way, home, the home before, and the saved evenings. */
+  private stopsAt(id: string): Stop[] { return [...this.route.stops, this.home, ...(this.before ? [this.before] : []), ...this.saved.flatMap((e) => e.route.stops)].filter((q) => q.at === `own:${id}`); }
+  /** They follow a world when it finds a new place. */
+  private follow(id: string): void { const p = spotOf(`own:${id}`); if (p) for (const q of this.stopsAt(id)) { q.x = p[0]; q.y = p[1]; } }
   isHere(id: string): boolean { return this.route.stops[this.stop].at === `own:${id}`; }
   soundOfOwn(o: OwnWorld): SynthParams { return { ...soundOf(o.mix), ...o.set }; }
   /** One slider of a world. It is heard at once when the music is there; the map learns of it when the finger rests. */
@@ -385,14 +426,13 @@ export class Session {
   }
   private settle(id: string): void {
     this.place(id); this.follow(id); this.keepOwn(); this.keep(); this.keepSaved();
-    if (this.aside) this.setAside(this.aside);
     this.where(); this.travel(this.time, 0.5); this.changed();
   }
   renameOwn(id: string, name: string): void { setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, name: name.slice(0, 40) } : o))); this.keepOwn(); this.changed(); }
-  /** Its stops stay where they are and sound like the map there. */
+  /** What was at it stays where it is and sounds like the map there. */
   removeOwn(id: string): void {
     setOwn(OWN_SPOTS.filter((o) => o.id !== id));
-    for (const r of [this.route, this.aside, ...this.saved.map((e) => e.route)]) r?.stops.forEach((q) => { if (q.at === `own:${id}`) delete q.at; });
+    for (const q of this.stopsAt(id)) delete q.at;
     this.keepOwn(); this.keep(); this.keepSaved();
     this.where(); this.travel(this.time, this.playing ? 1.25 : 0); this.changed();
   }
@@ -414,5 +454,5 @@ export class Session {
   }
   keyLabel(): string { const s = this.spot(); return this.chord()?.key ?? keyAt(s.x, s.y).label; }
 
-  dispose(): void { window.clearInterval(this.timer); window.clearTimeout(this.later); window.clearTimeout(this.forgetting); this.engine.dispose(); setPlaying(false); }
+  dispose(): void { window.clearInterval(this.timer); window.clearTimeout(this.later); this.engine.dispose(); setPlaying(false); }
 }
