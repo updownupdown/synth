@@ -58,7 +58,7 @@ export function LandView(props: LandProps) {
     const el = ref.current!, c = el.getContext('2d', { alpha: false })!, spare = document.createElement('canvas');
     let w = 0, h = 0, dpr = 1, raf = 0, last = 0, active = performance.now(), free = 0, rest = -1, seen = -1;
     let land = s.land, view = s.clock(), trip: Trip | null = null, morph: { from: Land; moved: number; at: number } | null = null;
-    let away = land.score.at(view)?.away ?? 0, pulse = 0, shown = '', looked = '';
+    let away = land.score.at(view)?.away ?? 0, evening = s.time / s.total, pulse = 0, shown = '', looked = '';
     let aim: number | null = null, held = false;
     const shine = [1, 1, 1, 1], calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     const size = () => {
@@ -74,7 +74,7 @@ export function LandView(props: LandProps) {
     window.addEventListener('pointerdown', wake, { passive: true });
 
     // ---- pressing and dragging: a second line shows what plays there, and letting go goes there
-    const spotOf = (e: PointerEvent) => { const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return { x, on: y > free * 0.5 && y < free }; };
+    const spotOf = (e: PointerEvent) => { const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return { x, on: y > free * 0.47 && y < free }; };
     const down = (e: PointerEvent) => {
       const p = spotOf(e);
       if (e.button || !live.current.open() || !(p.on || Math.abs(p.x - barAt(w)) < 16)) return;
@@ -133,12 +133,13 @@ export function LandView(props: LandProps) {
       const wide = w >= 640, speed = speedAt(w), px = free * 0.0089, floor = free * 0.915, bar = barAt(w), here = trip ? target : view, chord = land.score.at(here);
       if (chord && chord.uid !== shown) { if (shown) pulse = 1; shown = chord.uid; live.current.onChord(chord); }
       pulse *= Math.exp(-dt * 1.5);
+      evening += (s.time / s.total - evening) * (1 - Math.exp(-dt * 2.2));
       away += ((chord?.away ?? 0) - away) * (1 - Math.exp(-dt * 3.2));
       const k = morph ? Math.min(1, (now - morph.at) / 1300) : 1, look = morph && k < 1 ? new Morph(morph.from, land, morph.moved, ease(k)) : still(land);
       if (k >= 1) morph = null;
       const v: SceneView = {
         w, h: free, now: bar, t: a, live: now / 1000, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: look.pitch, biome: look.biome, seen: (x, y) => look.seen(x, y),
-        away, evening: s.time / s.total, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, here - s.struck) * 0.8), pulse,
+        away, evening, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, here - s.struck) * 0.8), pulse,
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (mix < 1) paintScene(c, v);
