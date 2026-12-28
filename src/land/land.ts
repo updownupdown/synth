@@ -1,0 +1,71 @@
+/** The whole land of an evening: its hills, what stands on them and whose country it is, at any moment. */
+import { writeEvening, type EveningChord, type Part } from '../journey/evening';
+import { Score } from './score';
+import { sow, type Thing } from './sow';
+
+const STEP = 0.25, BEFORE = 120;
+export interface Seen { thing: Thing; alpha: number }
+
+export class Land {
+  readonly score: Score;
+  private readonly things: Thing[];
+  private readonly near = new Map<number, number[]>();
+  constructor(parts: Part[], private readonly country: (t: number) => number[], readonly chords: EveningChord[] = writeEvening(parts), like?: Land) {
+    this.score = new Score(chords);
+    if (like) { this.things = like.things; return; }
+    this.things = parts.flatMap((p, i) => {
+      const next = parts[i + 1], from = p.at - p.cross / 2 - (i ? 0 : 60), to = next ? next.at - next.cross / 2 : p.leave + 150;
+      return sow(p.group, p.seed, from, to, (t) => this.biome(t), (v, t) => this.score.pitch(v, t));
+    }).sort((a, b) => a.t - b.t);
+  }
+  /** The same land over other harmonies: everything stays where it stands. */
+  over(chords: EveningChord[]): Land { return new Land([], this.country, chords, this); }
+  /** Whose country it is at a time, to the nearest two seconds. */
+  biome(t: number): number[] {
+    const k = Math.round(t / 2);
+    let b = this.near.get(k);
+    if (!b) { b = this.country(k * 2); this.near.set(k, b); }
+    return b;
+  }
+  /** The height of a hill, in pitch. Rounded a little, so no slope ends in a corner. */
+  pitch = (v: number, t: number): number => {
+    const q = Math.max(0, (t + BEFORE) / STEP), i = Math.floor(q), f = q - i;
+    return this.height(v, i) * (1 - f) + this.height(v, i + 1) * f;
+  };
+  private readonly heights = [0, 1, 2, 3].map(() => new Map<number, number>());
+  private height(v: number, i: number): number {
+    let h = this.heights[v].get(i);
+    if (h === undefined) {
+      const t = i * STEP - BEFORE, p = (d: number) => this.score.pitch(v, t + d);
+      h = (p(-1.6) + 2 * p(-0.8) + 3 * p(0) + 2 * p(0.8) + p(1.6)) / 9;
+      this.heights[v].set(i, h);
+    }
+    return h;
+  }
+  between(a: number, b: number): Thing[] {
+    let lo = 0, hi = this.things.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (this.things[m].t < a) lo = m + 1; else hi = m; }
+    let e = lo;
+    while (e < this.things.length && this.things[e].t <= b) e++;
+    return this.things.slice(lo, e);
+  }
+}
+
+const mixed = (a: number[], b: number[], k: number): number[] => a.map((v, i) => v + (b[i] - v) * k);
+
+/** A land on its way to becoming another. `moved` is how much later the same spot lies in the new one. */
+export class Morph {
+  constructor(readonly from: Land, readonly to: Land, readonly moved: number, readonly k: number) {}
+  pitch = (v: number, t: number): number => this.from.pitch(v, t - this.moved) * (1 - this.k) + this.to.pitch(v, t) * this.k;
+  biome = (t: number): number[] => mixed(this.from.biome(t - this.moved), this.to.biome(t), this.k);
+  seen(a: number, b: number): Seen[] {
+    const now = this.to.between(a, b), was = this.from.between(a - this.moved, b - this.moved);
+    const same = (p: Thing, q: Thing, d: number) => p.kind === q.kind && Math.abs(p.t - q.t - d) < 0.5;
+    const old = new Map(was.map((q) => [q.key, q])), next = new Map(now.map((q) => [q.key, q]));
+    return [
+      ...now.map((thing) => { const o = old.get(thing.key); return { thing, alpha: o && same(thing, o, this.moved) ? 1 : this.k }; }),
+      ...was.filter((o) => { const q = next.get(o.key); return !(q && same(q, o, this.moved)); }).map((o) => ({ thing: { ...o, t: o.t + this.moved }, alpha: 1 - this.k })),
+    ];
+  }
+}
+export const still = (l: Land): Pick<Morph, 'pitch' | 'biome' | 'seen'> => ({ pitch: l.pitch, biome: (t) => l.biome(t), seen: (a, b) => l.between(a, b).map((thing) => ({ thing, alpha: 1 })) });

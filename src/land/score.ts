@@ -4,14 +4,16 @@
  */
 import { pitchName } from '../audio/naming';
 import type { PlannedChordStep } from '../audio/types';
+import type { EveningChord } from '../journey/evening';
 
 export interface ScoredChord {
   uid: string;
-  /** Start and length on the landscape's own clock, in seconds. */
+  /** Start and length in seconds of the evening. */
   at: number;
   sec: number;
   symbol: string;
   key: string;
+  step: PlannedChordStep;
   /** Four pitches, lowest first, and their letters. */
   midi: number[];
   letters: string[];
@@ -60,40 +62,26 @@ export const awayOf = (roman: string): number => { const f = mod((STEPS[roman.to
 
 const smooth = (t: number): number => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 /** Upper voices follow the lower ones a little later, as separate players do. */
-const LAG = [0, 0.3, 0.6, 0.9];
+const LAG = [0, 0.35, 0.7, 1.05];
+const SLOPE = 3.4;
 
+/** The whole evening's harmony. It never changes: another evening is another score. */
 export class Score {
-  chords: ScoredChord[] = [];
-  /** Goes up whenever the chords change. */
-  version = 0;
-
-  /** `head` is when the first step began. Everything before it is kept as the land already passed. */
-  update(steps: PlannedChordStep[], head: number): void {
-    if (!steps.length) return;
-    const known = new Map(this.chords.map((c) => [c.uid, c]));
-    const past = this.chords.filter((c) => c.at < head - 0.05 && c.uid !== steps[0].uid && c.at > head - 90);
-    const next: ScoredChord[] = [];
-    let at = head;
-    let prev = past[past.length - 1]?.midi ?? null;
-    for (const s of steps) {
-      const old = known.get(s.uid);
-      const midi = old && old.symbol === s.symbol ? old.midi : lead(prev, s.notes);
-      const sharps = keyHasSharps(s.key);
-      next.push({ uid: s.uid, at, sec: s.seconds, symbol: s.symbol, key: s.key, midi, letters: midi.map((m) => pitchName(m, sharps)), away: awayOf(s.roman) });
+  readonly chords: ScoredChord[];
+  constructor(list: EveningChord[]) {
+    let prev: number[] | null = null, group = '';
+    this.chords = list.map((c) => {
+      if (c.group !== group) { prev = null; group = c.group; } // each place starts afresh, so a change elsewhere never reaches it
+      const midi = lead(prev, c.step.notes), sharps = keyHasSharps(c.step.key);
       prev = midi;
-      at += s.seconds;
-    }
-    const same = this.chords.length === past.length + next.length && next.every((c, i) => { const o = this.chords[past.length + i]; return o.uid === c.uid && Math.abs(o.at - c.at) < 0.04; });
-    if (same) return;
-    if (past.length) past[past.length - 1].sec = head - past[past.length - 1].at;
-    this.chords = [...past, ...next];
-    this.version++;
+      return { uid: c.id, at: c.at, sec: c.sec, symbol: c.step.symbol, key: c.step.key, step: c.step, midi, letters: midi.map((m) => pitchName(m, sharps)), away: awayOf(c.step.roman) };
+    });
   }
 
   indexAt(t: number): number {
-    let i = 0;
-    while (i < this.chords.length - 1 && this.chords[i + 1].at <= t) i++;
-    return i;
+    let a = 0, b = this.chords.length - 1;
+    while (a < b) { const m = (a + b + 1) >> 1; if (this.chords[m].at <= t) a = m; else b = m - 1; }
+    return a;
   }
   at(t: number): ScoredChord | null { return this.chords[this.indexAt(t)] ?? null; }
 
@@ -102,7 +90,7 @@ export class Score {
     const t = time - LAG[v], i = this.indexAt(t), c = this.chords[i];
     if (!c) return [41, 53, 60, 67][v];
     const a = this.chords[i - 1], b = this.chords[i + 1];
-    const half = (x: ScoredChord, y: ScoredChord) => Math.min(2.2, 0.46 * x.sec, 0.46 * y.sec);
+    const half = (x: ScoredChord, y: ScoredChord) => Math.min(SLOPE, 0.48 * x.sec, 0.48 * y.sec);
     if (b) { const w = half(c, b); if (t > b.at - w) return c.midi[v] + (b.midi[v] - c.midi[v]) * smooth((t - b.at + w) / (2 * w)); }
     if (a) { const w = half(a, c); if (t < c.at + w) return a.midi[v] + (c.midi[v] - a.midi[v]) * smooth((t - c.at + w) / (2 * w)); }
     return c.midi[v];

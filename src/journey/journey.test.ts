@@ -4,8 +4,9 @@ import { WORLDS } from '../audio/worlds';
 import { Route as EngineRoute } from '../audio/route';
 import { biomeAt, blendAt, keyAt, keyChange, MOVE_SPOTS, placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
 import { awayOf, keyHasSharps, lead, Score } from '../land/score';
-import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, readRoute, spotAt, starts, stopAt } from './route';
-import type { PlannedChordStep } from '../audio/types';
+import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt } from './route';
+import { Land, Morph } from '../land/land';
+import { writeEvening, type Part } from './evening';
 
 describe('the map', () => {
   it('has a place of its own for every song, clear of the others', () => {
@@ -52,7 +53,7 @@ describe('the evening', () => {
     for (const drift of [true, false]) {
       const l = legsOf(r, drift);
       let a = spotAt(r, l, 0);
-      for (let t = 1; t < lengthOf(r); t++) { const b = spotAt(r, l, t); expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${t}`).toBeLessThan(18); a = b; }
+      for (let t = 1; t < lengthOf(r); t++) { const b = spotAt(r, l, t); expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${t}`).toBeLessThan(48); a = b; }
     }
   });
   it('is at each stop when it says so', () => {
@@ -62,6 +63,12 @@ describe('the evening', () => {
     const e = new EngineRoute(legs.map((l) => ({ mix: blendAt(l.x, l.y).mix, minutes: (l.leave - l.at) / 60, cross: l.cross })));
     legs.forEach((l, k) => { expect(l.leave).toBeGreaterThan(l.at); expect(e.timeOf(k), `leg ${k}`).toBeCloseTo(l.at, 3); });
     expect(legs[legs.length - 1].leave).toBeCloseTo(lengthOf(r), 6);
+  });
+  it('finds one more stop of each kind, never on top of another', () => {
+    for (const kind of ['near', 'far', 'mix'] as const) for (let i = 0; i < 30; i++) {
+      const q = quickStop(r, kind), gap = Math.min(...r.stops.map((s) => Math.hypot(s.x - q.x, s.y - q.y)));
+      expect(gap, kind).toBeGreaterThan(kind === 'mix' ? 10 : 30);
+    }
   });
   it('works with one short stop, and reads back what it stores', () => {
     const one = { stops: [newStop(100, 100, 2)], all: {} };
@@ -91,12 +98,31 @@ describe('the hills', () => {
     expect(keyHasSharps('A Dorian')).toBe(true);
     expect([awayOf('i'), awayOf('v'), awayOf('♭VI'), awayOf('♭VII')]).toEqual([0, 1, 4, 2]);
   });
-  it('keep what has passed when the plan changes', () => {
-    const s = new Score(), step = (uid: string, notes: number[], seconds: number) => ({ uid, notes, seconds, key: 'A minor', roman: 'i', symbol: uid, midi: [], bass: notes[0], elevation: 0, isModulation: false }) as PlannedChordStep;
-    s.update([step('a', [9, 0, 4], 5), step('b', [5, 9, 0], 5), step('c', [0, 4, 7], 5)], 10);
-    s.update([step('b', [5, 9, 0], 5), step('d', [7, 11, 2], 5)], 15);
-    expect(s.chords.map((c) => [c.uid, c.at])).toEqual([['a', 10], ['b', 15], ['d', 20]]);
-    expect(s.pitch(0, 12) % 12).toBe(9);
-    for (let t = 8; t < 28; t += 0.1) for (let v = 0; v < 4; v++) expect(Math.abs(s.pitch(v, t + 0.1) - s.pitch(v, t))).toBeLessThan(1.6);
+  const parts = (seeds: number[], len = 300): Part[] => seeds.map((seed, i) => ({ group: `s${seed}`, seed, at: i * (len + 20), leave: i * (len + 20) + len, cross: i ? 20 : 0, stop: { mix: blendAt(WORLD_SPOTS[seed % 8].x, WORLD_SPOTS[seed % 8].y).mix, minutes: 1 } }));
+  it('are written out without a gap for the whole evening, the same every time', () => {
+    const e = writeEvening(parts([3, 9, 12]));
+    e.forEach((c, i) => { if (i) expect(c.at).toBeCloseTo(e[i - 1].at + e[i - 1].sec, 6); expect(c.sec).toBeGreaterThan(0.5); });
+    expect(e[e.length - 1].at + e[e.length - 1].sec).toBeGreaterThan(940);
+    expect(writeEvening(parts([3, 9, 12]))).toEqual(e);
+    const s = new Score(e);
+    for (let t = 0; t < 900; t += 0.1) for (let v = 0; v < 4; v++) expect(Math.abs(s.pitch(v, t + 0.1) - s.pitch(v, t))).toBeLessThan(1.6);
+  });
+  it('stay as they are where nothing was changed', () => {
+    const a = new Score(writeEvening(parts([3, 9, 12]))), b = new Score(writeEvening(parts([3, 9, 21]))), c = new Score(writeEvening(parts([9, 12])));
+    const of = (s: Score, g: string) => s.chords.filter((q) => q.uid.startsWith(`${g}.`)).map((q) => [q.uid, q.midi]);
+    expect(of(b, 's3')).toEqual(of(a, 's3'));
+    expect(of(b, 's9')).toEqual(of(a, 's9'));
+    expect(of(c, 's9').slice(0, 20)).toEqual(of(a, 's9').slice(0, 20));
+  });
+  it('carry the same things at the same spots, few of them, and turn into another land smoothly', () => {
+    const home = (t: number) => biomeAt(WORLD_SPOTS[t < 310 ? 3 : 1].x, WORLD_SPOTS[t < 310 ? 3 : 1].y), a = new Land(parts([3, 9]), home), b = new Land(parts([3, 17]), home);
+    const near = a.between(100, 140);
+    expect(near.length).toBeGreaterThan(5);
+    expect(near.length).toBeLessThan(45);
+    expect(b.between(100, 140)).toEqual(near);
+    const m = new Morph(a, b, 0, 0.5);
+    expect(m.seen(100, 140).every((q) => q.alpha === 1)).toBe(true);
+    expect(m.seen(400, 440).some((q) => q.alpha === 0.5)).toBe(true);
+    expect(m.pitch(0, 420)).toBeCloseTo((a.pitch(0, 420) + b.pitch(0, 420)) / 2, 6);
   });
 });

@@ -1,116 +1,174 @@
 import { useEffect, useRef } from 'react';
-import type { Session } from '../journey/session';
-import { biomeAt } from '../land/places';
-import { edgeOf, heightOf, paintScene, type SceneView } from '../land/scene';
-import type { Score } from '../land/score';
+import { Morph, still, type Land } from '../land/land';
+import type { ScoredChord } from '../land/score';
+import { edgeOf, heightOf, moonAt, paintScene, type SceneView } from '../land/scene';
 import { useQuietSession } from './useSession';
 
-const STEP = 0.25, SIZE = 1024;
-/** The height of each hill over time. When the harmony ahead changes, the land bends to it instead of jumping. */
-class Heights {
-  private readonly now = [0, 1, 2, 3].map(() => new Float32Array(SIZE));
-  private readonly goal = [0, 1, 2, 3].map(() => new Float32Array(SIZE));
-  private readonly mark = [0, 1, 2, 3].map(() => new Int32Array(SIZE).fill(-1e9));
-  private seen = -1;
-  constructor(private readonly score: Score) {}
-
-  /** Follows the score between two times. `ease` is how far to move toward it, 0..1. */
-  follow(from: number, to: number, ease: number): void {
-    const fresh = this.seen !== this.score.version, a = Math.floor(from / STEP) - 1, b = Math.ceil(to / STEP) + 1;
-    this.seen = this.score.version;
-    for (let v = 0; v < 4; v++) {
-      const now = this.now[v], goal = this.goal[v], mark = this.mark[v];
-      for (let i = a; i <= b; i++) {
-        const k = ((i % SIZE) + SIZE) % SIZE, first = mark[k] !== i;
-        if (first || fresh) {
-          const t = i * STEP, p = (d: number) => this.score.pitch(v, t + d);
-          goal[k] = (p(-1.5) + 2 * p(-0.75) + 3 * p(0) + 2 * p(0.75) + p(1.5)) / 9;
-          if (first) { mark[k] = i; now[k] = goal[k]; }
-        }
-        now[k] += (goal[k] - now[k]) * ease;
-      }
-    }
-  }
-  at = (v: number, t: number): number => {
-    const q = t / STEP, i = Math.floor(q), a = ((i % SIZE) + SIZE) % SIZE, b = (a + 1) % SIZE;
-    return this.now[v][a] + (this.now[v][b] - this.now[v][a]) * (q - i);
-  };
-}
-
 const VOICES = ['#d3e4dc', '#f6f0e4', '#f6f0e4', '#ffd88f'];
-const shine = [1, 1, 1, 1];
-/** Letters sit on the bar at the height of their hills, pushed apart when two are close. */
-function paintBar(c: CanvasRenderingContext2D, v: SceneView, s: Session, top: number, dark: string): void {
-  const ys = [0, 1, 2, 3].map((k) => edgeOf(v, k, v.t)), r = v.h < 420 ? 10 : 12.5, gap = r * 2 + 1;
-  c.strokeStyle = 'rgba(255,250,240,.8)'; c.lineWidth = 1.6;
-  c.beginPath(); c.moveTo(v.now, top); c.lineTo(v.now, v.floor + v.px); c.stroke();
-  const at = [...ys];
+const DARK = 'rgba(18,16,26,.86)';
+/** A line across the hills at one moment, with the letters of its notes pushed apart where two are close. */
+function paintBar(c: CanvasRenderingContext2D, v: SceneView, land: Land, x: number, bright: (voice: number) => number, strong: number): void {
+  const t = v.t + (x - v.now) / v.speed, r = v.h < 420 ? 10 : 12.5, gap = r * 2 + 1, at = [0, 1, 2, 3].map((k) => edgeOf(v, k, t));
+  c.globalAlpha = strong; c.strokeStyle = 'rgba(255,250,240,.8)'; c.lineWidth = strong < 1 ? 1.2 : 1.8;
+  c.beginPath(); c.moveTo(x, heightOf(v, 72) - v.px * 3); c.lineTo(x, v.floor + v.px); c.stroke();
   for (let n = 0; n < 6; n++) for (let k = 0; k < 3; k++) { const over = gap - (at[k] - at[k + 1]); if (over > 0) { at[k] += over / 2; at[k + 1] -= over / 2; } }
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `600 ${r * 1.18}px "Outfit Variable", system-ui, sans-serif`;
-  // a letter is bright while its note rings and steps back while it rests
-  const ring = new Set(s.engine.getSounding().map((n) => n.midi % 12));
   at.forEach((y, k) => {
-    const on = !s.playing || ring.has(s.score.class(k, v.t));
-    shine[k] += ((on ? 1 : 0.5) - shine[k]) * 0.12;
-    c.globalAlpha = 1; c.fillStyle = dark; c.beginPath(); c.arc(v.now, y, r, 0, Math.PI * 2); c.fill();
-    c.globalAlpha = shine[k]; c.strokeStyle = VOICES[k]; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = VOICES[k]; c.fillText(s.score.letter(k, v.t), v.now, y + r * 0.08);
+    const a = strong * bright(k);
+    c.globalAlpha = strong; c.fillStyle = DARK; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = a; c.strokeStyle = VOICES[k]; c.lineWidth = 1.5; c.stroke();
+    c.fillStyle = VOICES[k]; c.fillText(land.score.letter(k, t), x, y + r * 0.08);
   });
   c.globalAlpha = 1;
 }
 
-/** Where the bar stands and how high the chord name hangs, so the name can be real text above the canvas. */
-export const barAt = (w: number): number => (w < 640 ? Math.round(w * 0.3) : Math.round(Math.min(w * 0.28, 330)));
-export const geometry = (h: number): { px: number; floor: number; name: number } => {
-  const px = h * 0.0089, floor = h * 0.915;
-  return { px, floor, name: floor - 45.5 * px };
-};
+/** Where the bar stands, and how the pitches are laid out in a view of some height. */
+const barAt = (w: number): number => (w < 640 ? Math.round(w * 0.3) : Math.round(Math.min(w * 0.28, 330)));
+const speedAt = (w: number): number => (w < 640 ? 13.5 : 17);
+const ease = (p: number): number => p * p * (3 - 2 * p);
 
-/** The landscape. `height` gives how much of the view is free, so a half-open sheet never covers the notes. */
-export function LandView({ height, notes }: { height: () => number; notes: boolean }) {
-  const s = useQuietSession(), ref = useRef<HTMLCanvasElement>(null), show = useRef(notes);
-  show.current = notes;
+/** Skipping scrolls through the land. A long way is cut short: off at speed, a dissolve, and the last stretch before the arrival. */
+interface Trip { from: number; to: number; at: number; sec: number; far: boolean }
+const NEAR = 80, STRETCH = 42;
+function along(trip: Trip, target: number, p: number): { a: number; b: number; mix: number } {
+  if (!trip.far) { const t = trip.from + (target - trip.from) * ease(p); return { a: t, b: t, mix: 0 }; }
+  const d = Math.sign(target - trip.from) * STRETCH, go = (q: number) => Math.pow(Math.min(1, q / 0.62), 2.3);
+  return { a: trip.from + d * go(p), b: target - d * go(1 - p), mix: ease(Math.max(0, Math.min(1, (p - 0.38) / 0.24))) };
+}
+
+export interface LandProps {
+  /** How much of the view is free, so a half-open sheet never covers the notes. */
+  height: () => number;
+  notes: boolean;
+  /** Whether a press on the land goes there. */
+  open: () => boolean;
+  /** Follows the moon, and the line under the pointer. */
+  moon: React.RefObject<HTMLElement | null>;
+  look: React.RefObject<HTMLElement | null>;
+  onChord: (c: ScoredChord | null) => void;
+  onLook: (c: { chord: ScoredChord; ahead: number } | null) => void;
+}
+
+/** The landscape. It lies still; we pass through it. */
+export function LandView(props: LandProps) {
+  const s = useQuietSession(), ref = useRef<HTMLCanvasElement>(null), live = useRef(props);
+  live.current = props;
+  const { height } = props;
   useEffect(() => {
-    const el = ref.current!, c = el.getContext('2d', { alpha: false })!, land = new Heights(s.score);
-    let w = 0, h = 0, dpr = 1, raf = 0, last = 0, active = performance.now(), free = 0, still = -1, seen = -1;
+    const el = ref.current!, c = el.getContext('2d', { alpha: false })!, spare = document.createElement('canvas');
+    let w = 0, h = 0, dpr = 1, raf = 0, last = 0, active = performance.now(), free = 0, rest = -1, seen = -1;
+    let land = s.land, view = s.clock(), trip: Trip | null = null, morph: { from: Land; moved: number; at: number } | null = null;
+    let away = land.score.at(view)?.away ?? 0, evening = s.time / s.total, pulse = 0, shown = '', looked = '';
+    let aim: number | null = null, held = false;
+    const shine = [1, 1, 1, 1], calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     const size = () => {
       const b = el.getBoundingClientRect();
       if (!b.width || !b.height) return;
       w = b.width; h = b.height; dpr = Math.min(2, window.devicePixelRatio || 1);
       el.width = Math.round(w * dpr); el.height = Math.round(h * dpr);
-      free = Math.min(h, height()); still = 0;
+      free = Math.min(h, height()); rest = 0;
     };
     const watch = new ResizeObserver(size);
     watch.observe(el); size();
-    const wake = () => { active = performance.now(); still = 0; };
+    const wake = () => { active = performance.now(); rest = 0; };
     window.addEventListener('pointerdown', wake, { passive: true });
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    // ---- pressing and dragging: a second line shows what plays there, and letting go goes there
+    const spotOf = (e: PointerEvent) => { const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; return { x, on: y > free * 0.47 && y < free }; };
+    const down = (e: PointerEvent) => {
+      const p = spotOf(e);
+      if (e.button || !live.current.open() || !(p.on || Math.abs(p.x - barAt(w)) < 16)) return;
+      held = true; aim = p.x; el.setPointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      const p = spotOf(e);
+      if (held) aim = Math.max(6, Math.min(w - 6, p.x)); else if (e.pointerType === 'mouse') aim = p.on && live.current.open() ? p.x : null;
+      el.style.cursor = aim === null ? '' : Math.abs(aim - barAt(w)) < 10 ? 'ew-resize' : 'pointer';
+      wake();
+    };
+    const up = (e: PointerEvent) => {
+      if (!held) return;
+      held = false;
+      const x = aim;
+      if (e.pointerType !== 'mouse' || e.type === 'pointercancel') aim = null;
+      if (e.type === 'pointerup' && x !== null && Math.abs(x - barAt(w)) > 9 && live.current.open()) s.visit(Math.max(0, view + (x - barAt(w)) / speedAt(w)));
+    };
+    const out = () => { if (!held) aim = null; wake(); };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', out);
+
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       if (!w || document.hidden) return;
-      const goal = Math.min(h, height()), sliding = Math.abs(goal - free) > 0.5;
+      const goal = Math.min(h, height()), sliding = Math.abs(goal - free) > 0.5, target = s.clock();
+      if (s.land !== land) { // the evening was changed: the land around us turns into the new one
+        morph = { from: land, moved: s.moved, at: now };
+        land = s.land; view += s.moved; trip = null; rest = 0;
+      }
+      if (trip ? Math.abs(target - trip.to) > 1.2 : Math.abs(target - view) > 1.2) {
+        if (trip) { const q = along(trip, trip.to, Math.min(1, (now - trip.at) / 1000 / trip.sec)); view = q.mix > 0.5 ? q.b : q.a; }
+        const d = Math.abs(target - view), far = d > NEAR || calm.matches;
+        trip = { from: view, to: target, at: now, sec: calm.matches ? 0.5 : far ? 2.2 : 0.7 + 1.1 * Math.min(1, d / 50), far };
+      }
+      const busy = sliding || !!trip || !!morph || aim !== null || pulse > 0.02;
       // the land crawls, so it needs few pictures: fewer still once nobody has touched the screen for a while
-      const every = sliding ? 0 : calm.matches ? 250 : now - active < 30_000 ? 32 : 48;
+      const every = trip || sliding ? 0 : morph || aim !== null ? 15 : calm.matches ? 250 : now - active < 30_000 ? 32 : 48;
       if (now - last < every) return;
-      if (!s.playing && !sliding) { if (seen !== s.version) { seen = s.version; still = 0; } if (still > 40) return; still++; }
+      if (!s.playing && !busy) { if (seen !== s.version) { seen = s.version; rest = 0; } if (rest > 40) return; rest++; }
       const dt = Math.min(0.2, (now - last) / 1000);
       last = now;
       free += (goal - free) * (sliding ? 1 - Math.exp(-dt * 14) : 1);
-      const t = s.clock(), wide = w >= 640, speed = wide ? 25 : 19, { px, floor } = geometry(free), bar = barAt(w), spot = s.spot();
-      land.follow(t - bar / speed / 0.45 - 2, t + (w - bar) / speed / 0.45 + 2, 1 - Math.exp(-dt * 1.6));
-      const cache = new Map<number, number[]>();
+
+      let a = view, b = view, mix = 0;
+      if (trip) {
+        trip.to = target;
+        const p = Math.min(1, (now - trip.at) / 1000 / trip.sec);
+        ({ a, b, mix } = calm.matches ? { a: trip.from, b: target, mix: p } : along(trip, target, p));
+        if (p >= 1) { trip = null; view = target; a = b = target; mix = 0; }
+      } else {
+        // the engine's clock is right on the whole and restless in the small, so it is followed gently
+        view += s.playing ? dt : 0;
+        view += (target - view) * Math.min(1, dt * 2.5);
+        a = b = view;
+      }
+      const wide = w >= 640, speed = speedAt(w), px = free * 0.0089, floor = free * 0.915, bar = barAt(w), here = trip ? target : view, chord = land.score.at(here);
+      if (chord && chord.uid !== shown) { if (shown) pulse = 1; shown = chord.uid; live.current.onChord(chord); }
+      pulse *= Math.exp(-dt * 1.5);
+      evening += (s.time / s.total - evening) * (1 - Math.exp(-dt * 2.2));
+      away += ((chord?.away ?? 0) - away) * (1 - Math.exp(-dt * 3.2));
+      const k = morph ? Math.min(1, (now - morph.at) / 1300) : 1, look = morph && k < 1 ? new Morph(morph.from, land, morph.moved, ease(k)) : still(land);
+      if (k >= 1) morph = null;
       const v: SceneView = {
-        w, h: free, now: bar, t, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: land.at,
-        biome: (q) => { const k = Math.round((q - t) / 4); let b = cache.get(k); if (!b) { const p = k > 0 ? s.spot(Math.max(0, q - t)) : spot; b = biomeAt(p.x, p.y); cache.set(k, b); } return b; },
-        away: s.score.at(t)?.away ?? 0, evening: s.time / s.total, clear: wide ? 90 : 118, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, t - s.struck) * 0.8),
+        w, h: free, now: bar, t: a, live: now / 1000, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: look.pitch, biome: look.biome, seen: (x, y) => look.seen(x, y),
+        away, evening, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, here - s.struck) * 0.8), pulse,
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paintScene(c, v);
+      if (mix < 1) paintScene(c, v);
+      if (mix > 0) {
+        if (spare.width !== el.width || spare.height !== el.height) { spare.width = el.width; spare.height = el.height; }
+        const o = mix < 1 ? spare.getContext('2d', { alpha: false })! : c;
+        v.t = b;
+        o.setTransform(dpr, 0, 0, dpr, 0, 0);
+        paintScene(o, v);
+        if (o !== c) { c.globalAlpha = mix; c.drawImage(spare, 0, 0, w, h); c.globalAlpha = 1; }
+      }
       if (free < h) c.drawImage(el, 0, Math.round((free - 2) * dpr), el.width, 1, 0, free - 1, w, h - free + 1); // the ground runs on under the controls, which fade away
-      if (show.current) paintBar(c, v, s, heightOf(v, 72) - px * 5.4, 'rgba(18,16,26,.86)');
+      if (live.current.notes) {
+        // a letter is bright while its note rings and steps back while it rests
+        const ring = new Set(s.engine.getSounding().map((n) => n.midi % 12));
+        shine.forEach((q, i) => { shine[i] = q + ((!s.playing || ring.has(land.score.class(i, v.t)) ? 1 : 0.5) - q) * 0.12; });
+        paintBar(c, v, land, bar, (i) => shine[i], 1);
+      }
+      const tip = live.current.look.current, moon = live.current.moon.current;
+      if (aim !== null && !trip && Math.abs(aim - bar) > 9) {
+        const t = v.t + (aim - bar) / speed, q = land.score.at(t);
+        paintBar(c, v, land, aim, () => 1, 0.72);
+        if (q && q.uid !== looked) { looked = q.uid; live.current.onLook({ chord: q, ahead: q.at - v.t }); }
+        if (tip) tip.style.transform = `translate(${Math.max(70, Math.min(w - 70, aim))}px, ${heightOf(v, 72) - px * 3 - 8}px) translate(-50%, -100%)`;
+      } else if (looked) { looked = ''; live.current.onLook(null); }
+      if (moon) { const m = moonAt(v); moon.style.transform = `translate(${Math.round(m.x + m.r + 14)}px, ${Math.round(m.y)}px) translateY(-50%)`; moon.style.maxWidth = `${Math.round(w - m.x - m.r - 24)}px`; }
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); watch.disconnect(); window.removeEventListener('pointerdown', wake); };
+    return () => { cancelAnimationFrame(raf); watch.disconnect(); window.removeEventListener('pointerdown', wake); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('pointerleave', out); };
   }, [s, height]);
   return <canvas ref={ref} className="land" aria-hidden="true" />;
 }

@@ -3,7 +3,7 @@
  * Everything here is arithmetic on time, so the map, the landscape and the sound always agree on where we are.
  */
 import type { SynthParams } from '../audio/types';
-import { biomeAt, MOVE_SPOTS, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
+import { MOVE_SPOTS, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
 
 export type Settings = Partial<SynthParams>;
 export interface Stop {
@@ -13,6 +13,8 @@ export interface Stop {
   min: number;
   /** Sliders changed for this stop only. */
   set: Settings;
+  /** Decides the harmonies here, so a stop keeps its land wherever it goes in the evening. */
+  seed: number;
 }
 export interface Route {
   stops: Stop[];
@@ -25,7 +27,7 @@ const clamp = (v: number, a = 0, b = 1): number => Math.max(a, Math.min(b, v));
 export const smooth = (t: number): number => { const u = clamp(t); return u * u * (3 - 2 * u); };
 
 let count = 0;
-export const newStop = (x: number, y: number, min = 12): Stop => ({ id: `s${Date.now().toString(36)}${(count++).toString(36)}`, x: Math.round(x), y: Math.round(y), min, set: {} });
+export const newStop = (x: number, y: number, min = 12): Stop => ({ id: `s${Date.now().toString(36)}${(count++).toString(36)}`, x: Math.round(x), y: Math.round(y), min, set: {}, seed: 1 + Math.floor(Math.random() * 1e6) });
 const at = (id: string, min: number): Stop => { const w = WORLD_SPOTS.find((s) => s.world.id === id)!; return newStop(w.x, w.y, min); };
 export const firstRoute = (): Route => ({ stops: [at('cathedral-strings', 17), at('midnight-felt', 12), at('tape-clarinet', 14), at('orbital-steelpan', 15), at('shadowed-vault', 19)], all: {} });
 
@@ -37,7 +39,7 @@ export function starts(r: Route): number[] {
 }
 export const lengthOf = (r: Route): number => starts(r)[r.stops.length];
 /** Seconds the way from one stop to the next takes, half of it before the next stop begins. */
-export const crossing = (r: Route, i: number): number => Math.min(90, 0.5 * Math.min(r.stops[i].min, r.stops[i + 1].min) * 60);
+export const crossing = (r: Route, i: number): number => Math.min(22, 0.5 * Math.min(r.stops[i].min, r.stops[i + 1].min) * 60);
 
 /** A point on the way from stop i to the next one. The way bends smoothly through every stop. */
 export function wayPoint(stops: Array<{ x: number; y: number }>, i: number, u: number): Point {
@@ -70,7 +72,6 @@ export interface Leg {
 
 const near = (s: { x: number; y: number }, p: { x: number; y: number }): boolean => Math.hypot(s.x - p.x, s.y - p.y) < 9;
 export const onSong = (s: { x: number; y: number }): boolean => SONG_SPOTS.some((p) => near(s, p));
-export const mainWorld = (x: number, y: number): number => { const b = biomeAt(x, y); return b.indexOf(Math.max(...b)); };
 
 /** Where the music strolls while it stays: round a world's movements, or in a small loop. A song stays put. */
 function strolls(s: Stop): Point[] {
@@ -79,13 +80,13 @@ function strolls(s: Stop): Point[] {
   if (home) return MOVE_SPOTS.filter((q) => q.world.id === home.world.id).map((m) => [m.x, m.y]);
   return [[s.x, s.y], [s.x + 19, s.y - 8], [s.x + 3, s.y + 16], [s.x - 18, s.y + 2]];
 }
-const STAY = 140, GLIDE = 70;
+const STAY = 160, GLIDE = 18;
 
 /** When a stop is reached and left. */
 export const arrival = (r: Route, i: number, st = starts(r)): number => st[i] + (i ? crossing(r, i - 1) / 2 : 0);
 const departure = (r: Route, i: number, st: number[]): number => st[i + 1] - (i < r.stops.length - 1 ? crossing(r, i) / 2 : 0);
 
-/** The whole evening as places in time: every stop, the strolls around it, and a world crossed on the way. */
+/** The whole evening as places in time: every stop, and the strolls around it. */
 export function legsOf(r: Route, drift: boolean): Leg[] {
   const st = starts(r), out: Leg[] = [];
   let before = 0;
@@ -100,12 +101,7 @@ export function legsOf(r: Route, drift: boolean): Leg[] {
       out.push({ x, y, stop: i, at: t, leave: end, cross: GLIDE });
     }
     if (i === r.stops.length - 1) return;
-    const c = crossing(r, i), [x, y] = wayPoint(r.stops, i, 0.5), w = mainWorld(x, y), next = r.stops[i + 1];
-    before = c;
-    if (w === mainWorld(s.x, s.y) || w === mainWorld(next.x, next.y) || c < 40) return;
-    // the road leads through a third world, so the music does too
-    out.push({ x, y, stop: i, at: st[i + 1] - 3, leave: st[i + 1] + 3, cross: c / 2 - 3 });
-    before = c / 2 - 3;
+    before = crossing(r, i);
   });
   return out;
 }
@@ -151,11 +147,21 @@ export function planRoute(close: boolean, from: { x: number; y: number } | null,
   return { stops, all };
 }
 
+export type Quick = 'near' | 'far' | 'mix';
+/** One more stop without looking for it: close to the last one, somewhere not visited yet, or between the last one and a song beside it. */
+export function quickStop(r: Route, kind: Quick, rnd: () => number = Math.random): Stop {
+  const last = r.stops[r.stops.length - 1], pool = [...MOVE_SPOTS.map((m) => ({ x: m.x, y: m.y })), ...SONG_SPOTS.map((s) => ({ x: s.x, y: s.y }))];
+  const gap = (p: { x: number; y: number }) => Math.min(...r.stops.map((s) => Math.hypot(s.x - p.x, s.y - p.y))), free = pool.filter((p) => gap(p) > 30);
+  const byLast = [...free].sort((a, b) => Math.hypot(a.x - last.x, a.y - last.y) - Math.hypot(b.x - last.x, b.y - last.y));
+  const list = kind === 'far' ? [...free].sort((a, b) => gap(b) - gap(a)).slice(0, 9) : byLast.slice(0, 7), p = list[Math.floor(rnd() * list.length)] ?? pool[0];
+  return kind === 'mix' ? newStop((last.x + p.x) / 2, (last.y + p.y) / 2) : newStop(p.x, p.y, onSong(p) ? 8 : 12);
+}
+
 /** Reads a stored route, or null when it isn't one. */
 export function readRoute(raw: unknown): Route | null {
   const r = raw as Route | null;
   if (!r || !Array.isArray(r.stops)) return null;
   const stops = r.stops.filter((s) => Number.isFinite(s?.x) && Number.isFinite(s?.y) && Number.isFinite(s?.min)).slice(0, MAX_STOPS)
-    .map((s) => ({ ...newStop(s.x, s.y, clamp(Math.round(s.min), MIN_STAY, MAX_STAY)), set: s.set && typeof s.set === 'object' ? s.set : {} }));
+    .map((s) => ({ ...newStop(s.x, s.y, clamp(Math.round(s.min), MIN_STAY, MAX_STAY)), set: s.set && typeof s.set === 'object' ? s.set : {}, ...(Number.isFinite(s.seed) ? { seed: s.seed } : {}) }));
   return stops.length ? { stops, all: r.all && typeof r.all === 'object' ? r.all : {} } : null;
 }
