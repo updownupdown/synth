@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -7,6 +7,7 @@ import {
   Disc3,
   Lock,
   RefreshCw,
+  Search,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -25,6 +26,8 @@ import type {
   VoiceKey,
 } from '../audio/types';
 import { DRY_VOICES, getWorldById, WORLDS } from '../audio/worlds';
+
+export type MobileWorkspaceTab = 'library' | 'session' | 'instruments' | 'acoustics';
 
 interface LivingStageProps {
   activeWorldId: string;
@@ -68,7 +71,7 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
   switch (voice) {
     case 'droneMix':
       return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4 17c4-8 12-8 16 0" />
           <path d="M5 12c4.5-6.5 9.5-6.5 14 0" opacity="0.65" />
           <line x1="3" y1="20" x2="21" y2="6" strokeWidth="1.4" opacity="0.85" />
@@ -76,7 +79,7 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
       );
     case 'pianoMix':
       return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="5" width="18" height="14" rx="2.5" />
           <line x1="9" y1="5" x2="9" y2="19" opacity="0.55" />
           <line x1="15" y1="5" x2="15" y2="19" opacity="0.55" />
@@ -86,7 +89,7 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
       );
     case 'malletMix':
       return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="8.5" />
           <circle cx="12" cy="12" r="4.2" opacity="0.7" />
           <circle cx="12" cy="12" r="1.5" fill={color} stroke="none" />
@@ -94,7 +97,7 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
       );
     case 'clarinetMix':
       return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 10h11a3 3 0 1 0-3-3" />
           <path d="M3 14h15a2.5 2.5 0 1 1-2.5 2.5" />
           <path d="M3 18h8" opacity="0.65" />
@@ -102,14 +105,14 @@ function VoiceIcon({ voice, color }: { voice: VoiceKey; color: string }) {
       );
     case 'pluckMix':
       return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
           <path d="M14.5 4.5l5 5-8.5 8.5a4.2 4.2 0 1 1-6-6l9.5-7.5z" />
           <circle cx="9.2" cy="14.8" r="1.3" fill={color} stroke="none" />
         </svg>
       );
     case 'subMix':
       return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
           <line x1="6" y1="19" x2="6" y2="5" />
           <line x1="10" y1="19" x2="10" y2="8" />
           <line x1="14" y1="19" x2="14" y2="6.5" />
@@ -132,7 +135,7 @@ function ChordShapeGlyph({
   size?: number;
   filled?: boolean;
 }) {
-  const fill = filled ? color : '#111319';
+  const fill = filled ? color : '#101218';
   switch (shape) {
     case 'diamond':
       return (
@@ -155,7 +158,7 @@ function ChordShapeGlyph({
     case 'ring':
       return (
         <g>
-          <circle cx={0} cy={0} r={size * 1.12} fill="#111319" stroke={color} strokeWidth={1.6} />
+          <circle cx={0} cy={0} r={size * 1.12} fill="#101218" stroke={color} strokeWidth={1.6} />
           <circle cx={0} cy={0} r={size * 0.42} fill={color} />
         </g>
       );
@@ -277,10 +280,11 @@ export function LivingStage({
   onChangeVoice,
   onToggleInstrumentDrift,
 }: LivingStageProps) {
-  const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryTab, setLibraryTab] = useState<'studies' | 'worlds'>('studies');
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [mobileTab, setMobileTab] = useState<MobileWorkspaceTab>('instruments');
   const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
-  const [explainerOpen, setExplainerOpen] = useState(true);
+  const [explainerExpanded, setExplainerExpanded] = useState(false);
 
   const curveBoxRef = useRef<HTMLDivElement | null>(null);
   const curveCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -323,11 +327,8 @@ export function LivingStage({
 
   const headUid = progression[0]?.uid ?? null;
   if (headUid && timelineRef.current.lastHeadUid && timelineRef.current.lastHeadUid !== headUid) {
-    // Synchronously preserve the outgoing chord as `prevStep` in the EXACT same render frame!
     const oldHead = timelineRef.current.steps[0];
-    if (oldHead) {
-      timelineRef.current.prevStep = oldHead;
-    }
+    if (oldHead) timelineRef.current.prevStep = oldHead;
     timelineRef.current.lastHeadUid = headUid;
   } else if (headUid && !timelineRef.current.lastHeadUid) {
     timelineRef.current.lastHeadUid = headUid;
@@ -341,7 +342,7 @@ export function LivingStage({
     setInspectedIdx(null);
   }, [headUid]);
 
-  // Smooth 0.5s fade-out -> 0.5s fade-in transition for Chord Explainer!
+  // Smooth 0.5s fade-out -> 0.5s fade-in transition for Chord Theory Explainer!
   const targetTheoryStep = progression[inspectedIdx ?? 0] ?? progression[0] ?? null;
   const [displayedStep, setDisplayedStep] = useState<PlannedChordStep | null>(targetTheoryStep);
   const [explainerFading, setExplainerFading] = useState(false);
@@ -357,7 +358,6 @@ export function LivingStage({
 
     if (fadeTimerRef.current) window.clearTimeout(fadeTimerRef.current);
     setExplainerFading(true);
-    // 500ms smooth fade-out, swap chord content, then 500ms smooth fade-in!
     fadeTimerRef.current = window.setTimeout(() => {
       setDisplayedStep(targetTheoryStep);
       setExplainerFading(false);
@@ -368,8 +368,8 @@ export function LivingStage({
     };
   }, [targetTheoryStep, displayedStep]);
 
-  // Measure actual graph container 1:1
-  const [curveSize, setCurveSize] = useState({ width: 760, height: 214 });
+  // Measure actual full-width bottom graph container 1:1
+  const [curveSize, setCurveSize] = useState({ width: 960, height: 158 });
   useEffect(() => {
     const el = curveBoxRef.current;
     if (!el) return;
@@ -378,7 +378,7 @@ export function LivingStage({
       if (rect.width > 0 && rect.height > 0) {
         setCurveSize({
           width: Math.max(300, Math.round(rect.width)),
-          height: Math.max(190, Math.round(rect.height)),
+          height: Math.max(114, Math.round(rect.height)),
         });
       }
     };
@@ -387,6 +387,30 @@ export function LivingStage({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  const filteredStudies = useMemo(() => {
+    const q = libraryQuery.trim().toLowerCase();
+    if (!q) return SONG_STUDIES;
+    return SONG_STUDIES.filter(
+      (st) =>
+        st.title.toLowerCase().includes(q) ||
+        st.artist.toLowerCase().includes(q) ||
+        st.album.toLowerCase().includes(q) ||
+        st.summary.toLowerCase().includes(q)
+    );
+  }, [libraryQuery]);
+
+  const filteredWorlds = useMemo(() => {
+    const q = libraryQuery.trim().toLowerCase();
+    if (!q) return WORLDS;
+    return WORLDS.filter(
+      (w) =>
+        w.name.toLowerCase().includes(q) ||
+        w.lineage.toLowerCase().includes(q) ||
+        w.blueprint.toLowerCase().includes(q) ||
+        w.recipes.some((r) => r.name.toLowerCase().includes(q))
+    );
+  }, [libraryQuery]);
 
   const activeWorld = getWorldById(activeWorldId);
   const activeStudy = activeStudyId ? getSongStudyById(activeStudyId) : null;
@@ -397,15 +421,15 @@ export function LivingStage({
 
   const W = curveSize.width;
   const H = curveSize.height;
-  const isCompact = W < 500;
-  const plotLeft = 44;
+  const isCompact = W < 540;
+  const plotLeft = isCompact ? 40 : 48;
   const plotRight = W - 12;
-  const nowX = isCompact ? 86 : 114;
-  // Visible span fits ~4 chords while engine buffers 8 (3+ invisible chords off-screen right -> ZERO edge pop!)
-  const visibleSlots = isCompact ? 3.1 : 4.2;
+  const nowX = isCompact ? 80 : 124;
+  // Visible span fits ~4.8 chords on desktop full-width (engine buffers 8 -> ZERO edge pop!)
+  const visibleSlots = isCompact ? 3.1 : 4.8;
   const stepSpacing = (plotRight - nowX - 24) / visibleSlots;
-  const topY = 44;
-  const botY = H - 34;
+  const topY = isCompact ? 28 : 34;
+  const botY = H - (isCompact ? 20 : 24);
 
   const elevToY = (elev: number) => botY - (Math.max(0, Math.min(100, elev)) / 100) * (botY - topY);
 
@@ -458,111 +482,88 @@ export function LivingStage({
       const midPts: Array<{ x: number; y: number }> = [];
       const topPts: Array<{ x: number; y: number }> = [];
 
-      const pushNode = (x: number, st: PlannedChordStep | null, fallbackElev: number) => {
-        const elev = st?.elevation ?? fallbackElev;
-        const vis = getChordVisualSpec(st?.symbol ?? '');
-        ctrlPts.push({ x, y: toY(elev), color: vis.color, depthBias: vis.depthBias });
-        const [bN, mN, tN] = getVoicedLevels(st);
-        bassPts.push({ x, y: toY(bN) });
-        midPts.push({ x, y: toY(mN) });
-        topPts.push({ x, y: toY(tN) });
+      const pushVoicePts = (x: number, step: PlannedChordStep | null | undefined) => {
+        const [b, m, t] = getVoicedLevels(step);
+        bassPts.push({ x, y: toY(b) });
+        midPts.push({ x, y: toY(m) });
+        topPts.push({ x, y: toY(t) });
       };
 
-      const prevSt = tl.prevStep ?? stList[0] ?? null;
-      pushNode(anchorX - sp - scrollPx, prevSt, stList[0]?.elevation ?? 50);
-      for (let i = 0; i < stList.length; i++) {
-        pushNode(anchorX + i * sp - scrollPx, stList[i], 50);
+      const prevRef = tl.prevStep ?? stList[0];
+      if (prevRef) {
+        const prevVis = getChordVisualSpec(prevRef.symbol);
+        const px = anchorX - sp - scrollPx;
+        ctrlPts.push({ x: px, y: toY(prevRef.elevation), color: prevVis.color, depthBias: prevVis.depthBias });
+        pushVoicePts(px, prevRef);
       }
 
-      // Smoothly translate clickable SVG chord nodes & fade cleanly inside strict plot bounds
       for (let i = 0; i < stList.length; i++) {
-        const gEl = nodeGroupRefs.current[i];
-        if (!gEl) continue;
+        const st = stList[i];
         const nx = anchorX + i * sp - scrollPx;
-        const ny = toY(stList[i].elevation);
-        gEl.setAttribute('transform', `translate(${nx.toFixed(1)}, ${ny.toFixed(1)})`);
+        const ny = toY(st.elevation);
+        const vis = getChordVisualSpec(st.symbol);
+        ctrlPts.push({ x: nx, y: ny, color: vis.color, depthBias: vis.depthBias });
+        pushVoicePts(nx, st);
 
-        // Strictly fade labels in/out BEFORE they touch left or right graph boundaries!
-        let opacity = 1;
-        if (nx < anchorX - 18) {
-          opacity = Math.max(0, 1 - (anchorX - 18 - nx) / (sp * 0.48));
-        } else if (nx > pR - 46) {
-          opacity = Math.max(0, 1 - (nx - (pR - 46)) / 42);
+        const gEl = nodeGroupRefs.current[i];
+        if (gEl) {
+          gEl.setAttribute('transform', `translate(${nx.toFixed(1)}, ${ny.toFixed(1)})`);
+          let alpha = 1;
+          if (nx < pL + 18) alpha = Math.max(0, (nx - pL) / 18);
+          else if (nx > pR - 26) alpha = Math.max(0, (pR - nx) / 26);
+          gEl.style.opacity = alpha.toFixed(3);
         }
-        gEl.style.opacity = opacity.toFixed(3);
-        gEl.style.pointerEvents = opacity > 0.25 ? 'auto' : 'none';
       }
 
-      // Position the clean left-anchored NOW dot directly on the curve height
-      const nowY = sampleCurveY(ctrlPts, anchorX);
+      // 3. Ride the clean single NOW dot smoothly along the curve at anchorX
+      const nowDotY = ctrlPts.length > 0 ? sampleCurveY(ctrlPts, anchorX) : toY(50);
       if (nowDotRef.current) {
-        nowDotRef.current.setAttribute('transform', `translate(${anchorX.toFixed(1)}, ${nowY.toFixed(1)})`);
+        nowDotRef.current.setAttribute('transform', `translate(${anchorX.toFixed(1)}, ${nowDotY.toFixed(1)})`);
       }
 
-      // 3. Draw 2.5D / 3D Perspective Harmonic Graph Canvas
-      const curveCanvas = curveCanvasRef.current;
-      if (curveCanvas && ctrlPts.length >= 2) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // 4. Draw Next-Gen 3D Perspective Harmonic Graph onto Canvas (Strictly Clipped!)
+      const canvas = curveCanvasRef.current;
+      if (canvas && ctrlPts.length >= 2) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
         const cw = Math.round(w * dpr);
         const ch = Math.round(h * dpr);
-        if (curveCanvas.width !== cw || curveCanvas.height !== ch) {
-          curveCanvas.width = cw;
-          curveCanvas.height = ch;
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
         }
-        const ctx = curveCanvas.getContext('2d');
+        const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.save();
           ctx.scale(dpr, dpr);
           ctx.clearRect(0, 0, w, h);
 
-          // Strict plot-area clip so NOTHING ever spills outside the graph box
           ctx.beginPath();
-          ctx.rect(pL, 4, Math.max(10, pR - pL), h - 8);
+          ctx.rect(pL, 0, Math.max(10, pR - pL), h);
           ctx.clip();
 
-          const floorY = h - 4;
-          const horizonY = ty + (by - ty) * 0.52;
-          const vanishX = anchorX + (pR - anchorX) * 0.62;
-
-          // A. Subtle 2.5D perspective floor grid (receding spatial depth fading downward)
-          ctx.save();
-          // Horizontal depth planes fading smoothly into the dark floor
-          const depthLevels = [
-            { y: ty, alpha: 0.08 },
-            { y: horizonY, alpha: 0.07 },
-            { y: by, alpha: 0.06 },
-            { y: by + (floorY - by) * 0.55, alpha: 0.03 },
-          ];
-          ctx.lineWidth = 1;
-          for (const lvl of depthLevels) {
-            ctx.strokeStyle = `rgba(240, 235, 224, ${lvl.alpha})`;
+          // A. Subtle receding 3D perspective register depth planes
+          const floorY = h - 6;
+          for (let k = 0; k < 3; k++) {
+            const gy = ty + ((by - ty) * k) / 2;
+            ctx.strokeStyle = k === 2 ? 'rgba(240, 235, 224, 0.08)' : 'rgba(240, 235, 224, 0.05)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash(k === 2 ? [] : [2, 5]);
             ctx.beginPath();
-            ctx.moveTo(pL, lvl.y);
-            ctx.lineTo(pR, lvl.y);
+            ctx.moveTo(pL, gy);
+            ctx.lineTo(pR, gy);
             ctx.stroke();
           }
-          // Subtle receding perspective lines below the horizon for gentle 3D space feel
-          ctx.strokeStyle = 'rgba(240, 235, 224, 0.035)';
-          const rayCount = 7;
-          for (let r = 0; r < rayCount; r++) {
-            const bx = pL + ((pR - pL) * r) / (rayCount - 1);
-            const tx = vanishX + (bx - vanishX) * 0.42;
-            ctx.beginPath();
-            ctx.moveTo(tx, horizonY);
-            ctx.lineTo(bx, floorY);
-            ctx.stroke();
-          }
-          ctx.restore();
+          ctx.setLineDash([]);
 
-          // B. Sample main curve & real voiced chord registers across X
-          const N = 140;
+          // B. Sample main curve and 3 real voiced pitch lines across [pL..pR]
+          const N = 128;
           const xs = new Float32Array(N + 1);
           const ys = new Float32Array(N + 1);
           const bYs = new Float32Array(N + 1);
           const mYs = new Float32Array(N + 1);
           const tYs = new Float32Array(N + 1);
           for (let i = 0; i <= N; i++) {
-            const x = pL + (i / N) * (pR - pL);
+            const x = pL + ((pR - pL) * i) / N;
             xs[i] = x;
             ys[i] = sampleCurveY(ctrlPts, x);
             bYs[i] = sampleCurveY(bassPts, x);
@@ -570,27 +571,7 @@ export function LivingStage({
             tYs[i] = sampleCurveY(topPts, x);
           }
 
-          // C. Silky smooth chord-quality color curtain fading completely into the floor below (zero banding!)
-          const hGrad = ctx.createLinearGradient(pL, 0, pR, 0);
-          const spanW = Math.max(1, pR - pL);
-          const stopPairs: Array<{ stop: number; color: string }> = [];
-          for (let k = 0; k < ctrlPts.length; k++) {
-            const st = Math.max(0, Math.min(1, (ctrlPts[k].x - pL) / spanW));
-            stopPairs.push({ stop: st, color: ctrlPts[k].color });
-          }
-          if (stopPairs.length === 0) {
-            hGrad.addColorStop(0, hexToRgba('#8aa4cf', 0.24));
-            hGrad.addColorStop(1, hexToRgba('#8aa4cf', 0.24));
-          } else {
-            // Ensure stops cover 0..1 monotonically
-            const sortedStops = stopPairs.sort((a, b) => a.stop - b.stop);
-            hGrad.addColorStop(0, hexToRgba(sortedStops[0].color, 0.24));
-            for (const spItem of sortedStops) {
-              hGrad.addColorStop(spItem.stop, hexToRgba(spItem.color, 0.24));
-            }
-            hGrad.addColorStop(1, hexToRgba(sortedStops[sortedStops.length - 1].color, 0.24));
-          }
-
+          // C. Meaningful Horizontal Harmonic-Quality Color Wash that fades smoothly below
           ctx.save();
           ctx.beginPath();
           ctx.moveTo(xs[0], ys[0]);
@@ -598,20 +579,31 @@ export function LivingStage({
           ctx.lineTo(pR, floorY);
           ctx.lineTo(pL, floorY);
           ctx.closePath();
+
+          const hGrad = ctx.createLinearGradient(pL, 0, pR, 0);
+          const visiblePts = ctrlPts.filter((pt) => pt.x >= pL - sp && pt.x <= pR + sp);
+          if (visiblePts.length >= 2) {
+            for (const pt of visiblePts) {
+              const stop = Math.max(0, Math.min(1, (pt.x - pL) / Math.max(1, pR - pL)));
+              hGrad.addColorStop(stop, hexToRgba(pt.color, 0.24));
+            }
+          } else {
+            hGrad.addColorStop(0, 'rgba(138, 174, 212, 0.2)');
+            hGrad.addColorStop(1, 'rgba(216, 175, 114, 0.14)');
+          }
           ctx.fillStyle = hGrad;
           ctx.fill();
 
-          // Smooth bottom fade-out mask into the exact card floor (#0b0c10)
           const floorFade = ctx.createLinearGradient(0, ty, 0, floorY);
           floorFade.addColorStop(0, 'rgba(11, 12, 16, 0)');
-          floorFade.addColorStop(0.55, 'rgba(11, 12, 16, 0.35)');
+          floorFade.addColorStop(0.55, 'rgba(11, 12, 16, 0.36)');
           floorFade.addColorStop(0.86, 'rgba(11, 12, 16, 0.86)');
           floorFade.addColorStop(1, 'rgba(11, 12, 16, 1)');
           ctx.fillStyle = floorFade;
           ctx.fill();
           ctx.restore();
 
-          // D. 3D Voiced Chord Spread Ribbon + Meaningful Voice-Leading Lines (Bass, Mid, Top real chord notes!)
+          // D. 3D Voiced Chord Spread Ribbon + Meaningful Bass/Inner/Top Voice-Leading Lines
           ctx.beginPath();
           ctx.moveTo(xs[0], tYs[0]);
           for (let i = 1; i <= N; i++) ctx.lineTo(xs[i], tYs[i]);
@@ -631,47 +623,53 @@ export function LivingStage({
             ctx.stroke();
             ctx.restore();
           };
-          drawVoiceLine(tYs, 0.22); // Top melody voice
-          drawVoiceLine(mYs, 0.14, [2, 4]); // Inner harmony voice
-          drawVoiceLine(bYs, 0.18); // Bass foundation voice
+          drawVoiceLine(tYs, 0.22);
+          drawVoiceLine(mYs, 0.13, [2, 4]);
+          drawVoiceLine(bYs, 0.18);
 
-          // E. Subtle 3D Drop-Stems from each chord node down to the floor (gives instant spatial height & depth!)
+          // E. 3D Drop-Stems + Glowing Perspective Floor Reflection Ellipses!
           for (let i = 0; i < stList.length; i++) {
             const nx = anchorX + i * sp - scrollPx;
             if (nx < pL - 2 || nx > pR + 2) continue;
             const ny = toY(stList[i].elevation);
             const vis = getChordVisualSpec(stList[i].symbol);
-            const stemGrad = ctx.createLinearGradient(0, ny, 0, floorY);
-            stemGrad.addColorStop(0, hexToRgba(vis.color, 0.34));
-            stemGrad.addColorStop(0.75, hexToRgba(vis.color, 0.06));
-            stemGrad.addColorStop(1, hexToRgba(vis.color, 0));
+            const isHead = i === 0;
+            const stemGrad = ctx.createLinearGradient(0, ny, 0, by);
+            stemGrad.addColorStop(0, hexToRgba(vis.color, isHead ? 0.48 : 0.3));
+            stemGrad.addColorStop(1, hexToRgba(vis.color, 0.06));
             ctx.strokeStyle = stemGrad;
-            ctx.lineWidth = 1;
+            ctx.lineWidth = isHead ? 1.25 : 1;
             ctx.beginPath();
             ctx.moveTo(nx, ny + 6);
-            ctx.lineTo(nx, floorY);
+            ctx.lineTo(nx, by);
             ctx.stroke();
+
+            // 3D Floor reflection ellipse grounding each chord node
+            ctx.fillStyle = hexToRgba(vis.color, isHead ? 0.28 : 0.13);
+            ctx.beginPath();
+            ctx.ellipse(nx, by, isHead ? 13 : 8, 2.2, 0, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          // F. Clean vertical NOW playhead line (solid subtle hairline, fades smoothly at bottom)
+          // F. Clean Vertical NOW Playhead Line
           const nowSpec = getChordVisualSpec(stList[0]?.symbol ?? '');
           const railGrad = ctx.createLinearGradient(0, ty - 14, 0, floorY);
-          railGrad.addColorStop(0, hexToRgba(nowSpec.color, 0.05));
-          railGrad.addColorStop(0.35, hexToRgba(nowSpec.color, 0.45));
+          railGrad.addColorStop(0, hexToRgba(nowSpec.color, 0.06));
+          railGrad.addColorStop(0.35, hexToRgba(nowSpec.color, 0.5));
           railGrad.addColorStop(1, hexToRgba(nowSpec.color, 0));
           ctx.strokeStyle = railGrad;
-          ctx.lineWidth = 1.25;
+          ctx.lineWidth = 1.3;
           ctx.beginPath();
           ctx.moveTo(anchorX, ty - 14);
           ctx.lineTo(anchorX, floorY);
           ctx.stroke();
 
-          // G. CRISP, CLEAN, SOLID-COLOR MAIN HARMONIC LINE (no gradients in line, no shaking!)
+          // G. Crisp Single-Color Main Harmonic Curve (zero shaking, zero gradient in line)
           ctx.beginPath();
           ctx.moveTo(xs[0], ys[0]);
           for (let i = 1; i <= N; i++) ctx.lineTo(xs[i], ys[i]);
           ctx.strokeStyle = '#efe9dc';
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.05;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           ctx.stroke();
@@ -695,598 +693,588 @@ export function LivingStage({
   const nowSpec = getChordVisualSpec(progression[0]?.symbol ?? '');
 
   return (
-    <div className="v8-workspace">
-      {/* ==================== 1. TOP BAND: HARMONIC GRAPH + CHORD INFO (LEFT) | ACOUSTICS (RIGHT) ==================== */}
-      <div className="v8-top-band">
-        <section className="graph-stage-card" aria-label="Harmonic progression graph and chord theory">
-          {/* Compact Stage Context Header */}
-          <div className="stage-header">
-            <div className="stage-identity">
-              <div className="stage-world-row">
-                <span className="world-dot-lg" style={{ background: stageAccent }} />
-                <h2 className="stage-world-title serif">
-                  {activeStudy ? activeStudy.title : activeWorld.name}
-                </h2>
-                <span className="stage-context-sub">
-                  {activeStudy ? `${activeStudy.artist} · ${activeStudy.album}` : activeRecipe?.name ?? ''}
-                </span>
-              </div>
+    <div className="c2-layout">
+      {/* ==================== MOBILE SINGLE-FOCUS TAB BAR (< 900px) ==================== */}
+      <nav className="c2-mobile-tabs" role="tablist" aria-label="Workspace sections">
+        {(
+          [
+            ['library', 'Library'],
+            ['session', 'Session'],
+            ['instruments', 'Instruments'],
+            ['acoustics', 'Acoustics'],
+          ] as Array<[MobileWorkspaceTab, string]>
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === key}
+            className={`c2-mobile-tab ${mobileTab === key ? 'active' : ''}`}
+            onClick={() => setMobileTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
-              {activeStudy ? (
-                <div className="stage-movements" role="group" aria-label="Song study sections">
-                  {activeStudy.sections.map((sec, idx) => {
-                    const isCurrent = idx === activeSectionIdx;
-                    return (
-                      <button
-                        key={`${activeStudy.id}-sec-${idx}`}
-                        type="button"
-                        className={`recipe-pill ${isCurrent ? 'active' : ''}`}
-                        onClick={() => onJumpStudySection(idx)}
-                        title={`Jump to section: ${sec.name}`}
-                      >
-                        {sec.name}
-                      </button>
-                    );
-                  })}
-                  {activeSectionName && (
-                    <span className="recipe-status mono">
-                      Section {activeSectionIdx + 1}/{activeStudy.sections.length}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="stage-movements">
-                  {activeWorld.recipes.map((r, idx) => {
-                    const isCurrent = idx === activeRecipeIdx;
-                    const isNext = instrumentDrift && idx === targetRecipeIdx && idx !== activeRecipeIdx;
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        className={`recipe-pill ${isCurrent ? 'active' : ''} ${isNext ? 'next-target' : ''}`}
-                        onClick={() => onSelectRecipe(idx)}
-                        title={r.tagline}
-                      >
-                        {r.name}
-                      </button>
-                    );
-                  })}
-                  {instrumentDrift && activeRecipe && targetRecipe && activeRecipe.id !== targetRecipe.id && (
-                    <span className="recipe-status mono">
-                      → {targetRecipe.name} {Math.round(recipeProgress * 100)}%
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="stage-phrase-meta">
-              <span className="prog-key-pill mono">{activeScaleLabel}</span>
-              {!activeStudy && (
-                <button
-                  type="button"
-                  className="prog-mini-btn"
-                  onClick={onRegenerateArc}
-                  title="Generate fresh upcoming chords"
-                  aria-label="Generate fresh upcoming chords"
-                >
-                  <RefreshCw size={12} />
-                  <span>New Chords</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* 2.5D/3D Glitch-Free Harmonic Graph (Strict Clip Bounds, Meaningful Colors/Shapes, Voice Lines) */}
-          <div className="stage-curve-wrap" ref={curveBoxRef}>
-            <div className="stage-curve-inner" style={{ width: `${W}px`, height: `${H}px` }}>
-              <canvas
-                ref={curveCanvasRef}
-                className="stage-curve-canvas"
-                style={{ width: `${W}px`, height: `${H}px` }}
-                aria-hidden="true"
-              />
-              <svg
-                width={W}
-                height={H}
-                viewBox={`0 0 ${W} ${H}`}
-                className="stage-curve-overlay"
-                aria-label="Scrolling harmonic progression timeline"
-              >
-                <defs>
-                  <clipPath id="v8-graph-clip">
-                    <rect x={plotLeft} y={2} width={Math.max(10, plotRight - plotLeft)} height={H - 4} />
-                  </clipPath>
-                </defs>
-
-                {/* Fixed Y-axis harmonic height labels */}
-                <text x="6" y={topY + 4} className="curve-axis-label">
-                  Open
-                </text>
-                <text x="6" y={(topY + botY) / 2 + 4} className="curve-axis-label dim">
-                  Mid
-                </text>
-                <text x="6" y={botY + 4} className="curve-axis-label">
-                  Deep
-                </text>
-
-                {/* Fixed LEFT NOW label */}
-                <text x={nowX} y={18} textAnchor="middle" className="curve-now-label" style={{ fill: nowSpec.color }}>
-                  NOW
-                </text>
-
-                {/* Strictly clipped scrolling chord nodes & clean borderless labels */}
-                <g clipPath="url(#v8-graph-clip)">
-                  {progression.map((st, idx) => {
-                    const isNow = idx === 0;
-                    const isInspected = inspectedIdx === idx;
-                    const vis = getChordVisualSpec(st.symbol);
-                    const initX = nowX + idx * stepSpacing;
-                    const initY = elevToY(st.elevation);
-                    return (
-                      <g
-                        key={st.uid}
-                        ref={(el) => {
-                          nodeGroupRefs.current[idx] = el;
-                        }}
-                        transform={`translate(${initX.toFixed(1)}, ${initY.toFixed(1)})`}
-                        className="arc-node"
-                        onMouseEnter={() => setInspectedIdx(idx)}
-                        onMouseLeave={() => setInspectedIdx(null)}
-                        onClick={() => onJumpStep(idx)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onJumpStep(idx);
-                          }
-                        }}
-                      >
-                        <circle cx={0} cy={0} r={22} fill="transparent" />
-                        <ChordShapeGlyph
-                          shape={vis.shape}
-                          color={vis.color}
-                          size={isNow || isInspected ? 5.8 : 4.6}
-                          filled={isNow}
-                        />
-                        {/* Clean borderless chord symbol tinted by harmonic quality */}
-                        <text
-                          x={0}
-                          y={-14}
-                          textAnchor="middle"
-                          className={`curve-chord-symbol ${isNow ? 'now' : ''}`}
-                          style={{ fill: isNow ? '#faf5ea' : vis.color }}
-                        >
-                          {st.symbol}
-                        </text>
-                        {st.isModulation && (
-                          <text x={0} y={20} textAnchor="middle" className="arc-label-sub mod">
-                            → {st.scaleLabel}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-
-                  {/* Clean riding NOW dot (NO cheesy double-glow!) */}
-                  {progression.length > 0 && (
-                    <g
-                      ref={nowDotRef}
-                      transform={`translate(${nowX.toFixed(1)}, ${elevToY(progression[0].elevation).toFixed(1)})`}
-                      style={{ pointerEvents: 'none' }}
-                    >
-                      <circle r="5.5" fill="#fffaf0" stroke={nowSpec.color} strokeWidth="2" />
-                    </g>
-                  )}
-                </g>
-              </svg>
-            </div>
-          </div>
-
-          {/* Compact Meaningful Visual Legend (explains colors, shapes & voice lines at a glance) */}
-          <div className="graph-legend" aria-label="Chord color and shape guide">
-            <div className="graph-legend-items">
-              {LEGEND_ITEMS.map((spec) => (
-                <span key={spec.kind} className="legend-chip" title={spec.meaning}>
-                  <svg width="11" height="11" viewBox="-7 -7 14 14" aria-hidden="true">
-                    <ChordShapeGlyph shape={spec.shape} color={spec.color} size={4.2} filled={spec.kind === 'maj7'} />
-                  </svg>
-                  <span className="mono" style={{ color: spec.color }}>
-                    {spec.shortLabel}
-                  </span>
-                </span>
-              ))}
-            </div>
-            <span className="legend-voices-hint">Thin lines: bass, inner &amp; top voiced notes</span>
-          </div>
-
-          {/* Collapsible Chord Theory Explainer with 0.5s Fade-Out -> 0.5s Fade-In */}
-          {shownTheory && (
-            <div className="theory-strip">
+      {/* ==================== UPPER WORKSPACE: PERSISTENT LEFT LIBRARY RAIL + RIGHT FOCUS CANVAS ==================== */}
+      <div className="c2-upper" data-mobile-tab={mobileTab}>
+        {/* LEFT PERSISTENT INLINE LIBRARY RAIL (ZERO MODAL!) */}
+        <aside className="c2-library-rail" aria-label="Soundworlds and Song Studies library">
+          <div className="c2-rail-head">
+            <div className="c2-rail-tabs" role="tablist">
               <button
                 type="button"
-                className="theory-collapse-head"
-                onClick={() => setExplainerOpen((v) => !v)}
-                aria-expanded={explainerOpen}
+                role="tab"
+                aria-selected={libraryTab === 'studies'}
+                className={`c2-rail-tab ${libraryTab === 'studies' ? 'active' : ''}`}
+                onClick={() => setLibraryTab('studies')}
               >
-                <div className="theory-collapse-left">
-                  <BookOpen size={13} className="theory-icon" />
-                  <span className="theory-toggle-label">Chord Theory</span>
-                  <span
-                    className={`theory-summary-pill mono ${explainerFading ? 'fading' : ''}`}
-                    style={{ color: shownSpec.color }}
-                  >
-                    {shownTheory.symbol} · {shownTheory.qualityName}
-                  </span>
-                  {inspectedIdx !== null && inspectedIdx > 0 && (
-                    <span className="theory-preview-tag mono">Upcoming · click to jump</span>
-                  )}
-                </div>
-                {explainerOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <Disc3 size={13} />
+                <span>{SONG_STUDIES.length} Studies</span>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={libraryTab === 'worlds'}
+                className={`c2-rail-tab ${libraryTab === 'worlds' ? 'active' : ''}`}
+                onClick={() => setLibraryTab('worlds')}
+              >
+                <Compass size={13} />
+                <span>{WORLDS.length} Worlds</span>
+              </button>
+            </div>
 
-              {explainerOpen && (
-                <div className={`theory-body ${explainerFading ? 'fading' : ''}`} aria-live="polite">
-                  <div className="theory-tokens">
-                    {shownTheory.notes.length > 0 && (
-                      <span className="theory-notes mono">Notes: {shownTheory.notes.join(' · ')}</span>
-                    )}
-                    {shownTheory.tokens.map((tk, i) => (
-                      <span key={i} className="theory-token">
-                        <strong className="mono" style={{ color: i === 0 ? '#f0ebe0' : shownSpec.color }}>
-                          {tk.part}
-                        </strong>{' '}
-                        = {tk.meaning}
-                      </span>
+            <div className="c2-rail-search">
+              <Search size={13} className="c2-search-icon" />
+              <input
+                type="text"
+                className="c2-search-input"
+                placeholder={libraryTab === 'studies' ? 'Filter 32 studies…' : 'Filter 8 worlds…'}
+                value={libraryQuery}
+                onChange={(e) => setLibraryQuery(e.target.value)}
+                aria-label="Filter library"
+              />
+              {libraryQuery && (
+                <button
+                  type="button"
+                  className="c2-search-clear"
+                  onClick={() => setLibraryQuery('')}
+                  aria-label="Clear filter"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="c2-rail-list">
+            {libraryTab === 'studies' ? (
+              filteredStudies.map((st) => {
+                const isActive = activeStudyId === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={`c2-study-item ${isActive ? 'active' : ''}`}
+                    style={isActive ? { borderColor: st.accent } : undefined}
+                    onClick={() => onSelectStudy(st.id)}
+                    title={st.summary}
+                  >
+                    <div className="c2-study-item-top">
+                      <span className="world-dot" style={{ background: st.accent }} />
+                      <span className="c2-study-title serif">{st.title}</span>
+                      <span className="c2-study-sec mono">{st.sections.length}s</span>
+                    </div>
+                    <div className="c2-study-sub">
+                      <span>{st.artist}</span>
+                      <span className="mono">{st.bpm} BPM</span>
+                    </div>
+                  </button>
+                );
+              })
+            ) : (
+              filteredWorlds.map((w) => {
+                const isActive = !activeStudyId && w.id === activeWorldId;
+                return (
+                  <article
+                    key={w.id}
+                    className={`c2-world-item ${isActive ? 'active' : ''}`}
+                    style={isActive ? { borderColor: w.accent } : undefined}
+                  >
+                    <button
+                      type="button"
+                      className="c2-world-head"
+                      onClick={() => onSelectWorld(w.id, 0)}
+                    >
+                      <div className="c2-study-item-top">
+                        <span className="world-dot" style={{ background: w.accent }} />
+                        <span className="c2-study-title serif">{w.name}</span>
+                      </div>
+                      <span className="c2-world-lineage">{w.lineage}</span>
+                    </button>
+                    <div className="c2-world-pills">
+                      {w.recipes.map((r, rIdx) => {
+                        const isThisRecipe = isActive && rIdx === activeRecipeIdx;
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            className={`recipe-pill ${isThisRecipe ? 'active' : ''}`}
+                            onClick={() => onSelectWorld(w.id, rIdx)}
+                            title={r.tagline}
+                          >
+                            {r.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* RIGHT FOCUS WORKSPACE: SESSION STRIP + 2-COL (INSTRUMENTS | ACOUSTICS) */}
+        <div className="c2-focus-col">
+          {/* 1. SESSION / ACTIVE STUDY STRIP */}
+          <section className={`c2-card c2-session-card ${activeStudy ? 'study-active' : ''}`} aria-label="Session controls">
+            <div className="session-bar-head">
+              <div className="session-title-group">
+                {activeStudy ? (
+                  <>
+                    <span className="section-title study-badge">Song Study</span>
+                    <span className="study-head-meta">
+                      {activeStudy.title} <span className="muted">· {activeStudy.artist}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="prog-mini-btn"
+                      onClick={() => onSelectStudy(null)}
+                      title="Return to evolving Session mode"
+                    >
+                      Back to Session
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="section-title">Session</span>
+                    <span className="meta-duration mono">~{totalSessionMin}m set</span>
+                  </>
+                )}
+              </div>
+
+              {!activeStudy && (
+                <div className="meta-arc-controls">
+                  <div className="mini-seg" role="group" aria-label="Session drift scope">
+                    {(
+                      [
+                        ['stay', 'Stay'],
+                        ['nearby', 'Nearby'],
+                        ['journey', 'Drift'],
+                      ] as Array<[SessionScope, string]>
+                    ).map(([sc, label]) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        className={`mini-seg-btn ${sessionScope === sc ? 'active' : ''}`}
+                        onClick={() => onChangeScope(sc)}
+                      >
+                        {label}
+                      </button>
                     ))}
                   </div>
-                  <p className="theory-why">{shownTheory.whyItSounds}</p>
+
+                  <div className="mini-seg" role="group" aria-label="Evolution speed">
+                    {[1, 4, 12].map((mult) => (
+                      <button
+                        key={mult}
+                        type="button"
+                        className={`mini-seg-btn mono ${driftSpeed === mult ? 'active' : ''}`}
+                        onClick={() => onChangeDriftSpeed(mult)}
+                        title={mult === 1 ? 'Real-time album pacing' : `${mult}× faster evolution`}
+                      >
+                        {mult}×
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="prog-mini-btn"
+                    onClick={onRefreshSession}
+                    title="Plan a fresh session sequence"
+                    aria-label="Plan a fresh session sequence"
+                  >
+                    <RefreshCw size={12} />
+                  </button>
                 </div>
               )}
             </div>
-          )}
-        </section>
 
-        {/* RIGHT PANEL: Simplified Acoustics Panel */}
-        {acousticsSlot}
+            {!activeStudy ? (
+              <div className="meta-chapters" aria-label="Session chapter sequence">
+                {sessionArc.map((chap, idx) => (
+                  <div key={chap.uid} className="meta-chapter-wrap">
+                    {idx > 0 && <span className="prog-arrow">→</span>}
+                    <button
+                      type="button"
+                      className={`meta-chip ${idx === 0 ? 'current' : ''}`}
+                      style={idx === 0 ? { borderColor: chap.accent } : undefined}
+                      onClick={() => onJumpChapter(idx)}
+                      title={`${chap.worldName} (${chap.metaPhase}, ~${chap.durationMin} min)`}
+                    >
+                      {idx === 0 && <span className="now-tag mono">NOW</span>}
+                      <span className="world-dot" style={{ background: chap.accent }} />
+                      <span className="meta-chip-name">{chap.worldName}</span>
+                      <span className="meta-chip-min mono">{chap.durationMin}m</span>
+                      {idx === 0 && (
+                        <span
+                          className="meta-chip-bar"
+                          style={{ width: `${chapterPct}%`, background: chap.accent }}
+                        />
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="study-banner-note">{activeStudy.howItWorks}</p>
+            )}
+          </section>
+
+          {/* 2. INSTRUMENTS + ACOUSTICS SIDE-BY-SIDE (desktop) OR SINGLE TAB (mobile) */}
+          <div className="c2-controls-grid">
+            {/* INSTRUMENTS CARD */}
+            <section className="c2-card c2-instruments-card" aria-label="Interactive instrument mix">
+              <div className="ensemble-head">
+                <span className="section-title">Instruments</span>
+                <div className="ensemble-head-right">
+                  {manualOverrides.length > 0 && !activeStudy && (
+                    <span className="override-hint">Custom mix</span>
+                  )}
+                  {!activeStudy && (
+                    <button
+                      type="button"
+                      className={`prog-mini-btn ${instrumentDrift ? 'active' : ''}`}
+                      onClick={onToggleInstrumentDrift}
+                      title="Let untouched instruments evolve organically across movements, or lock your mix"
+                    >
+                      {instrumentDrift ? <Sparkles size={12} /> : <Lock size={12} />}
+                      <span>{instrumentDrift ? 'Auto Drift' : 'Mix Locked'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="c2-ensemble-grid" role="group" aria-label="Instrument level sliders">
+                {DRY_VOICES.map((v) => {
+                  const val = params[v.key];
+                  const isPresent = val >= 0.06;
+                  const isCustom = manualOverrides.includes(v.key);
+                  return (
+                    <div
+                      key={v.key}
+                      className={`ensemble-card ${isPresent ? 'present' : 'quiet'} ${isCustom ? 'customized' : ''}`}
+                      title={`${v.label} (${Math.round(val * 100)}%) — ${v.hint}`}
+                    >
+                      <div className="ensemble-card-row">
+                        <div className="ensemble-icon-wrap">
+                          <div
+                            ref={(el) => {
+                              voiceGlowRefs.current[v.key] = el;
+                            }}
+                            className="ensemble-halo"
+                            style={{ background: v.color, opacity: 0.16 }}
+                          />
+                          <VoiceIcon voice={v.key} color={isPresent ? v.color : '#8a857b'} />
+                        </div>
+                        <div className="ensemble-top">
+                          <span className="ensemble-name">{v.short}</span>
+                          <span className="ensemble-pct mono">{Math.round(val * 100)}%</span>
+                        </div>
+                      </div>
+
+                      <div className="ensemble-slider-wrap">
+                        <div className="ensemble-live-track" aria-hidden="true">
+                          <div
+                            ref={(el) => {
+                              voiceMeterRefs.current[v.key] = el;
+                            }}
+                            className="ensemble-live-fill"
+                            style={{ width: '0%', background: v.color }}
+                          />
+                        </div>
+                        <input
+                          type="range"
+                          className="ensemble-range"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={val}
+                          aria-label={`${v.label} level`}
+                          style={{ accentColor: v.color }}
+                          onChange={(e) => onChangeVoice(v.key, Number(e.target.value))}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* ACOUSTICS CARD (INLINE — ZERO MODAL / DRAWER!) */}
+            <section className="c2-card c2-acoustics-card" aria-label="Acoustics controls">
+              {acousticsSlot}
+            </section>
+          </div>
+        </div>
       </div>
 
-      {/* ==================== 2. MIDDLE BAND (ABOVE INSTRUMENTS): SESSION CONTROLS ==================== */}
-      <section className={`session-bar ${activeStudy ? 'study-active' : ''}`} aria-label="Session controls">
-        <div className="session-bar-head">
-          <div className="session-title-group">
+      {/* ==================== LOWER FULL-WIDTH PINNED NEXT-GEN 3D HARMONIC GRAPH ==================== */}
+      <section className="c2-graph-dock" aria-label="Harmonic progression graph and chord theory">
+        {/* Integrated Whole-Song Section Ribbon / World Movement Strip along top edge of graph */}
+        <div className="c2-graph-ribbon">
+          <div className="c2-ribbon-id">
+            <span className="world-dot" style={{ background: stageAccent }} />
+            <span className="c2-ribbon-title serif">
+              {activeStudy ? activeStudy.title : activeWorld.name}
+            </span>
+            <span className="c2-ribbon-sub">
+              {activeStudy ? `· ${activeStudy.artist}` : `· ${activeRecipe?.name ?? ''}`}
+            </span>
+          </div>
+
+          <div className="c2-ribbon-pills" role="group" aria-label={activeStudy ? 'Song study sections' : 'World movements'}>
             {activeStudy ? (
               <>
-                <span className="section-title study-badge">Song Study</span>
-                <span className="study-head-meta">
-                  {activeStudy.title} <span className="muted">· {activeStudy.artist}</span>
-                </span>
-                <button
-                  type="button"
-                  className="prog-mini-btn"
-                  onClick={() => onSelectStudy(null)}
-                  title="Return to evolving Session mode"
-                >
-                  Back to Session
-                </button>
+                {activeStudy.sections.map((sec, idx) => (
+                  <button
+                    key={`${activeStudy.id}-sec-${idx}`}
+                    type="button"
+                    className={`recipe-pill ${idx === activeSectionIdx ? 'active' : ''}`}
+                    onClick={() => onJumpStudySection(idx)}
+                    title={`Jump to ${sec.name}`}
+                  >
+                    {sec.name}
+                  </button>
+                ))}
+                {activeSectionName && (
+                  <span className="recipe-status mono c2-hide-mobile">
+                    {activeSectionIdx + 1}/{activeStudy.sections.length}
+                  </span>
+                )}
               </>
             ) : (
               <>
-                <span className="section-title">Session</span>
-                <span className="meta-duration mono">~{totalSessionMin}m set</span>
+                {activeWorld.recipes.map((r, idx) => {
+                  const isCurrent = idx === activeRecipeIdx;
+                  const isNext = instrumentDrift && idx === targetRecipeIdx && idx !== activeRecipeIdx;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`recipe-pill ${isCurrent ? 'active' : ''} ${isNext ? 'next-target' : ''}`}
+                      onClick={() => onSelectRecipe(idx)}
+                      title={r.tagline}
+                    >
+                      {r.name}
+                    </button>
+                  );
+                })}
+                {instrumentDrift && activeRecipe && targetRecipe && activeRecipe.id !== targetRecipe.id && (
+                  <span className="recipe-status mono c2-hide-mobile">
+                    → {targetRecipe.name} {Math.round(recipeProgress * 100)}%
+                  </span>
+                )}
               </>
             )}
-
-            <button
-              type="button"
-              className="world-switcher-btn"
-              onClick={() => {
-                setLibraryTab(activeStudy ? 'studies' : 'worlds');
-                setLibraryOpen(true);
-              }}
-              title={`Browse ${WORLDS.length} Album Worlds & ${SONG_STUDIES.length} Reference Song Studies`}
-            >
-              <Compass size={14} />
-              <span>
-                Library · {WORLDS.length} Worlds &amp; {SONG_STUDIES.length} Studies
-              </span>
-            </button>
           </div>
 
-          {!activeStudy && (
-            <div className="meta-arc-controls">
-              <div className="mini-seg" role="group" aria-label="Session drift scope">
-                {(
-                  [
-                    ['stay', 'Stay'],
-                    ['nearby', 'Nearby'],
-                    ['journey', 'Drift'],
-                  ] as Array<[SessionScope, string]>
-                ).map(([sc, label]) => (
-                  <button
-                    key={sc}
-                    type="button"
-                    className={`mini-seg-btn ${sessionScope === sc ? 'active' : ''}`}
-                    onClick={() => onChangeScope(sc)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mini-seg" role="group" aria-label="Evolution speed">
-                {[1, 4, 12].map((mult) => (
-                  <button
-                    key={mult}
-                    type="button"
-                    className={`mini-seg-btn mono ${driftSpeed === mult ? 'active' : ''}`}
-                    onClick={() => onChangeDriftSpeed(mult)}
-                    title={mult === 1 ? 'Real-time album pacing' : `${mult}× faster evolution`}
-                  >
-                    {mult}×
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                className="prog-mini-btn"
-                onClick={onRefreshSession}
-                title="Plan a fresh session sequence"
-                aria-label="Plan a fresh session sequence"
-              >
-                <RefreshCw size={12} />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {!activeStudy ? (
-          <div className="meta-chapters" aria-label="Session chapter sequence">
-            {sessionArc.map((chap, idx) => (
-              <div key={chap.uid} className="meta-chapter-wrap">
-                {idx > 0 && <span className="prog-arrow">→</span>}
-                <button
-                  type="button"
-                  className={`meta-chip ${idx === 0 ? 'current' : ''}`}
-                  style={idx === 0 ? { borderColor: chap.accent } : undefined}
-                  onClick={() => onJumpChapter(idx)}
-                  title={`${chap.worldName} (${chap.metaPhase}, ~${chap.durationMin} min)`}
-                >
-                  {idx === 0 && <span className="now-tag mono">NOW</span>}
-                  <span className="world-dot" style={{ background: chap.accent }} />
-                  <span className="meta-chip-name">{chap.worldName}</span>
-                  <span className="meta-chip-min mono">{chap.durationMin}m</span>
-                  {idx === 0 && (
-                    <span
-                      className="meta-chip-bar"
-                      style={{ width: `${chapterPct}%`, background: chap.accent }}
-                    />
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="study-banner-note">
-            <strong>Measured reference study</strong> — {activeStudy.howItWorks}
-          </p>
-        )}
-      </section>
-
-      {/* ==================== 3. LOWER BAND (ABOVE BOTTOM BAR): INSTRUMENTS ==================== */}
-      <section className="instruments-bar" aria-label="Interactive instrument mix">
-        <div className="ensemble-head">
-          <span className="section-title">Instruments</span>
-          <div className="ensemble-head-right">
-            {manualOverrides.length > 0 && !activeStudy && (
-              <span className="override-hint">Custom mix active</span>
-            )}
+          <div className="c2-ribbon-right">
+            <span className="prog-key-pill mono">{activeScaleLabel}</span>
             {!activeStudy && (
               <button
                 type="button"
-                className={`prog-mini-btn ${instrumentDrift ? 'active' : ''}`}
-                onClick={onToggleInstrumentDrift}
-                title="Let untouched instruments evolve organically across movements, or lock your mix"
+                className="prog-mini-btn c2-hide-mobile"
+                onClick={onRegenerateArc}
+                title="Generate fresh upcoming chords"
+                aria-label="Generate fresh upcoming chords"
               >
-                {instrumentDrift ? <Sparkles size={12} /> : <Lock size={12} />}
-                <span>{instrumentDrift ? 'Auto Drift' : 'Mix Locked'}</span>
+                <RefreshCw size={12} />
+                <span>New Chords</span>
               </button>
             )}
           </div>
         </div>
 
-        <div className="stage-ensemble" role="group" aria-label="Instrument level sliders">
-          {DRY_VOICES.map((v) => {
-            const val = params[v.key];
-            const isPresent = val >= 0.06;
-            const isCustom = manualOverrides.includes(v.key);
-            return (
-              <div
-                key={v.key}
-                className={`ensemble-card ${isPresent ? 'present' : 'quiet'} ${isCustom ? 'customized' : ''}`}
-                title={`${v.label} (${Math.round(val * 100)}%) — ${v.hint}`}
-              >
-                <div className="ensemble-card-row">
-                  <div className="ensemble-icon-wrap">
-                    <div
-                      ref={(el) => {
-                        voiceGlowRefs.current[v.key] = el;
-                      }}
-                      className="ensemble-halo"
-                      style={{ background: v.color, opacity: 0.16 }}
-                    />
-                    <VoiceIcon voice={v.key} color={isPresent ? v.color : '#8a857b'} />
-                  </div>
-                  <div className="ensemble-top">
-                    <span className="ensemble-name">{v.short}</span>
-                    <span className="ensemble-pct mono">{Math.round(val * 100)}%</span>
-                  </div>
-                </div>
+        {/* Next-Gen 3D Perspective Harmonic Graph Canvas */}
+        <div className="c2-graph-canvas-wrap" ref={curveBoxRef}>
+          <div className="stage-curve-inner" style={{ width: `${W}px`, height: `${H}px` }}>
+            <canvas
+              ref={curveCanvasRef}
+              className="stage-curve-canvas"
+              style={{ width: `${W}px`, height: `${H}px` }}
+              aria-hidden="true"
+            />
+            <svg
+              width={W}
+              height={H}
+              viewBox={`0 0 ${W} ${H}`}
+              className="stage-curve-overlay"
+              aria-label="Scrolling harmonic progression timeline"
+            >
+              <defs>
+                <clipPath id="c2-graph-clip">
+                  <rect x={plotLeft} y={2} width={Math.max(10, plotRight - plotLeft)} height={H - 4} />
+                </clipPath>
+              </defs>
 
-                <div className="ensemble-slider-wrap">
-                  <div className="ensemble-live-track" aria-hidden="true">
-                    <div
-                      ref={(el) => {
-                        voiceMeterRefs.current[v.key] = el;
-                      }}
-                      className="ensemble-live-fill"
-                      style={{ width: '0%', background: v.color }}
-                    />
-                  </div>
-                  <input
-                    type="range"
-                    className="ensemble-range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={val}
-                    aria-label={`${v.label} level`}
-                    style={{ accentColor: v.color }}
-                    onChange={(e) => onChangeVoice(v.key, Number(e.target.value))}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ==================== LIBRARY MODAL: ALL 20 REFERENCE SONG STUDIES + 8 ALBUM WORLDS ==================== */}
-      {libraryOpen && (
-        <div
-          className="library-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Soundworlds and Song Studies Library"
-          onClick={() => setLibraryOpen(false)}
-        >
-          <div className="library-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="library-head">
-              <div className="library-tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={libraryTab === 'studies'}
-                  className={`library-tab ${libraryTab === 'studies' ? 'active' : ''}`}
-                  onClick={() => setLibraryTab('studies')}
-                >
-                  <Disc3 size={14} />
-                  <span>Song Studies ({SONG_STUDIES.length})</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={libraryTab === 'worlds'}
-                  className={`library-tab ${libraryTab === 'worlds' ? 'active' : ''}`}
-                  onClick={() => setLibraryTab('worlds')}
-                >
-                  <Compass size={14} />
-                  <span>Album Worlds ({WORLDS.length})</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setLibraryOpen(false)}
-                aria-label="Close library"
-              >
-                <X size={17} />
-              </button>
-            </div>
-
-            <div className="library-body">
-              {libraryTab === 'studies' ? (
-                <>
-                  <p className="helper">
-                    All <strong>{SONG_STUDIES.length} whole-song reference studies</strong> — each structured into distinct evolving sections (Intro → Build → Climax → Resolve) with custom instrument mixes, measured key, tempo &amp; micro-rubato.
-                  </p>
-                  <div className="library-grid">
-                    {SONG_STUDIES.map((st) => {
-                      const isActive = activeStudyId === st.id;
-                      return (
-                        <button
-                          key={st.id}
-                          type="button"
-                          className={`library-card ${isActive ? 'active' : ''}`}
-                          style={isActive ? { borderColor: st.accent } : undefined}
-                          onClick={() => {
-                            onSelectStudy(st.id);
-                            setLibraryOpen(false);
-                          }}
-                        >
-                          <div className="world-card-top">
-                            <span className="world-dot" style={{ background: st.accent }} />
-                            <span className="world-card-name serif">{st.title}</span>
-                          </div>
-                          <span className="world-rich-lineage mono">
-                            {st.artist} · {st.album} ({st.sections.length} sections · {st.bpm} BPM)
-                          </span>
-                          <p className="world-rich-desc">{st.summary}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="helper">
-                    {WORLDS.length} evolving Album Soundworlds ({WORLDS.length * 3} movements). Pick any World or jump directly into one of its movements for continuous Session listening.
-                  </p>
-                  <div className="library-grid">
-                    {WORLDS.map((w) => {
-                      const isActive = !activeStudyId && w.id === activeWorldId;
-                      return (
-                        <article
-                          key={w.id}
-                          className={`world-rich-card ${isActive ? 'active' : ''}`}
-                          style={isActive ? { borderColor: w.accent } : undefined}
-                        >
-                          <button
-                            type="button"
-                            className="world-rich-head"
-                            onClick={() => {
-                              onSelectWorld(w.id, 0);
-                              setLibraryOpen(false);
-                            }}
-                          >
-                            <div className="world-card-top">
-                              <span className="world-dot" style={{ background: w.accent }} />
-                              <span className="world-card-name serif">{w.name}</span>
-                            </div>
-                            <span className="world-rich-lineage mono">{w.lineage}</span>
-                            <p className="world-rich-desc">{w.blueprint}</p>
-                          </button>
-                          <div className="world-rich-recipes">
-                            {w.recipes.map((r, rIdx) => {
-                              const isThisRecipe = isActive && rIdx === activeRecipeIdx;
-                              return (
-                                <button
-                                  key={r.id}
-                                  type="button"
-                                  className={`recipe-pill ${isThisRecipe ? 'active' : ''}`}
-                                  onClick={() => {
-                                    onSelectWorld(w.id, rIdx);
-                                    setLibraryOpen(false);
-                                  }}
-                                  title={r.tagline}
-                                >
-                                  {r.name}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </>
+              <text x="6" y={topY + 4} className="curve-axis-label">
+                Open
+              </text>
+              {!isCompact && (
+                <text x="6" y={(topY + botY) / 2 + 4} className="curve-axis-label dim">
+                  Mid
+                </text>
               )}
-            </div>
+              <text x="6" y={botY + 4} className="curve-axis-label">
+                Deep
+              </text>
+
+              <text x={nowX} y={14} textAnchor="middle" className="curve-now-label" style={{ fill: nowSpec.color }}>
+                NOW
+              </text>
+
+              <g clipPath="url(#c2-graph-clip)">
+                {progression.map((st, idx) => {
+                  const isNow = idx === 0;
+                  const isInspected = inspectedIdx === idx;
+                  const vis = getChordVisualSpec(st.symbol);
+                  const initX = nowX + idx * stepSpacing;
+                  const initY = elevToY(st.elevation);
+                  return (
+                    <g
+                      key={st.uid}
+                      ref={(el) => {
+                        nodeGroupRefs.current[idx] = el;
+                      }}
+                      transform={`translate(${initX.toFixed(1)}, ${initY.toFixed(1)})`}
+                      className="arc-node"
+                      onMouseEnter={() => setInspectedIdx(idx)}
+                      onMouseLeave={() => setInspectedIdx(null)}
+                      onClick={() => onJumpStep(idx)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onJumpStep(idx);
+                        }
+                      }}
+                    >
+                      <circle cx={0} cy={0} r={22} fill="transparent" />
+                      <ChordShapeGlyph
+                        shape={vis.shape}
+                        color={vis.color}
+                        size={isNow || isInspected ? 5.6 : 4.5}
+                        filled={isNow}
+                      />
+                      <text
+                        x={0}
+                        y={-12}
+                        textAnchor="middle"
+                        className={`curve-chord-symbol ${isNow ? 'now' : ''}`}
+                        style={{ fill: isNow ? '#faf5ea' : vis.color }}
+                      >
+                        {st.symbol}
+                      </text>
+                      {st.isModulation && (
+                        <text x={0} y={18} textAnchor="middle" className="arc-label-sub mod">
+                          → {st.scaleLabel}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+
+                {progression.length > 0 && (
+                  <g
+                    ref={nowDotRef}
+                    transform={`translate(${nowX.toFixed(1)}, ${elevToY(progression[0].elevation).toFixed(1)})`}
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    <circle r="5.2" fill="#fffaf0" stroke={nowSpec.color} strokeWidth="2" />
+                  </g>
+                )}
+              </g>
+            </svg>
           </div>
         </div>
-      )}
+
+        {/* Whisper-Clean Inline Collapsible Chord Theory Footer + Legend */}
+        {shownTheory && (
+          <div className="c2-theory-bar">
+            <button
+              type="button"
+              className="c2-theory-head"
+              onClick={() => setExplainerExpanded((v) => !v)}
+              aria-expanded={explainerExpanded}
+            >
+              <div className={`c2-theory-inline ${explainerFading ? 'fading' : ''}`}>
+                <BookOpen size={13} className="theory-icon" />
+                <strong className="mono" style={{ color: shownSpec.color }}>
+                  {shownTheory.symbol}
+                </strong>
+                <span className="c2-theory-sep">·</span>
+                <span className="c2-theory-name">{shownTheory.qualityName}</span>
+                {shownTheory.notes.length > 0 && (
+                  <span className="c2-theory-notes mono c2-hide-mobile">
+                    ({shownTheory.notes.join(' · ')})
+                  </span>
+                )}
+                <span className="c2-theory-preview c2-hide-mobile">— {shownTheory.whyItSounds}</span>
+              </div>
+
+              <div className="c2-theory-right">
+                <div className="c2-legend-mini c2-hide-mobile" aria-label="Chord color and shape guide">
+                  {LEGEND_ITEMS.map((spec) => (
+                    <span key={spec.kind} className="legend-chip" title={spec.meaning}>
+                      <svg width="10" height="10" viewBox="-7 -7 14 14" aria-hidden="true">
+                        <ChordShapeGlyph shape={spec.shape} color={spec.color} size={4.2} filled={spec.kind === 'maj7'} />
+                      </svg>
+                      <span className="mono" style={{ color: spec.color }}>
+                        {spec.shortLabel}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+                {explainerExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              </div>
+            </button>
+
+            {explainerExpanded && (
+              <div className={`c2-theory-expanded ${explainerFading ? 'fading' : ''}`} aria-live="polite">
+                <div className="theory-tokens">
+                  {shownTheory.notes.length > 0 && (
+                    <span className="theory-notes mono">Notes: {shownTheory.notes.join(' · ')}</span>
+                  )}
+                  {shownTheory.tokens.map((tk, i) => (
+                    <span key={i} className="theory-token">
+                      <strong className="mono" style={{ color: i === 0 ? '#f0ebe0' : shownSpec.color }}>
+                        {tk.part}
+                      </strong>{' '}
+                      = {tk.meaning}
+                    </span>
+                  ))}
+                </div>
+                <p className="theory-why">{shownTheory.whyItSounds}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

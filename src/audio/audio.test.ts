@@ -38,8 +38,10 @@ import {
   SampleBank,
   selectNearestZone,
   STEELPAN_ZONES,
+  VIBE_ZONES,
   VIOLA_ZONES,
   VIOLIN_ZONES,
+  XYLO_ZONES,
 } from './samples';
 import {
   createHannWindow,
@@ -345,6 +347,8 @@ describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Ruba
     expect(STEELPAN_ZONES).toHaveLength(7);
     expect(EGUITAR_ZONES).toHaveLength(7);
     expect(GLOCK_ZONES).toHaveLength(5);
+    expect(VIBE_ZONES).toHaveLength(6);
+    expect(XYLO_ZONES).toHaveLength(5);
     expect(VIOLIN_ZONES).toHaveLength(6);
     expect(REED_ZONES).toHaveLength(5);
     expect(HARP_ZONES.map((z) => z.midi)).toEqual([38, 48, 52, 62, 72]);
@@ -357,11 +361,13 @@ describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Ruba
     expect(STEELPAN_ZONES.map((z) => z.midi)).toEqual([60, 64, 67, 69, 72, 76, 81]);
     expect(EGUITAR_ZONES.map((z) => z.midi)).toEqual([40, 45, 48, 51, 57, 60, 69]);
     expect(GLOCK_ZONES.map((z) => z.midi)).toEqual([79, 84, 91, 96, 103]);
+    expect(VIBE_ZONES.map((z) => z.midi)).toEqual([60, 67, 74, 81, 84, 88]);
+    expect(XYLO_ZONES.map((z) => z.midi)).toEqual([67, 72, 79, 84, 91]);
     expect(VIOLIN_ZONES.map((z) => z.midi)).toEqual([55, 62, 69, 76, 83, 86]);
     expect(REED_ZONES.map((z) => z.midi)).toEqual([60, 64, 72, 79, 84]);
 
     const bank = new SampleBank('./');
-    expect(bank.getState().total).toBe(103);
+    expect(bank.getState().total).toBe(114);
   });
 
   it('defines all 32 whole-song multi-section Song Studies (excluding Bless This Morning Year) with human rubato', () => {
@@ -383,7 +389,7 @@ describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Ruba
       }
     }
 
-    // First Sleep exact 5-section arc: 124 BPM dry steelpan -> 0:30 distorted glock -> 2:02 soaring violins
+    // First Sleep exact 5-section arc: 124 BPM dry steelpan -> 0:30 warm midrange metallic bar (MIDI 64..76) -> 2:02 soaring violins
     const fs = SONG_STUDIES.find((s) => s.id === 'study-first-sleep')!;
     expect(fs.bpm).toBe(124);
     expect(fs.sections).toHaveLength(5);
@@ -392,8 +398,24 @@ describe('Session -> 8 Album Worlds -> 32 Multi-Section Song Studies, Human Ruba
     const fsSec3 = fsBars.find((b) => b.sectionIndex === 3)!;
     const glockEvents = arrangeStudyBar(fs, fsSec1.barIndex, fsSec1.chord, fsSec1.arrangement);
     const violinEvents = arrangeStudyBar(fs, fsSec3.barIndex, fsSec3.chord, fsSec3.arrangement);
-    expect(glockEvents.some((e) => e.voice === 'glock' && (e.drive ?? 0) > 0.3)).toBe(true);
+    const metallicBars = glockEvents.filter((e) => e.voice === 'glock');
+    expect(metallicBars.length).toBeGreaterThan(0);
+    expect(metallicBars.every((e) => e.midi >= 64 && e.midi <= 76 && (e.drive ?? 0) > 0.3)).toBe(true);
     expect(violinEvents.some((e) => e.voice === 'violin')).toBe(true);
+
+    // Moiety Caves plays dry wooden Rosewood Xylophone bursts
+    const moiety = SONG_STUDIES.find((s) => s.id === 'study-moiety-caves')!;
+    const moietyBars = flattenStudyBars(moiety);
+    const moietyXylo = arrangeStudyBar(moiety, moietyBars[4].barIndex, moietyBars[4].chord, moietyBars[4].arrangement);
+    expect(moietyXylo.filter((e) => e.voice === 'xylo').length).toBeGreaterThanOrEqual(6);
+
+    // Midwayer delivers dense flowing felt piano (12+ notes/bar in singing theme & 16+ in ostinato)
+    const midwayer = SONG_STUDIES.find((s) => s.id === 'study-midwayer')!;
+    const mwBars = flattenStudyBars(midwayer);
+    const mwMelody = arrangeStudyBar(midwayer, mwBars[4].barIndex, mwBars[4].chord, mwBars[4].arrangement);
+    const mwFlow = arrangeStudyBar(midwayer, mwBars[8].barIndex, mwBars[8].chord, mwBars[8].arrangement);
+    expect(mwMelody.filter((e) => e.voice === 'piano').length).toBeGreaterThanOrEqual(12);
+    expect(mwFlow.filter((e) => e.voice === 'piano').length).toBeGreaterThanOrEqual(16);
 
     // Atomos I has 4 sections with high harmonium/organ oomph
     const atomos = SONG_STUDIES.find((s) => s.id === 'study-atomos')!;

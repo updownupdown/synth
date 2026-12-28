@@ -138,8 +138,8 @@ export const STEELPAN_ZONES: SampleZone[] = [
 ];
 
 /**
- * Bright Metallic Glockenspiel / Metal Xylophone (VCSL CC0-1.0, exact sounding MIDI pitch 79..103) —
- * routed through subtle tube saturation for First Sleep's 0:30 & 2:10 sharp crystalline counter-voice!
+ * Bright Metallic Glockenspiel (VCSL CC0-1.0, exact sounding MIDI pitch 79..103) —
+ * used delicately for crystalline intro pings (First Sleep 0:00).
  */
 export const GLOCK_ZONES: SampleZone[] = [
   { id: 'glock_g4', file: 'glock_g4.mp3', midi: 79 },
@@ -149,7 +149,32 @@ export const GLOCK_ZONES: SampleZone[] = [
   { id: 'glock_g6', file: 'glock_g6.mp3', midi: 103 },
 ];
 
-/** Exact DFT-verified MIDI notes for VCSL Outrigger Marimba (warm woody pulse under Solaris steelpan). */
+/**
+ * Struck Hard-Mallet Metallic Vibraphone (VCSL CC0-1.0, DFT-verified MIDI 60..88) —
+ * warm midrange metallic bar routed through controlled low-passed saturation for Solaris 0:30 & 2:10!
+ */
+export const VIBE_ZONES: SampleZone[] = [
+  { id: 'vibe_c3', file: 'vibe_c3.mp3', midi: 60 },
+  { id: 'vibe_g3', file: 'vibe_g3.mp3', midi: 67 },
+  { id: 'vibe_d4', file: 'vibe_d4.mp3', midi: 74 },
+  { id: 'vibe_a4', file: 'vibe_a4.mp3', midi: 81 },
+  { id: 'vibe_c5', file: 'vibe_c5.mp3', midi: 84 },
+  { id: 'vibe_e5', file: 'vibe_e5.mp3', midi: 88 },
+];
+
+/**
+ * Dry Hollow Rosewood Xylophone (VCSL Medium Mallets, CC0-1.0, DFT-verified MIDI 67..91) —
+ * crisp wooden cavern percussion for Robyn Miller's Moiety Caves & Riven!
+ */
+export const XYLO_ZONES: SampleZone[] = [
+  { id: 'xylo_g3', file: 'xylo_g3.mp3', midi: 67 },
+  { id: 'xylo_c4', file: 'xylo_c4.mp3', midi: 72 },
+  { id: 'xylo_g4', file: 'xylo_g4.mp3', midi: 79 },
+  { id: 'xylo_c5', file: 'xylo_c5.mp3', midi: 84 },
+  { id: 'xylo_g5', file: 'xylo_g5.mp3', midi: 91 },
+];
+
+/** Exact DFT-verified MIDI notes for VCSL Outrigger Marimba (warm woody pulse under Solaris steelpan & Riven). */
 export const MARIMBA_ZONES: SampleZone[] = [
   { id: 'marimba_c2', file: 'marimba_c2.mp3', midi: 48 },
   { id: 'marimba_g2', file: 'marimba_g2.mp3', midi: 55 },
@@ -287,6 +312,8 @@ export class SampleBank {
     for (const z of CLARINET_ZONES) files.add(z.file);
     for (const z of STEELPAN_ZONES) files.add(z.file);
     for (const z of GLOCK_ZONES) files.add(z.file);
+    for (const z of VIBE_ZONES) files.add(z.file);
+    for (const z of XYLO_ZONES) files.add(z.file);
     for (const z of MARIMBA_ZONES) files.add(z.file);
     for (const z of EGUITAR_ZONES) files.add(z.file);
     for (const z of BOWED_VIBE_ZONES) files.add(z.file);
@@ -353,6 +380,14 @@ export class SampleBank {
 
   hasAnyGlock(): boolean {
     return GLOCK_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyVibe(): boolean {
+    return VIBE_ZONES.some((z) => this.buffers.has(z.file));
+  }
+
+  hasAnyXylo(): boolean {
+    return XYLO_ZONES.some((z) => this.buffers.has(z.file));
   }
 
   hasAnyMarimba(): boolean {

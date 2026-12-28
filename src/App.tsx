@@ -7,7 +7,6 @@ import {
   Lock,
   Pause,
   Play,
-  SlidersHorizontal,
   Trash2,
   Unlock,
   Volume2,
@@ -178,10 +177,9 @@ export default function App() {
     allowedChords: [...initialParams.allowedChords],
   }));
   const [acousticsPreset, setAcousticsPreset] = useState<AcousticsPresetKey>(initialParams.reverbSpace);
-  const [railOpen, setRailOpen] = useState(false);
   const [fineTuningOpen, setFineTuningOpen] = useState(false);
   const [restrictOpen, setRestrictOpen] = useState(false);
-  const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [savePopoverOpen, setSavePopoverOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
 
   // Mute/Unmute state preserving pre-mute volume cleanly
@@ -211,7 +209,7 @@ export default function App() {
   const [sampleState, setSampleState] = useState<SampleBankState>({
     status: 'idle',
     loaded: 0,
-    total: 103,
+    total: 114,
   });
 
   const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches(initialParams));
@@ -459,8 +457,7 @@ export default function App() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (railOpen) setRailOpen(false);
-        if (saveModalOpen) setSaveModalOpen(false);
+        if (savePopoverOpen) setSavePopoverOpen(false);
         if (creditsOpen) setCreditsOpen(false);
         return;
       }
@@ -476,7 +473,7 @@ export default function App() {
       window.removeEventListener('keydown', down);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [railOpen, saveModalOpen, creditsOpen, activeStudy]);
+  }, [savePopoverOpen, creditsOpen, activeStudy]);
 
   const sampleStatusText =
     params.source === 'synth'
@@ -485,28 +482,19 @@ export default function App() {
         ? `320kbps studio pack ready (${sampleState.loaded}/${sampleState.total})`
         : sampleState.status === 'loading'
           ? `Loading 320kbps pack (${sampleState.loaded}/${sampleState.total})…`
-          : `103 CC0 / Public Domain samples load on play`;
+          : `114 CC0 / Public Domain samples load on play`;
 
   const sampleDotClass =
     params.source === 'synth' ? 'synth' : sampleState.status === 'ready' ? 'ready' : 'loading';
 
-  /** Unified simplified right-hand Acoustics panel (combining Room/Hall/Cathedral/Cloud/Custom with sliders). */
+  /** Inline Acoustics card (zero drawer/modal!) rendered inside Concept 2 workspace & mobile Acoustics tab. */
   const acousticsPanel = (
-    <aside className={`acoustics-panel ${railOpen ? 'open' : ''}`} aria-label="Acoustics controls">
-      <div className="acoustics-head">
-        <span className="acoustics-title">Acoustics</span>
-        <button
-          type="button"
-          className="rail-close-btn"
-          onClick={() => setRailOpen(false)}
-          aria-label="Close acoustics panel"
-        >
-          <X size={16} />
-        </button>
+    <div className="c2-acoustics-inner">
+      <div className="c2-acoustics-head">
+        <span className="section-title">Acoustics</span>
       </div>
 
-      <div className="acoustics-scroll">
-        {/* Room / Hall / Cathedral / Cloud / Custom — tightly coupled with sliders below! */}
+      <div className="c2-acoustics-scroll">
         <div className="seg-row-5" role="group" aria-label="Acoustics space preset">
           {(
             [
@@ -564,7 +552,6 @@ export default function App() {
           />
         </div>
 
-        {/* Emotional Tone (Session mode) */}
         {!activeStudy && (
           <div className="acoustics-sub-block">
             <div className="section-head-row">
@@ -598,7 +585,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Collapsible Fine Tuning & Key Lock */}
         <div className="acoustics-sub-block">
           <button
             type="button"
@@ -733,15 +719,13 @@ export default function App() {
           )}
         </div>
       </div>
-    </aside>
+    </div>
   );
 
   return (
     <div className="shell">
-      {railOpen && <div className="rail-backdrop" onClick={() => setRailOpen(false)} />}
-
-      {/* MAIN WORKSPACE (No top title/logo bar! Graph + Chord Info | Acoustics -> Session -> Instruments) */}
-      <main className="v8-main">
+      {/* MAIN CONCEPT 2 WORKSPACE (Persistent Left Library Rail | Session + Instruments + Acoustics | Full-Width Bottom 3D Graph) */}
+      <main className="c2-main">
         <LivingStage
           activeWorldId={activeWorldId}
           activeRecipeIdx={activeRecipeIdx}
@@ -802,19 +786,116 @@ export default function App() {
         />
       </main>
 
-      {/* BOTTOM TRANSPORT BAR: Play/Pause | Mute + Volume | Save Mix | Sample Credits | Mobile Acoustics */}
-      <footer className="bottom-bar" aria-label="Playback and utility controls">
-        <div className="bottom-bar-left">
+      {/* VERY BOTTOM BAR: Save & Credits LEFT | Wider/Taller Hero Play CENTER | Mute + Volume RIGHT */}
+      <footer className="c2-bottom-bar" aria-label="Playback and utility controls">
+        {/* LEFT: Inline Non-Modal Save Popover + Polished Credits Trigger */}
+        <div className="c2-bar-left">
+          <div className="c2-save-anchor">
+            <button
+              type="button"
+              className={`btn btn-sm ${savePopoverOpen ? 'btn-primary' : ''}`}
+              onClick={() => setSavePopoverOpen((v) => !v)}
+              title="Save or load custom mixes"
+              aria-expanded={savePopoverOpen}
+            >
+              <Bookmark size={14} />
+              <span className="c2-bar-label">
+                Save{savedPatches.length > 0 ? ` (${savedPatches.length})` : ''}
+              </span>
+            </button>
+
+            {savePopoverOpen && (
+              <div className="c2-save-popover" role="region" aria-label="Saved mixes">
+                <div className="c2-popover-head">
+                  <span className="section-title" style={{ color: 'var(--text)' }}>
+                    Saved Mixes
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setSavePopoverOpen(false)}
+                    aria-label="Close saved mixes"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+                <form className="save-row" onSubmit={handleSavePatch}>
+                  <input
+                    type="text"
+                    className="text-input"
+                    placeholder="Name this mix…"
+                    value={patchName}
+                    onChange={(e) => setPatchName(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Save
+                  </button>
+                </form>
+                {savedPatches.length === 0 ? (
+                  <p className="helper">Dial in any instrument or acoustics balance and save it here.</p>
+                ) : (
+                  <div className="patch-list">
+                    {savedPatches.map((pt) => (
+                      <div key={pt.id} className="patch-item">
+                        <button
+                          type="button"
+                          className="patch-load"
+                          onClick={() => {
+                            setParams({ ...pt.params, allowedChords: [...pt.params.allowedChords] });
+                            setAcousticsPreset('custom');
+                            notify(`Loaded "${pt.name}"`);
+                            setSavePopoverOpen(false);
+                          }}
+                        >
+                          <span className="patch-name">{pt.name}</span>
+                          <span className="patch-meta mono">{SCALES[pt.params.scaleKey]?.label ?? ''}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          aria-label={`Delete ${pt.name}`}
+                          onClick={() => {
+                            const next = savedPatches.filter((x) => x.id !== pt.id);
+                            setSavedPatches(next);
+                            savePatches(next);
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
-            className={`btn btn-play ${autoComposing ? 'btn-primary' : ''}`}
+            className="btn btn-sm"
+            onClick={() => setCreditsOpen(true)}
+            title="100% CC0 & Public Domain studio sample credits"
+          >
+            <Info size={14} />
+            <span className="c2-bar-label">Credits</span>
+          </button>
+        </div>
+
+        {/* CENTER: Wider & Taller Tactile Play/Pause Hero Button */}
+        <div className="c2-bar-center">
+          <button
+            type="button"
+            className={`c2-play-hero ${autoComposing ? 'playing' : ''}`}
             onClick={() => void handleToggleAuto()}
             title="Play or pause (Space)"
           >
-            {autoComposing ? <Pause size={15} /> : <Play size={15} />}
+            {autoComposing ? <Pause size={17} /> : <Play size={17} />}
             <span>{autoComposing ? 'Pause' : 'Play'}</span>
           </button>
+        </div>
 
+        {/* RIGHT: Mute Toggle + Master Volume Slider */}
+        <div className="c2-bar-right">
           <div className="volume-cluster">
             <button
               type="button"
@@ -827,7 +908,7 @@ export default function App() {
             </button>
             <input
               type="range"
-              className="fader volume-slider"
+              className="fader volume-slider c2-vol-slider"
               min={0}
               max={1}
               step={0.01}
@@ -838,126 +919,28 @@ export default function App() {
             <span className="volume-pct mono">{Math.round(params.master * 100)}%</span>
           </div>
         </div>
-
-        <div className="bottom-bar-right">
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setSaveModalOpen(true)}
-            title="Save or load custom mixes"
-          >
-            <Bookmark size={14} />
-            <span>Save Mix{savedPatches.length > 0 ? ` (${savedPatches.length})` : ''}</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setCreditsOpen(true)}
-            title="100% CC0 & Public Domain sample credits"
-          >
-            <Info size={14} />
-            <span>Credits</span>
-          </button>
-
-          <button
-            type="button"
-            className={`btn btn-sm mobile-acoustics-btn ${railOpen ? 'btn-primary' : ''}`}
-            onClick={() => setRailOpen((v) => !v)}
-            aria-label="Toggle Acoustics panel"
-          >
-            <SlidersHorizontal size={14} />
-            <span>Acoustics</span>
-          </button>
-        </div>
       </footer>
 
-      {/* SAVE MIX MODAL */}
-      {saveModalOpen && (
-        <div
-          className="library-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Save and load mixes"
-          onClick={() => setSaveModalOpen(false)}
-        >
-          <div className="compact-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="library-head">
-              <span className="modal-title">Saved Mixes</span>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setSaveModalOpen(false)}
-                aria-label="Close saved mixes"
-              >
-                <X size={17} />
-              </button>
-            </div>
-            <div className="compact-modal-body">
-              <form className="save-row" onSubmit={handleSavePatch}>
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder="Name this mix…"
-                  value={patchName}
-                  onChange={(e) => setPatchName(e.target.value)}
-                />
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Save
-                </button>
-              </form>
-              {savedPatches.length === 0 ? (
-                <p className="helper">No saved mixes yet. Dial in any instrument &amp; acoustics balance and save it here.</p>
-              ) : (
-                <div className="patch-list">
-                  {savedPatches.map((pt) => (
-                    <div key={pt.id} className="patch-item">
-                      <button
-                        type="button"
-                        className="patch-load"
-                        onClick={() => {
-                          setParams({ ...pt.params, allowedChords: [...pt.params.allowedChords] });
-                          setAcousticsPreset('custom');
-                          notify(`Loaded "${pt.name}"`);
-                          setSaveModalOpen(false);
-                        }}
-                      >
-                        <span className="patch-name">{pt.name}</span>
-                        <span className="patch-meta mono">{SCALES[pt.params.scaleKey]?.label ?? ''}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`Delete ${pt.name}`}
-                        onClick={() => {
-                          const next = savedPatches.filter((x) => x.id !== pt.id);
-                          setSavedPatches(next);
-                          savePatches(next);
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SAMPLE CREDITS MODAL */}
+      {/* POLISHED STUDIO SAMPLE & DSP CREDITS MODAL */}
       {creditsOpen && (
         <div
           className="library-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Sample and DSP credits"
+          aria-label="Studio sample and DSP credits"
           onClick={() => setCreditsOpen(false)}
         >
-          <div className="compact-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="library-head">
-              <span className="modal-title">100% CC0 &amp; Public Domain Sample Credits</span>
+          <div className="c2-credits-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="c2-credits-head">
+              <div>
+                <div className="c2-credits-title-row">
+                  <span className="c2-credits-dot" />
+                  <h2 className="c2-credits-title serif">Studio Sample &amp; DSP Credits</h2>
+                </div>
+                <p className="c2-credits-sub">
+                  114 bundled 320kbps stereo samples · 100% CC0-1.0 &amp; Public Domain · Zero copyrighted audio
+                </p>
+              </div>
               <button
                 type="button"
                 className="icon-btn"
@@ -967,19 +950,50 @@ export default function App() {
                 <X size={17} />
               </button>
             </div>
-            <div className="compact-modal-body">
-              <p className="helper">
-                All 103 bundled 320kbps studio samples are strictly permissive CC0-1.0 / Public Domain (Unlicense). Zero copyrighted audio is ever bundled.
-              </p>
-              <div className="credits-list">
+
+            <div className="c2-credits-body">
+              <div className="c2-credits-stats">
+                <div className="c2-stat-card">
+                  <span className="c2-stat-val mono" style={{ color: 'var(--accent)' }}>
+                    114
+                  </span>
+                  <span className="c2-stat-lbl">320kbps Stereo Zones</span>
+                </div>
+                <div className="c2-stat-card">
+                  <span className="c2-stat-val mono" style={{ color: '#87c49a' }}>
+                    100% CC0
+                  </span>
+                  <span className="c2-stat-lbl">Public Domain Verified</span>
+                </div>
+                <div className="c2-stat-card">
+                  <span className="c2-stat-val mono" style={{ color: '#7fc8d6' }}>
+                    Offline PWA
+                  </span>
+                  <span className="c2-stat-lbl">Local Web Audio DSP</span>
+                </div>
+              </div>
+
+              <div className="c2-credits-grid">
                 {VOICE_CREDITS.map((vc) => (
-                  <div key={vc.id} className="credit-item">
-                    <span className="credit-name">{vc.name}</span>
+                  <div key={vc.id} className="c2-credit-card">
+                    <div className="c2-credit-top">
+                      <span className="credit-name">{vc.name}</span>
+                      <span className="c2-credit-badge mono">
+                        {vc.kind === 'synthesis' ? 'Original DSP' : 'CC0 / PD'}
+                      </span>
+                    </div>
                     <span className="credit-lic mono">{vc.license}</span>
                     <span className="credit-notes">{vc.notes}</span>
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="c2-credits-foot">
+              <span>Runs 100% locally in Web Audio · Zero external trackers</span>
+              <span className="mono" style={{ color: 'var(--accent)' }}>
+                synth v10
+              </span>
             </div>
           </div>
         </div>

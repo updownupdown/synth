@@ -23,7 +23,7 @@ export type PhrasingGrammar =
 
 export interface ScheduledNoteEvent {
   timeMs: number;
-  voice: 'piano' | 'mallet' | 'glock' | 'violin' | 'pluck' | 'clarinet' | 'chime' | 'pulse';
+  voice: 'piano' | 'mallet' | 'glock' | 'xylo' | 'violin' | 'pluck' | 'clarinet' | 'chime' | 'pulse';
   midi: number;
   velocity: number;
   /** Optional swell-in flag (e.g., Hammock volume-pedal electric guitar swell). */

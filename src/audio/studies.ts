@@ -51,10 +51,17 @@ export type StudyArrangementStyle =
   | 'beving-expansive'
   | 'beving-noumenon'
   | 'beving-dervish'
+  | 'midwayer-prelude'
+  | 'midwayer-melody'
+  | 'midwayer-flow'
+  | 'midwayer-resolve'
   | 'goldmund-intimate'
   | 'dead-texan-salon'
   // Riven & Hammock
   | 'riven-cavern'
+  | 'riven-moiety-intro'
+  | 'riven-moiety-xylo'
+  | 'riven-moiety-ritual'
   | 'riven-atrus'
   | 'riven-ritual'
   | 'hammock-swells';
@@ -233,22 +240,22 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Cliff Martinez',
     album: 'Solaris',
     accent: '#7fc8d6',
-    summary: 'Full 5-section arc: dry 124 BPM steelpan intro → 0:30 distorted metallic glockenspiel → 1:30 clear mid strings → 2:02 soaring violins → 2:10 bell cadence.',
-    howItWorks: 'Matches First Sleep end-to-end: crisp dry 124 BPM steelpan pulse (reverb ~34%, NOT mushy!), sharp saturated Glockenspiel counter-melody entering at 0:30, clear viola/cello swell at 1:30, and high Chamber Violins climbing at 2:02.',
+    summary: 'Full 5-section arc: crisp dry 124 BPM steelpan intro → 0:30 warm-distorted metallic bar → 1:30 clear mid strings → 2:02 soaring violins → 2:10 cadence.',
+    howItWorks: 'Matches First Sleep end-to-end: pure 124 BPM mid-range rubber-mallet steelpan (reverb ~32%), warm low-passed distorted Vibraphone bar entering at 0:30, clear viola/cello swell at 1:30, and high Chamber Violins climbing at 2:02.',
     bpm: 124,
     rubato: 0.14,
     params: studyParams({
-      droneMix: 0.0, pianoMix: 0.0, malletMix: 0.94, clarinetMix: 0.0, pluckMix: 0.0, subMix: 0.18,
-      airMix: 0.06, attack: 2.2, release: 5.4, brightness: 0.56, detune: 7, formant: 0.52, felt: 0.25, foley: 0.0,
-      reverbSpace: 'hall', reverbMix: 0.34, shimmer: 0.12, tapeWow: 0.1, echoMix: 0.22, warmth: 0.44,
+      droneMix: 0.0, pianoMix: 0.0, malletMix: 0.96, clarinetMix: 0.0, pluckMix: 0.0, subMix: 0.14,
+      airMix: 0.05, attack: 2.2, release: 5.4, brightness: 0.5, detune: 7, formant: 0.52, felt: 0.25, foley: 0.0,
+      reverbSpace: 'hall', reverbMix: 0.32, shimmer: 0.1, tapeWow: 0.08, echoMix: 0.2, warmth: 0.46,
       scaleKey: 'A_minor', pace: 3.87,
     }),
     sections: [
       {
-        // 0:00–0:28: Dry, intimate, tight 124 BPM steelpan ostinato with opening crystalline bell
+        // 0:00–0:28: Dry, intimate, tight 124 BPM steelpan ostinato with delicate opening crystal bell
         name: '0:00 Dry Steelpan Intro',
         arrangement: 'fs-intro',
-        paramsPatch: { droneMix: 0.0, subMix: 0.14, malletMix: 0.96, reverbSpace: 'hall', reverbMix: 0.32, echoMix: 0.2, shimmer: 0.1, brightness: 0.54 },
+        paramsPatch: { droneMix: 0.0, subMix: 0.12, malletMix: 0.96, reverbSpace: 'hall', reverbMix: 0.3, echoMix: 0.18, shimmer: 0.08, brightness: 0.48 },
         chords: [
           ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 42, 3870),
           ch('Em7', 'v7', 'A_minor', 'E Minor', [40, 52, 59, 62], 46, 3870),
@@ -257,10 +264,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
         ],
       },
       {
-        // 0:30–1:20: Bright, sharp, slightly distorted metallic Glockenspiel/Xylophone enters above the steelpan!
-        name: '0:30 Distorted Metal Bell',
+        // 0:30–1:20: Warm-distorted midrange metallic Vibraphone bar weaves into the dry 124 BPM steelpan!
+        name: '0:30 Distorted Metal Bar',
         arrangement: 'fs-glock',
-        paramsPatch: { droneMix: 0.24, subMix: 0.34, malletMix: 0.96, reverbSpace: 'hall', reverbMix: 0.38, echoMix: 0.26, shimmer: 0.18, brightness: 0.64 },
+        paramsPatch: { droneMix: 0.18, subMix: 0.28, malletMix: 0.96, reverbSpace: 'hall', reverbMix: 0.34, echoMix: 0.22, shimmer: 0.12, brightness: 0.52 },
         chords: [
           ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 52, 3870),
           ch('Cmaj7', 'IIImaj7', 'A_minor', 'E Minor', [36, 48, 55, 64], 66, 3870),
@@ -269,10 +276,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
         ],
       },
       {
-        // 1:30–2:00: Clear, rich mid-register strings bloom unmistakably while steelpan + distorted glock continue!
+        // 1:30–2:00: Clear, rich mid-register strings bloom unmistakably while steelpan + metallic bar continue!
         name: '1:30 Mid Strings Bloom',
         arrangement: 'fs-strings',
-        paramsPatch: { droneMix: 0.78, subMix: 0.52, malletMix: 0.88, formant: 0.58, reverbSpace: 'hall', reverbMix: 0.48, echoMix: 0.26, shimmer: 0.22, brightness: 0.62 },
+        paramsPatch: { droneMix: 0.72, subMix: 0.46, malletMix: 0.9, formant: 0.58, reverbSpace: 'hall', reverbMix: 0.42, echoMix: 0.24, shimmer: 0.16, brightness: 0.54 },
         chords: [
           ch('Em9', 'v9', 'A_minor', 'E Minor', [40, 52, 59, 67], 62, 3870),
           ch('Cmaj9', 'IIImaj9', 'A_minor', 'E Minor', [36, 52, 59, 67], 74, 3870),
@@ -284,7 +291,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
         // 2:02–2:12: High soaring Chamber Violins climb to the top emotional climax!
         name: '2:02 High Violin Climax',
         arrangement: 'fs-climax',
-        paramsPatch: { droneMix: 0.94, subMix: 0.58, malletMix: 0.84, formant: 0.86, reverbSpace: 'cathedral', reverbMix: 0.56, echoMix: 0.28, shimmer: 0.28, brightness: 0.7 },
+        paramsPatch: { droneMix: 0.9, subMix: 0.52, malletMix: 0.86, formant: 0.86, reverbSpace: 'hall', reverbMix: 0.48, echoMix: 0.24, shimmer: 0.22, brightness: 0.58 },
         chords: [
           ch('Cmaj7', 'IIImaj7', 'A_minor', 'E Minor', [36, 55, 64, 71], 84, 3870),
           ch('Fmaj7', 'VImaj7', 'A_minor', 'E Minor', [41, 57, 64, 72], 90, 3870),
@@ -292,10 +299,10 @@ export const SONG_STUDIES: SongStudyDef[] = [
         ],
       },
       {
-        // 2:10–2:50: Strings recede, glistening upper metallic glock + sparse dry steelpan cadence
-        name: '2:10 Metallic Bell Cadence',
+        // 2:10–2:50: Strings recede, echoing metallic bar + sparse dry steelpan cadence
+        name: '2:10 Metallic Cadence',
         arrangement: 'fs-cadence',
-        paramsPatch: { droneMix: 0.28, subMix: 0.24, malletMix: 0.92, formant: 0.54, reverbSpace: 'hall', reverbMix: 0.42, echoMix: 0.28, shimmer: 0.2, brightness: 0.62 },
+        paramsPatch: { droneMix: 0.24, subMix: 0.2, malletMix: 0.92, formant: 0.52, reverbSpace: 'hall', reverbMix: 0.38, echoMix: 0.24, shimmer: 0.14, brightness: 0.52 },
         chords: [
           ch('Em(add9)', 'v(add9)', 'A_minor', 'E Minor', [40, 52, 59, 66], 54, 4200),
           ch('Cmaj7', 'IIImaj7', 'A_minor', 'E Minor', [36, 48, 55, 64], 48, 4200),
@@ -913,7 +920,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 15. JOEP BEVING — MIDWAYER
+  // 15. JOEP BEVING — MIDWAYER (Faithful 4-section close-miked felt piano arc — zero drone mud, zero jarring jumps!)
   // =========================================================================
   makeStudy({
     id: 'study-midwayer',
@@ -921,41 +928,60 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Joep Beving',
     album: 'Solipsism',
     accent: '#e2cfb0',
-    summary: 'Tender C/Am felt piano opening rising from -26dB to a resonant -13dB lyrical peak with warm human rubato.',
-    howItWorks: 'Starts with sparse pensive chords, develops into a rolling 8th-note ostinato, and blooms into a singing upper melody.',
-    bpm: 84,
-    rubato: 0.74,
+    summary: 'Intimate D/Am/C felt piano unfolding from wide broken 10ths → singing right-hand melody → hypnotic continuous 16th-note ostinato.',
+    howItWorks: 'Pure solo close-miked felt upright piano (zero synth drone) with smooth dynamic growth across 4 connected sections: rising broken arpeggios, lyrical upper melody, rolling 16th-note ostinato, and soft return.',
+    bpm: 86,
+    rubato: 0.62,
     params: studyParams({
-      droneMix: 0.06, pianoMix: 0.96, subMix: 0.22, airMix: 0.14, attack: 1.2, release: 4.6, brightness: 0.28,
-      detune: 5, formant: 0.3, felt: 0.22, hammer: 0.62, foley: 0.74, reverbSpace: 'hall', reverbMix: 0.46,
-      shimmer: 0.02, tapeWow: 0.12, echoMix: 0.08, warmth: 0.56, scaleKey: 'A_minor', pace: 4.5,
+      droneMix: 0.0, pianoMix: 0.96, subMix: 0.0, airMix: 0.1, attack: 1.0, release: 4.8, brightness: 0.3,
+      detune: 4, formant: 0.3, felt: 0.24, hammer: 0.56, foley: 0.72, reverbSpace: 'hall', reverbMix: 0.44,
+      shimmer: 0.0, tapeWow: 0.1, echoMix: 0.06, warmth: 0.54, scaleKey: 'A_minor', pace: 4.2,
     }),
-    sections: buildArcSections({
-      introName: '0:00 Quiet Prelude',
-      buildName: '1:25 Rolling Ostinato',
-      peakName: '4:05 Singing Climax',
-      outroName: '5:05 Soft Return',
-      introArr: 'goldmund-intimate',
-      buildArr: 'beving-ostinato',
-      peakArr: 'beving-ripple-crest',
-      outroArr: 'beving-ostinato',
-      introPatch: { pianoMix: 0.86, felt: 0.16, brightness: 0.22 },
-      buildPatch: { pianoMix: 0.96, felt: 0.22, brightness: 0.28 },
-      peakPatch: { pianoMix: 1.0, felt: 0.34, brightness: 0.38, reverbMix: 0.52 },
-      outroPatch: { pianoMix: 0.84, felt: 0.16, brightness: 0.2 },
-      chordsA: [
-        ch('Cadd9', 'III(add9)', 'A_minor', 'C / A Minor', [36, 48, 55, 62], 66, 4500),
-        ch('Am9', 'i9', 'A_minor', 'C / A Minor', [33, 45, 52, 59], 42, 4500),
-        ch('Gadd9', 'VII(add9)', 'A_minor', 'C / A Minor', [43, 50, 55, 62], 72, 4500),
-        ch('Fmaj7', 'VImaj7', 'A_minor', 'C / A Minor', [41, 48, 52, 60], 58, 4500),
-      ],
-      chordsB: [
-        ch('Dm9', 'iv9', 'A_minor', 'C / A Minor', [38, 45, 52, 60], 36, 4500),
-        ch('Em(add9)', 'v(add9)', 'A_minor', 'C / A Minor', [40, 47, 54, 59], 48, 4500),
-        ch('Fmaj9', 'VImaj9', 'A_minor', 'C / A Minor', [41, 48, 55, 64], 68, 4500),
-        ch('Cadd9', 'III(add9)', 'A_minor', 'C / A Minor', [36, 48, 55, 62], 60, 4500),
-      ],
-    }),
+    sections: [
+      {
+        name: '0:00 Intimate Arpeggios',
+        arrangement: 'midwayer-prelude',
+        paramsPatch: { droneMix: 0.0, subMix: 0.0, pianoMix: 0.92, felt: 0.22, brightness: 0.28, reverbSpace: 'hall', reverbMix: 0.44 },
+        chords: [
+          ch('Dm9', 'iv9', 'A_minor', 'A Minor / C', [38, 45, 53, 60], 46, 4200),
+          ch('Am9', 'i9', 'A_minor', 'A Minor / C', [33, 45, 52, 59], 42, 4200),
+          ch('Cadd9', 'III(add9)', 'A_minor', 'A Minor / C', [36, 48, 55, 62], 58, 4200),
+          ch('Gadd9', 'VII(add9)', 'A_minor', 'A Minor / C', [43, 50, 55, 62], 62, 4200),
+        ],
+      },
+      {
+        name: '1:00 Singing Theme',
+        arrangement: 'midwayer-melody',
+        paramsPatch: { droneMix: 0.0, subMix: 0.0, pianoMix: 0.96, felt: 0.25, brightness: 0.31, reverbSpace: 'hall', reverbMix: 0.45 },
+        chords: [
+          ch('Dm9', 'iv9', 'A_minor', 'A Minor / C', [38, 45, 53, 60], 54, 4200),
+          ch('Am9', 'i9', 'A_minor', 'A Minor / C', [33, 45, 52, 59], 50, 4200),
+          ch('Fmaj9', 'VImaj9', 'A_minor', 'A Minor / C', [41, 48, 55, 64], 66, 4200),
+          ch('Cadd9', 'III(add9)', 'A_minor', 'A Minor / C', [36, 48, 55, 62], 60, 4200),
+        ],
+      },
+      {
+        name: '2:10 Hypnotic Ostinato',
+        arrangement: 'midwayer-flow',
+        paramsPatch: { droneMix: 0.0, subMix: 0.0, pianoMix: 1.0, felt: 0.3, brightness: 0.35, reverbSpace: 'hall', reverbMix: 0.48 },
+        chords: [
+          ch('Dm9', 'iv9', 'A_minor', 'A Minor / C', [38, 45, 53, 60], 68, 4200),
+          ch('Cadd9', 'III(add9)', 'A_minor', 'A Minor / C', [36, 48, 55, 62], 74, 4200),
+          ch('Am9', 'i9', 'A_minor', 'A Minor / C', [33, 45, 52, 59], 70, 4200),
+          ch('Fmaj7', 'VImaj7', 'A_minor', 'A Minor / C', [41, 48, 52, 60], 78, 4200),
+        ],
+      },
+      {
+        name: '3:30 Quiet Return',
+        arrangement: 'midwayer-resolve',
+        paramsPatch: { droneMix: 0.0, subMix: 0.0, pianoMix: 0.9, felt: 0.22, brightness: 0.27, reverbSpace: 'hall', reverbMix: 0.44 },
+        chords: [
+          ch('Dm9', 'iv9', 'A_minor', 'A Minor / C', [38, 45, 53, 60], 48, 4400),
+          ch('Am9', 'i9', 'A_minor', 'A Minor / C', [33, 45, 52, 59], 40, 4400),
+          ch('Cadd9', 'III(add9)', 'A_minor', 'A Minor / C', [36, 48, 55, 62], 52, 4800),
+        ],
+      },
+    ],
   }),
 
   // =========================================================================
@@ -1280,7 +1306,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   }),
 
   // =========================================================================
-  // 23. ROBYN MILLER — MOIETY CAVES (NEW! Measured Gm/D/Eb/F, hushed cave drops -> -14.8dB ritual resonance!)
+  // 23. ROBYN MILLER — MOIETY CAVES (Hollow glassy breath-synth pad + dry Rosewood Xylophone + cavern drums!)
   // =========================================================================
   makeStudy({
     id: 'study-moiety-caves',
@@ -1288,41 +1314,60 @@ export const SONG_STUDIES: SongStudyDef[] = [
     artist: 'Robyn Miller',
     album: 'Riven Soundtrack',
     accent: '#6c92a8',
-    summary: 'Hushed subterranean G minor cave drips, hollow wooden marimba & breathy clarinet echoing through dark stone.',
-    howItWorks: 'Starts at a quiet -23dB cavern hush, gradually adds muted woody marimba & hand chimes, peaking in warm subterranean resonance.',
-    bpm: 60,
-    rubato: 0.42,
+    summary: 'Eerie hollow breath-synth cavern pad with dry ping-pong Rosewood Xylophone bursts and subterranean stone drums.',
+    howItWorks: 'Uses our dedicated hollow glassy breath-synth pad (zero buzzing organ) layered with dry VCSL Rosewood Xylophone staccato bursts echoing through cavernous stereo delay and deep ritual tom thuds.',
+    bpm: 72,
+    rubato: 0.24,
     params: studyParams({
-      droneMix: 0.7, malletMix: 0.54, clarinetMix: 0.58, subMix: 0.88, airMix: 0.26, attack: 4.6, release: 9.6,
-      brightness: 0.26, detune: 13, formant: 0.24, reverbSpace: 'infinite', reverbMix: 0.84, shimmer: 0.28, tapeWow: 0.3, echoMix: 0.52, warmth: 0.66,
-      scaleKey: 'G_aeolian', pace: 8.4,
+      droneMix: 0.72, malletMix: 0.84, clarinetMix: 0.14, subMix: 0.74, airMix: 0.26, attack: 3.8, release: 8.6,
+      brightness: 0.36, detune: 12, formant: 0.26, reverbSpace: 'infinite', reverbMix: 0.78, shimmer: 0.22, tapeWow: 0.18, echoMix: 0.56, warmth: 0.52,
+      scaleKey: 'D_dorian', pace: 7.4,
     }),
-    sections: buildArcSections({
-      introName: '0:00 Dark Cavern Breath',
-      buildName: '0:45 Echoing Droplets',
-      peakName: '2:00 Hidden Sanctuary',
-      outroName: '2:30 Stone Silence',
-      introArr: 'riven-cavern',
-      buildArr: 'riven-ritual',
-      peakArr: 'riven-atrus',
-      outroArr: 'riven-cavern',
-      introPatch: { droneMix: 0.56, malletMix: 0.38, clarinetMix: 0.42, subMix: 0.82 },
-      buildPatch: { droneMix: 0.72, malletMix: 0.6, clarinetMix: 0.56, subMix: 0.88 },
-      peakPatch: { droneMix: 0.86, malletMix: 0.64, clarinetMix: 0.68, subMix: 0.94, brightness: 0.32 },
-      outroPatch: { droneMix: 0.5, malletMix: 0.32, clarinetMix: 0.36, subMix: 0.78 },
-      chordsA: [
-        ch('Gm(add9)', 'i(add9)', 'G_aeolian', 'G Minor', [31, 43, 50, 57], 30, 8400),
-        ch('Fadd9', 'VII(add9)', 'G_aeolian', 'G Minor', [41, 48, 55, 60], 56, 8400),
-        ch('E♭maj7', 'VImaj7', 'G_aeolian', 'G Minor', [39, 46, 51, 58], 48, 8400),
-        ch('Dm7', 'v7', 'G_aeolian', 'G Minor', [38, 45, 53, 57], 38, 8400),
-      ],
-      chordsB: [
-        ch('Cm9', 'iv9', 'G_aeolian', 'G Minor', [36, 48, 55, 62], 34, 8400),
-        ch('Gm7', 'i7', 'G_aeolian', 'G Minor', [31, 43, 50, 58], 32, 8400),
-        ch('F6', 'VII6', 'G_aeolian', 'G Minor', [41, 48, 53, 57], 52, 8400),
-        ch('Gm5', 'i5', 'G_aeolian', 'G Minor', [31, 43, 50, 55], 26, 8400),
-      ],
-    }),
+    sections: [
+      {
+        name: '0:00 Hollow Cavern Breath',
+        arrangement: 'riven-moiety-intro',
+        paramsPatch: { droneMix: 0.64, malletMix: 0.78, subMix: 0.68, reverbSpace: 'infinite', reverbMix: 0.76, echoMix: 0.54 },
+        chords: [
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 32, 7400),
+          ch('Dm(add9)', 'i(add9)', 'D_dorian', 'D Cavern', [38, 50, 57, 64], 38, 7400),
+          ch('Csus2', 'VIIsus2', 'D_dorian', 'D Cavern', [36, 48, 55, 62], 46, 7400),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 34, 7400),
+        ],
+      },
+      {
+        name: '0:45 Echoing Wood Xylophone',
+        arrangement: 'riven-moiety-xylo',
+        paramsPatch: { droneMix: 0.72, malletMix: 0.88, subMix: 0.74, reverbSpace: 'infinite', reverbMix: 0.78, echoMix: 0.6 },
+        chords: [
+          ch('Dm9', 'i9', 'D_dorian', 'D Cavern', [38, 50, 57, 64], 44, 7200),
+          ch('Gm7', 'iv7', 'D_dorian', 'D Cavern', [31, 46, 53, 62], 52, 7200),
+          ch('Am7', 'v7', 'D_dorian', 'D Cavern', [33, 48, 55, 64], 56, 7200),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 38, 7200),
+        ],
+      },
+      {
+        name: '1:40 Cavern Drums & Wood',
+        arrangement: 'riven-moiety-ritual',
+        paramsPatch: { droneMix: 0.82, malletMix: 0.9, subMix: 0.82, reverbSpace: 'infinite', reverbMix: 0.82, echoMix: 0.62, brightness: 0.42 },
+        chords: [
+          ch('Dm9', 'i9', 'D_dorian', 'D Cavern', [38, 50, 57, 65], 58, 7000),
+          ch('B♭maj7', 'VImaj7', 'D_dorian', 'D Cavern', [34, 46, 53, 62], 66, 7000),
+          ch('Am9', 'v9', 'D_dorian', 'D Cavern', [33, 48, 55, 64], 62, 7000),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 46, 7000),
+        ],
+      },
+      {
+        name: '2:30 Stone Silence',
+        arrangement: 'riven-moiety-intro',
+        paramsPatch: { droneMix: 0.56, malletMix: 0.72, subMix: 0.64, reverbSpace: 'infinite', reverbMix: 0.78, echoMix: 0.54 },
+        chords: [
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 32, 7800),
+          ch('Csus2', 'VIIsus2', 'D_dorian', 'D Cavern', [36, 48, 55, 62], 36, 7800),
+          ch('Dm5', 'i5', 'D_dorian', 'D Cavern', [38, 50, 57, 62], 26, 8200),
+        ],
+      },
+    ],
   }),
 
   // =========================================================================
@@ -1767,32 +1812,30 @@ export function arrangeStudyBar(
   // Helper for First Sleep's exact tight 124 BPM dry steelpan ostinato
   const pushFirstSleepSteelpan = (velScale = 1.0) => {
     const sixteenth = (60 / study.bpm / 4) * 1000; // ~121ms at 124 BPM!
-    const clampPan = (p: number) => (p > 77 ? p - 12 : p < 58 ? p + 12 : p);
+    const clampPan = (p: number) => (p > 74 ? p - 12 : p < 60 ? p + 12 : p);
     const p1 = clampPan(at(1) + 12); // E4 / C4
     const p2 = clampPan(at(2) + 12); // B4 / G4
-    const p3 = clampPan(at(3) + 12); // F#5 / E5
-    const pLow = at(0) < 48 ? at(0) + 12 : at(0);
+    const p3 = clampPan(at(3));      // F#4 / E4 — keep inside resonant steelpan tenor range!
+    const pLow = clampPan(at(0) + 24);
 
-    // Syncopated 16th-note dry rolling steelpan cell (matches fs_000.mp3!)
+    // Syncopated 16th-note dry hypnotic steelpan cell (pure resonant steelpan character!)
     const hits: Array<[number, number, number]> = [
-      [0, pLow, 0.44],
-      [0, p2, 0.56],
-      [2, p1, 0.48],
-      [3, p3, 0.44],
-      [6, p2, 0.52],
-      [8, p1, 0.5],
-      [10, p3, 0.46],
-      [12, p2, 0.52],
-      [14, p1, 0.44],
-      [16, pLow, 0.42],
-      [16, p2, 0.54],
-      [18, p1, 0.46],
-      [19, p3, 0.42],
-      [22, p2, 0.5],
-      [24, p1, 0.48],
-      [26, p3, 0.44],
-      [28, p2, 0.46],
-      [30, p1, 0.4],
+      [0, p2, 0.62],
+      [2, p1, 0.52],
+      [3, p3, 0.48],
+      [6, p2, 0.56],
+      [8, p1, 0.56],
+      [10, p3, 0.5],
+      [12, p2, 0.56],
+      [14, pLow, 0.46],
+      [16, p2, 0.6],
+      [18, p1, 0.5],
+      [19, p3, 0.48],
+      [22, p2, 0.54],
+      [24, p1, 0.54],
+      [26, p3, 0.48],
+      [28, p2, 0.52],
+      [30, p1, 0.44],
     ];
     for (const [slot, midi, vel] of hits) {
       const t = Math.round(slot * sixteenth + 30);
@@ -1802,51 +1845,57 @@ export function arrangeStudyBar(
     }
   };
 
-  // Helper for First Sleep's 0:30 bright, sharp, slightly distorted metallic Glockenspiel counter-melody
-  const pushFirstSleepGlock = (drive = 0.62, velScale = 1.0) => {
-    const hi1 = at(3) + 12 < 79 ? at(3) + 24 : at(3) + 12; // ~F#5-B5 bright metallic register
-    const hi2 = at(2) + 24 > 93 ? at(2) + 12 : at(2) + 24;
-    const hi3 = at(1) + 24 > 91 ? at(1) + 12 : at(1) + 24;
+  // Helper for First Sleep's 0:30 warm-distorted midrange metallic Vibraphone bar (MIDI 64..76, NEVER piercing C6-G6!)
+  const pushFirstSleepGlock = (drive = 0.58, velScale = 1.0) => {
+    const clampMid = (m: number) => {
+      let x = m;
+      while (x > 76) x -= 12;
+      while (x < 64) x += 12;
+      return x;
+    };
+    const m1 = clampMid(at(3) + 12); // ~E5 / D5 / B4 warm metallic midrange
+    const m2 = clampMid(at(2) + 12);
+    const m3 = clampMid(at(1) + 12);
     if (barIndex % 2 === 0) {
-      ev.push({ timeMs: 120, voice: 'glock', midi: hi1, velocity: 0.68 * velScale, drive });
-      ev.push({ timeMs: Math.round(dur * 0.46), voice: 'glock', midi: hi2, velocity: 0.62 * velScale, drive });
+      ev.push({ timeMs: 140, voice: 'glock', midi: m1, velocity: 0.62 * velScale, drive });
+      ev.push({ timeMs: Math.round(dur * 0.46), voice: 'glock', midi: m2, velocity: 0.56 * velScale, drive });
     } else {
-      ev.push({ timeMs: 260, voice: 'glock', midi: hi2, velocity: 0.66 * velScale, drive });
-      ev.push({ timeMs: Math.round(dur * 0.38), voice: 'glock', midi: hi1, velocity: 0.6 * velScale, drive });
-      ev.push({ timeMs: Math.round(dur * 0.72), voice: 'glock', midi: hi3, velocity: 0.54 * velScale, drive });
+      ev.push({ timeMs: 280, voice: 'glock', midi: m2, velocity: 0.6 * velScale, drive });
+      ev.push({ timeMs: Math.round(dur * 0.38), voice: 'glock', midi: m1, velocity: 0.54 * velScale, drive });
+      ev.push({ timeMs: Math.round(dur * 0.72), voice: 'glock', midi: m3, velocity: 0.48 * velScale, drive });
     }
   };
 
   switch (arrangement) {
     case 'fs-intro': {
-      // 0:00 opening crystalline high bell ping on bar 0 + tight dry 124 BPM steelpan ostinato
+      // 0:00 delicate clean opening crystal ping on bar 0 + tight dry 124 BPM steelpan ostinato
       if (barIndex === 0) {
-        ev.push({ timeMs: 40, voice: 'glock', midi: 78, velocity: 0.56, drive: 0.35 });
-        ev.push({ timeMs: 920, voice: 'glock', midi: 83, velocity: 0.48, drive: 0.35 });
+        ev.push({ timeMs: 40, voice: 'glock', midi: 78, velocity: 0.44, drive: 0.0 });
+        ev.push({ timeMs: 920, voice: 'glock', midi: 83, velocity: 0.38, drive: 0.0 });
       }
       pushFirstSleepSteelpan(1.0);
       break;
     }
 
     case 'fs-glock': {
-      // 0:30: Dry 124 BPM steelpan + sharp, bright, slightly distorted metallic Glockenspiel counter-melody!
-      pushFirstSleepSteelpan(0.95);
-      pushFirstSleepGlock(0.68, 1.0);
+      // 0:30: Dry 124 BPM steelpan + warm-distorted midrange metallic Vibraphone bar counter-melody!
+      pushFirstSleepSteelpan(0.96);
+      pushFirstSleepGlock(0.6, 0.96);
       break;
     }
 
     case 'fs-strings': {
-      // 1:30: Clear mid-register strings bloom + steelpan + glockenspiel
-      pushFirstSleepSteelpan(0.9);
-      pushFirstSleepGlock(0.62, 0.88);
+      // 1:30: Clear mid-register strings bloom + steelpan + warm metallic bar
+      pushFirstSleepSteelpan(0.92);
+      pushFirstSleepGlock(0.56, 0.84);
       ev.push({ timeMs: 80, voice: 'violin', midi: Math.min(79, at(3) + 12), velocity: 0.58, durSec: dur / 1000 });
       break;
     }
 
     case 'fs-climax': {
-      // 2:02: High soaring Chamber Violins climbing into the upper register + sparkling distorted glock + steelpan!
-      pushFirstSleepSteelpan(0.86);
-      pushFirstSleepGlock(0.72, 0.94);
+      // 2:02: High soaring Chamber Violins climbing into the upper register + warm metallic bar + steelpan!
+      pushFirstSleepSteelpan(0.88);
+      pushFirstSleepGlock(0.62, 0.88);
       const vHi = at(3) < 72 ? at(3) + 12 : at(3);
       ev.push({ timeMs: 60, voice: 'violin', midi: Math.min(86, vHi), velocity: 0.82, durSec: (dur / 1000) * 1.05 });
       ev.push({ timeMs: Math.round(dur * 0.48), voice: 'violin', midi: Math.min(86, vHi + 2), velocity: 0.78, durSec: (dur / 1000) * 0.65 });
@@ -1854,14 +1903,14 @@ export function arrangeStudyBar(
     }
 
     case 'fs-cadence': {
-      // 2:10: Glistening upper metallic bell cadence + sparse echoing steelpan
-      pushFirstSleepGlock(0.55, 0.85);
+      // 2:10: Echoing warm metallic bar cadence + sparse dry steelpan
+      pushFirstSleepGlock(0.54, 0.82);
       const eighth = (60 / study.bpm / 2) * 1000;
-      const p1 = at(2) + 12 > 79 ? at(2) : at(2) + 12;
-      const p2 = at(3) + 12 > 79 ? at(3) : at(3) + 12;
-      ev.push({ timeMs: 60, voice: 'mallet', midi: p1, velocity: 0.48 });
-      ev.push({ timeMs: Math.round(eighth * 3), voice: 'mallet', midi: p2, velocity: 0.42 });
-      ev.push({ timeMs: Math.round(eighth * 6), voice: 'mallet', midi: p1, velocity: 0.36 });
+      const p1 = at(2) + 12 > 76 ? at(2) : at(2) + 12;
+      const p2 = at(3) + 12 > 76 ? at(3) : at(3) + 12;
+      ev.push({ timeMs: 60, voice: 'mallet', midi: p1, velocity: 0.52 });
+      ev.push({ timeMs: Math.round(eighth * 3), voice: 'mallet', midi: p2, velocity: 0.46 });
+      ev.push({ timeMs: Math.round(eighth * 6), voice: 'mallet', midi: p1, velocity: 0.4 });
       break;
     }
 
@@ -1869,7 +1918,7 @@ export function arrangeStudyBar(
     case 'solaris-seatbelt': {
       const eighth = (60 / study.bpm / 2) * 1000;
       const bass = at(0) < 48 ? at(0) + 12 : at(0);
-      const cell = [at(2) + 12, at(3) + 12, at(1) + 12].map((p) => (p > 80 ? p - 12 : p < 60 ? p + 12 : p));
+      const cell = [at(2) + 12, at(3) + 12, at(1) + 12].map((p) => (p > 76 ? p - 12 : p < 60 ? p + 12 : p));
       for (let slot = 0; slot < 16; slot++) {
         const t = Math.round(slot * eighth + 35);
         if (t >= dur - 160) break;
@@ -1879,17 +1928,18 @@ export function arrangeStudyBar(
         }
       }
       if (arrangement === 'solaris-seatbelt' || barIndex % 2 === 1) {
-        ev.push({ timeMs: Math.round(dur * 0.25), voice: 'glock', midi: Math.min(91, at(3) + 24), velocity: 0.56, drive: 0.64 });
+        const midBar = at(3) + 12 > 76 ? at(3) : at(3) + 12;
+        ev.push({ timeMs: Math.round(dur * 0.25), voice: 'glock', midi: Math.max(64, midBar), velocity: 0.52, drive: 0.58 });
       }
       break;
     }
 
     case 'solaris-strings-pulse': {
-      // Dramatic Solaris strings (Death Shall Have No Dominion / Puppet) + stark metallic chime accents
+      // Dramatic Solaris strings (Death Shall Have No Dominion / Puppet) + calibrated warm metallic bar accents
       const vNote = at(3) < 68 ? at(3) + 12 : at(3);
       ev.push({ timeMs: 80, voice: 'violin', midi: Math.min(84, vNote), velocity: 0.74, durSec: dur / 1000 });
-      ev.push({ timeMs: Math.round(dur * 0.32), voice: 'glock', midi: Math.min(90, at(3) + 24), velocity: 0.54, drive: 0.55 });
-      ev.push({ timeMs: Math.round(dur * 0.72), voice: 'mallet', midi: Math.min(78, at(2) + 12), velocity: 0.44 });
+      ev.push({ timeMs: Math.round(dur * 0.32), voice: 'glock', midi: Math.max(64, Math.min(76, at(3) + 12)), velocity: 0.5, drive: 0.52 });
+      ev.push({ timeMs: Math.round(dur * 0.72), voice: 'mallet', midi: Math.min(76, at(2) + 12), velocity: 0.46 });
       break;
     }
 
@@ -2085,23 +2135,193 @@ export function arrangeStudyBar(
       break;
     }
 
+    case 'midwayer-prelude':
+    case 'midwayer-resolve': {
+      // 0:00 Midwayer: warm wide-open rising broken 10th arpeggios (D2 -> A2 -> F3 -> C4) + singing upper echo (8-10 notes/bar!)
+      const eighth = (60 / study.bpm / 2) * 1000;
+      const root = at(0) < 36 ? at(0) + 12 : at(0);
+      const fifth = at(1);
+      const tenth = at(2);
+      const top = at(3);
+      const highMel = top + 12 > 76 ? top : top + 12;
+      const arp = [root, fifth, tenth, top, tenth, fifth, top, tenth];
+      let t = 35;
+      let step = 0;
+      while (t < dur - 140) {
+        const isDownbeat = step % 4 === 0;
+        ev.push({
+          timeMs: Math.round(t),
+          voice: 'piano',
+          midi: arp[step % arp.length],
+          velocity: isDownbeat ? 0.54 : step % 4 === 3 ? 0.44 : 0.34,
+        });
+        step++;
+        t += eighth * 1.08;
+      }
+      // Gentle lyrical upper-hand answering notes
+      ev.push({ timeMs: Math.round(dur * 0.42), voice: 'piano', midi: highMel, velocity: 0.46 });
+      if (arrangement === 'midwayer-prelude') {
+        ev.push({ timeMs: Math.round(dur * 0.72), voice: 'piano', midi: highMel - 2, velocity: 0.38 });
+      }
+      break;
+    }
+
+    case 'midwayer-melody': {
+      // 1:00 Midwayer: continuous rolling 8th-note left hand + singing right-hand melody with grace notes (13-15 notes/bar!)
+      const eighth = (60 / study.bpm / 2) * 1000;
+      const root = at(0) < 36 ? at(0) + 12 : at(0);
+      const lh = [root, at(1), at(2), at(3), at(2), at(1), at(2), at(3)];
+      let t = 30;
+      let step = 0;
+      while (t < dur - 120) {
+        ev.push({
+          timeMs: Math.round(t),
+          voice: 'piano',
+          midi: lh[step % lh.length],
+          velocity: step % 4 === 0 ? 0.56 : 0.36,
+        });
+        step++;
+        t += eighth * 0.96;
+      }
+      // Singing expressive right-hand theme (E5 -> D5 -> C5 -> B4 -> A4 contour with grace note!)
+      const melTop = at(3) + 12 > 77 ? at(3) : at(3) + 12;
+      const phrase =
+        barIndex % 2 === 0
+          ? [
+              [0.08, melTop, 0.58],
+              [0.24, melTop - 2, 0.5],
+              [0.4, melTop - 4, 0.52],
+              [0.54, melTop - 2, 0.46],
+              [0.68, melTop, 0.54],
+              [0.82, melTop - 5, 0.44],
+            ]
+          : [
+              [0.06, melTop - 2, 0.54],
+              [0.14, melTop, 0.48], // delicate grace-note turn
+              [0.32, melTop - 4, 0.52],
+              [0.52, melTop - 5, 0.48],
+              [0.72, melTop - 2, 0.5],
+            ];
+      for (const [frac, note, vel] of phrase) {
+        ev.push({ timeMs: Math.round(dur * frac), voice: 'piano', midi: note, velocity: vel });
+      }
+      break;
+    }
+
+    case 'midwayer-flow': {
+      // 2:10 Midwayer Climax: hypnotic continuous rolling 16th-note felt-piano ostinato over deep bass octaves (18-20 notes/bar!)
+      const sixteenth = (60 / study.bpm / 4) * 1000;
+      const bass = at(0) < 36 ? at(0) + 12 : at(0);
+      ev.push({ timeMs: 25, voice: 'piano', midi: bass, velocity: 0.68 });
+      ev.push({ timeMs: Math.round(dur * 0.5), voice: 'piano', midi: bass, velocity: 0.58 });
+      const inner = [at(1) + 12, at(2) + 12, at(3), at(2) + 12, at(3) + 12, at(2) + 12].map((p) =>
+        p > 74 ? p - 12 : p < 52 ? p + 12 : p
+      );
+      let t = 65;
+      let idx = 0;
+      while (t < dur - 110) {
+        const wave = 0.74 + 0.26 * Math.sin((idx / 6) * Math.PI);
+        const accent = idx % 4 === 0 ? 1.14 : 0.88;
+        ev.push({
+          timeMs: Math.round(t),
+          voice: 'piano',
+          midi: inner[idx % inner.length],
+          velocity: Math.min(0.68, 0.42 * wave * accent),
+        });
+        idx++;
+        t += sixteenth * 1.12;
+      }
+      // Floating singing top bell-register counter-notes
+      const topBell = Math.min(81, at(3) + 12);
+      ev.push({ timeMs: Math.round(dur * 0.25), voice: 'piano', midi: topBell, velocity: 0.56 });
+      ev.push({ timeMs: Math.round(dur * 0.75), voice: 'piano', midi: topBell - 2, velocity: 0.52 });
+      break;
+    }
+
+    case 'riven-moiety-intro': {
+      // 0:00 Moiety Caves: eerie hollow cavern pad + sparse dry echoing Rosewood Xylophone knocks!
+      const w1 = at(2) + 12 > 74 ? at(2) : at(2) + 12; // ~A4 / G4
+      const w2 = at(3) > 74 ? at(3) - 12 : at(3) < 62 ? at(3) + 12 : at(3); // ~D4 / E4 / C5
+      const w3 = at(1) + 12 > 72 ? at(1) : at(1) + 12; // ~D4 / F4
+      ev.push({ timeMs: Math.round(dur * 0.22), voice: 'xylo', midi: w1, velocity: 0.62 });
+      ev.push({ timeMs: Math.round(dur * 0.29), voice: 'xylo', midi: w2, velocity: 0.54 });
+      ev.push({ timeMs: Math.round(dur * 0.36), voice: 'xylo', midi: w3, velocity: 0.48 });
+      if (barIndex % 2 === 1) {
+        ev.push({ timeMs: Math.round(dur * 0.74), voice: 'xylo', midi: w1, velocity: 0.5 });
+      }
+      break;
+    }
+
+    case 'riven-moiety-xylo': {
+      // 0:45 Moiety Caves: unmistakable crisp syncopated Rosewood Xylophone ping-pong phrases echoing in the cave!
+      const eighth = (60 / study.bpm / 2) * 1000;
+      const notes = [at(1) + 12, at(2) + 12, at(3), at(2) + 12, at(1) + 12].map((p) =>
+        p > 75 ? p - 12 : p < 62 ? p + 12 : p
+      );
+      const bursts = [
+        [2, 0, 0.7],
+        [3.5, 1, 0.62],
+        [5, 2, 0.58],
+        [6.5, 1, 0.52],
+        [10, 0, 0.66],
+        [11.5, 2, 0.56],
+        [13, 3, 0.5],
+        [15, 4, 0.46],
+      ];
+      for (const [slot, idx, vel] of bursts) {
+        const t = Math.round(slot * eighth + 80);
+        if (t < dur - 180) {
+          ev.push({ timeMs: t, voice: 'xylo', midi: notes[(idx + barIndex) % notes.length], velocity: vel });
+        }
+      }
+      break;
+    }
+
+    case 'riven-moiety-ritual': {
+      // 1:40 Moiety Caves peak: deep resonant cavern tom/taiko thuds + echoing Rosewood Xylophone bursts!
+      const eighth = (60 / study.bpm / 2) * 1000;
+      // Deep stone cavern drums
+      ev.push({ timeMs: 120, voice: 'pulse', midi: 38, velocity: 0.54 });
+      ev.push({ timeMs: Math.round(eighth * 2.5), voice: 'pulse', midi: 36, velocity: 0.42 });
+      ev.push({ timeMs: Math.round(dur * 0.54), voice: 'pulse', midi: 38, velocity: 0.5 });
+      // Echoing wooden xylophone phrases weaving between cavern drums
+      const notes = [at(1) + 12, at(2) + 12, at(3), at(2) + 12, at(3)].map((p) =>
+        p > 75 ? p - 12 : p < 62 ? p + 12 : p
+      );
+      for (const [slot, idx, vel] of [
+        [4, 0, 0.72],
+        [5.2, 1, 0.64],
+        [6.5, 2, 0.6],
+        [10.5, 1, 0.68],
+        [12, 2, 0.62],
+        [13.5, 3, 0.54],
+      ]) {
+        const t = Math.round(slot * eighth + 60);
+        if (t < dur - 160) {
+          ev.push({ timeMs: t, voice: 'xylo', midi: notes[(idx + barIndex) % notes.length], velocity: vel });
+        }
+      }
+      break;
+    }
+
     case 'riven-cavern':
     case 'riven-atrus':
     case 'riven-ritual': {
       const hi1 = at(3) + 12 > 76 ? at(3) : at(3) + 12;
       const hi2 = at(2) + 12 > 76 ? at(2) : at(2) + 12;
-      ev.push({ timeMs: 800, voice: 'chime', midi: hi1, velocity: 0.48 });
-      ev.push({ timeMs: Math.round(dur * 0.56), voice: 'chime', midi: hi2, velocity: 0.38 });
+      ev.push({ timeMs: 800, voice: 'chime', midi: hi1, velocity: 0.44 });
+      ev.push({ timeMs: Math.round(dur * 0.56), voice: 'chime', midi: hi2, velocity: 0.36 });
       if (arrangement === 'riven-ritual') {
-        // Deep hollow cavern heartbeat pulse (Atrus' Theme / Moiety Caves!)
-        ev.push({ timeMs: 120, voice: 'pulse', midi: 36, velocity: 0.36 });
-        ev.push({ timeMs: Math.round(dur * 0.5), voice: 'pulse', midi: 36, velocity: 0.28 });
-        ev.push({ timeMs: Math.round(dur * 0.28), voice: 'mallet', midi: at(1) < 50 ? at(1) + 12 : at(1), velocity: 0.42 });
+        // Deep hollow cavern heartbeat pulse + dry wooden xylophone knock (Atrus' Theme / Gateroom!)
+        ev.push({ timeMs: 120, voice: 'pulse', midi: 36, velocity: 0.42 });
+        ev.push({ timeMs: Math.round(dur * 0.5), voice: 'pulse', midi: 36, velocity: 0.32 });
+        ev.push({ timeMs: Math.round(dur * 0.28), voice: 'xylo', midi: Math.max(64, hi2), velocity: 0.56 });
+        ev.push({ timeMs: Math.round(dur * 0.36), voice: 'xylo', midi: Math.max(64, hi1), velocity: 0.48 });
       }
       if (barIndex % 2 === 0) {
-        ev.push({ timeMs: 2200, voice: 'clarinet', midi: at(3), velocity: 0.58 });
+        ev.push({ timeMs: 2200, voice: 'clarinet', midi: at(3), velocity: 0.56 });
       } else {
-        ev.push({ timeMs: 3100, voice: 'clarinet', midi: at(2), velocity: 0.52 });
+        ev.push({ timeMs: 3100, voice: 'clarinet', midi: at(2), velocity: 0.5 });
       }
       break;
     }

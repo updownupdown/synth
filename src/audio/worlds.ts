@@ -645,10 +645,10 @@ export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   },
   {
     id: 'hybrid-steelpan-vibe',
-    name: 'Studio Tenor Steel Drum, Saturated Glockenspiel, Marimba, Chimes & Glass',
+    name: 'Studio Steel Drum, Vibraphone, Rosewood Xylophone, Marimba, Glockenspiel & Glass',
     kind: 'hybrid-sample-live',
     license: 'Public Domain (Unlicense) jlearman.SteelDrum + CC0-1.0 Versilian VCSL',
-    notes: '7 rubber-mallet mid-side stereo tenor steel drum zones paired with 5 Glockenspiel metallic xylophone zones (with optional warm overdrive), 6 Outrigger Marimba, 4 Hand Chimes, 5 Bowed Vibraphone, and 4 Bowed Wine Glass zones.',
+    notes: '7 rubber-mallet tenor steel drum zones, 6 Hard-Mallet Vibraphone zones (warm low-passed midrange metallic saturation), 5 dry Rosewood Xylophone zones (Riven cavern wood percussion), 6 Outrigger Marimba, 5 Glockenspiel, 4 Hand Chimes, 5 Bowed Vibraphone, and 4 Bowed Wine Glass zones.',
   },
   {
     id: 'hybrid-eguitar',
