@@ -127,7 +127,7 @@ describe('the conductor', () => {
         for (const n of notes) {
           const l = layers.get(n.slot)!;
           if (l.level < loud - 26) continue; // too quiet to name
-          if (l.role === 'hits' || l.role === 'air') continue;
+          if (l.role === 'hits' || l.role === 'air' || l.role === 'roll') continue; // no pitch to name
           const near = plan.filter((c) => c.t <= n.t + (l.role === 'swell' ? l.every * 0.4 : 3) && c.t + c.dur >= n.t - 0.1);
           expect(near.length).toBeGreaterThan(0);
           const ok = near.some((c) => (l.role === 'line' ? [...c.scale, ...c.sounding, ...c.notes] : [...c.sounding, ...(l.follow ? [] : c.home)]).includes(mod(n.midi)));
@@ -470,6 +470,9 @@ describe('the sound core', () => {
     const steps = notes.slice(1).map((n, i) => Math.abs(n.midi - notes[i].midi));
     expect(steps.filter((x) => x <= 7).length / steps.length).toBeGreaterThan(0.7);
     expect(notes.every((n) => [0, 2, 4, 7].includes(n.midi % 12))).toBe(true);
+    const narrow = compose({ ...m, layers: [{ ...m.layers[0], lo: 60, hi: 61 }] }, 20).notes;
+    expect(narrow.length).toBeGreaterThan(50);
+    expect(narrow.every((n) => Number.isFinite(n.midi))).toBe(true);
   });
   it('knows which instruments are held', () => expect(HELD.has('strings') && !HELD.has('piano')).toBe(true));
 });

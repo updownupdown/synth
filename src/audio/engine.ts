@@ -541,7 +541,7 @@ export class SynthEngine {
     if (!this.playing) return [];
     const now = performance.now();
     const out = new Map<string, SoundingNote>();
-    for (const n of this.sounding) if (n.role !== 'hits' && n.at <= now && n.at + n.sec * 1000 > now) out.set(`${n.id}:${n.midi}`, n);
+    for (const n of this.sounding) if (n.role !== 'hits' && n.role !== 'roll' && n.at <= now && n.at + n.sec * 1000 > now) out.set(`${n.id}:${n.midi}`, n);
     return [...out.values()].sort((a, b) => a.midi - b.midi);
   }
   /** Every strand of the music, loudest first. `level` moves with the sound, `loud` is where it sits in the mix. */

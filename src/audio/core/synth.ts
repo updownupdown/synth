@@ -72,6 +72,9 @@ class Voice {
   inc = 0;
   /** How far a synth voice's oscillators reach up and down, as a share of its pitch, and where each is in its turn. */
   inc2 = 0;
+  /** How far off its pitch it still is, semitones, and how fast it settles. */
+  off = 0;
+  settle = 1;
   readonly turns = new Float64Array(OSC);
   readonly shake = new Float64Array(OSC);
   panL = 1;
@@ -573,6 +576,8 @@ export class SynthCore {
     v.rise = BLOCK / this.rate / Math.max(0.0015, n.attack ?? layer.attack);
     v.fall = Math.exp(-BLOCK / this.rate / Math.max(0.004, (n.release ?? layer.release) / 4.6));
     v.f0 = hz;
+    v.off = layer.slide ? layer.slide.from * (0.6 + 0.8 * this.rnd()) : 0;
+    v.settle = layer.slide?.sec ?? 1;
     v.tail = null;
     const pan = (this.rnd() * 2 - 1) * 0.75;
     v.panL = pan;
@@ -637,10 +642,11 @@ export class SynthCore {
     const fc = Math.min(rate * 0.42, s.cut.v * bright);
     const k = 1 - Math.exp((-TAU * fc) / rate);
     const width = s.width.v;
+    const bend = v.off ? Math.pow(2, (v.off * Math.exp((-3 * v.age) / v.settle)) / 12) : 1;
     let { l1, l2, r1, r2 } = v;
     if (v.kind === K.Held) {
       v.drift += TAU * v.driftRate * sec;
-      const inc = v.inc * (1 + 0.0011 * Math.sin(v.drift));
+      const inc = v.inc * (1 + 0.0011 * Math.sin(v.drift)) * bend;
       const d = v.data;
       const m = v.mask;
       const size = m + 1;
@@ -732,7 +738,7 @@ export class SynthCore {
         const kr = Math.sqrt(0.5 + 0.5 * lean) * OSC_GAIN;
         // a trace of unevenness from moment to moment, as every real machine has
         v.shake[o] += kq * ((this.rnd() * 2 - 1) * shiver - v.shake[o]);
-        const inc = v.inc * (1 + v.shake[o] + v.inc2 * (at + 0.45 * Math.sin(v.drift * (0.31 + 0.17 * o) + o * 1.9 + v.midi)));
+        const inc = v.inc * bend * (1 + v.shake[o] + v.inc2 * (at + 0.45 * Math.sin(v.drift * (0.31 + 0.17 * o) + o * 1.9 + v.midi)));
         let p = v.turns[o];
         for (let i = 0; i < n; i++) {
           const pi = p | 0;

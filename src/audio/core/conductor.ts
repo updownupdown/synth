@@ -106,7 +106,7 @@ const gist = (h: Harmony): string => JSON.stringify([h.tonic, h.scale, h.home, h
 
 /** The pitch classes the audible layers of a moment can actually play over a harmony. */
 export function heardIn(m: Moment, c: Pick<PlannedChord, 'bass' | 'notes' | 'home'>): number[] {
-  const layers = m.layers.filter((l) => l.role !== 'hits' && l.role !== 'air');
+  const layers = m.layers.filter((l) => l.role !== 'hits' && l.role !== 'air' && l.role !== 'roll');
   const loud = Math.max(...layers.map((l) => l.level));
   const out = new Set<number>();
   for (const l of layers) {
@@ -356,8 +356,9 @@ export class Conductor {
   private take(): Command[] { const o = this.out; this.out = []; return o; }
 
   private put(p: Part, t: number, midi: number, vel: number, dur: number, attack?: number, release?: number): void {
+    if (!Number.isFinite(midi + t + dur + vel)) return; // never let a broken number reach the sound
     this.notes.push({ t, slot: p.slot, midi, vel: Math.max(0.05, Math.min(1, vel)), dur: Math.max(0.02, dur), attack, release });
-    if (p.layer.role !== 'air' && p.layer.role !== 'hits') this.held.push({ slot: p.slot, midi, until: t + dur });
+    if (p.layer.role !== 'air' && p.layer.role !== 'hits' && p.layer.role !== 'roll') this.held.push({ slot: p.slot, midi, until: t + dur });
   }
 
   private pool(l: Layer, c: PlannedChord): number[] {
@@ -642,7 +643,7 @@ export class Conductor {
           }
           const arc = 0.5 - 0.5 * Math.cos((TAU * (p.next % 11.3)) / 11.3);
           if (p.offsets[at] < l.busy * (0.88 + 0.16 * arc) && pool.length) {
-            const m = pool[Math.max(0, Math.min(span, Math.round(p.cycles[at])))];
+            const m = pool[Math.max(0, Math.min(pool.length - 1, Math.round(p.cycles[at])))];
             const vel = (at === 0 ? 0.62 : 0.36 + 0.2 * r()) + 0.12 * arc;
             this.put(p, p.next + (r() - 0.5) * 0.012, m, vel, step * 1.5);
             if (l.voices > 1.5 && at % 4 === 0 && r() < 0.6) {
@@ -655,6 +656,19 @@ export class Conductor {
         }
         break;
       }
+      case 'roll':
+        while (p.next < until) {
+          const step = Math.max(0.08, l.step || 0.33);
+          const n = Math.max(3, Math.round(l.voices * (0.75 + 0.5 * r())));
+          const from = l.lo + (l.hi - l.lo) * r();
+          for (let i = 0; i < n; i++) {
+            const u = i / n;
+            const loud = Math.min(1, 0.35 + u * 1.5) * (u > 0.6 ? Math.max(0.12, 1 - (u - 0.6) * 2.3) : 1);
+            this.put(p, p.next + step * (i + (r() - 0.5) * 0.08), from + 2.4 * u * l.colour, 0.25 + 0.7 * loud, 1.2);
+          }
+          p.next += Math.max(n * step + 2, l.every * (0.7 + 0.6 * r()));
+        }
+        break;
       case 'hits':
         while (p.next < until) {
           const len = Math.max(0.25, l.every);

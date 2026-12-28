@@ -14,7 +14,7 @@ export type HeldInstrument =
   | 'choir' | 'saw' | 'hollow' | 'warm';
 /** Struck and plucked sounds, played from recordings. */
 export type StruckInstrument =
-  | 'piano' | 'pan' | 'marimba' | 'wood' | 'bar' | 'glock' | 'chime' | 'guitar' | 'harp';
+  | 'piano' | 'pan' | 'marimba' | 'wood' | 'bar' | 'glock' | 'chime' | 'guitar' | 'harp' | 'log';
 /** Sounds made from scratch. */
 export type MadeInstrument = 'sub' | 'drum' | 'air' | 'synth';
 export type Instrument = HeldInstrument | StruckInstrument | MadeInstrument;
@@ -30,6 +30,7 @@ export type Role =
   | 'chords' // struck chords with loose inner notes
   | 'line' // a sparse, newly made melody
   | 'hits' // drums
+  | 'roll' // now and then a run of strikes on one piece of wood, climbing a little, louder and then gone
   | 'air'; // noise that drifts
 
 export interface Layer {
@@ -75,6 +76,8 @@ export interface Layer {
   tone?: number[];
   /** For the synth: how far its oscillators are spread, in cents. The slow beating is their doing. */
   beat?: number;
+  /** Every note comes in this many semitones off and settles over this many seconds, as a blown pipe does. */
+  slide?: { from: number; sec: number };
   /** Pumped by hand: seconds for one stroke in and out, how much the tone gives with it (0..1), and how much of the air itself is heard (dB under the notes). */
   pump?: { every: number; give: number; air: number };
 }
@@ -182,7 +185,7 @@ export const FAMILY: Record<Instrument, VoiceKey> = {
   strings: 'droneMix', violins: 'droneMix', horn: 'droneMix',
   piano: 'pianoMix',
   pan: 'malletMix', marimba: 'malletMix',
-  wood: 'xyloMix',
+  wood: 'xyloMix', log: 'xyloMix',
   bar: 'bellMix', glock: 'bellMix', chime: 'bellMix', glass: 'bellMix', bowed: 'bellMix',
   choir: 'choirMix', saw: 'choirMix', hollow: 'choirMix', warm: 'choirMix', synth: 'choirMix',
   clarinet: 'clarinetMix',
