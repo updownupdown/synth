@@ -4,7 +4,7 @@
  * so a session keeps travelling with the screen off. Pure and repeatable.
  */
 import { blend, momentOf, type Moment } from './core/conductor';
-import { songById } from './studies';
+import { currentMix, songById } from './studies';
 import { paramsOf, reshape, type Touched } from './shape';
 import type { SynthParams } from './types';
 
@@ -52,7 +52,7 @@ const MOST = 5;
 /** Weights adding up to 1, unknown songs and crumbs left out. */
 export function tidyMix(mix: Mix): Mix {
   const out: Mix = {};
-  for (const [k, v] of Object.entries(mix)) {
+  for (const [k, v] of Object.entries(currentMix(mix))) {
     const id = k.replace(/^study-/, '');
     songById(id);
     if (v > 0) out[id] = (out[id] ?? 0) + v;

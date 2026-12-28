@@ -63,7 +63,7 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
       const dur = holdOf(m, pick, rnd);
       last = pick;
       let d = Math.min(dur, stopAt - t);
-      if (next && stopAt - t - d < 1.2) d = stopAt - t; // no scrap of a harmony before the key changes
+      if (stopAt - t - d < 1.2) d = stopAt - t; // no scrap of a harmony before the key changes, or at the very end
       out.push(spell(m, m.harmony, pick, t, d, out.length + 1, `${seed}-${n}`));
       t += d;
     }
