@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { DRY_VOICES } from '../audio/worlds';
 import { radiusOf, STILL, WIDE } from '../journey/route';
 import { MAX_OWN } from '../journey/session';
@@ -51,14 +51,18 @@ export function HomePanel({ onAbout, onFind }: { onAbout: () => void; onFind: ()
   const s = useSession(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), next = s.next(s.kept ? 12 : 3), first = next[0] && placeAt(next[0].stop.x, next[0].stop.y).title;
   const line = first ? `Then ${first} in ${inText(next[0].sec)}` : s.radius ? 'Wanders close to home and comes back' : 'Stays here';
   const back = s.kept ? s.home : s.before;
+  // a new home shows from its top
+  const el = useRef<HTMLDivElement>(null), where = s.kept?.id ?? s.home.id;
+  useEffect(() => { el.current?.parentElement?.scrollTo(0, 0); }, [where]);
   return (
-    <div className="home-panel">
+    <div ref={el} className="home-panel">
       <button type="button" className="now-card" onClick={onAbout} aria-label={`About ${p.title}`}>
         <Still x={q.x} y={q.y} w={88} h={60} />
         <span className="route-text"><strong>{p.title}</strong><small>{line}</small></span>
         <Icon name="right" size={20} />
       </button>
       {!s.kept && <FarSlider />}
+      <button type="button" className="finder" onClick={onFind}><Icon name="search" size={20} />Find a song or place</button>
       {next.length > 0 && (
         <>
           <div className="coming"><h3>Coming up</h3>{!s.kept && <button type="button" className="btn plain" onClick={() => s.another()}><Icon name="dice" size={16} />Another way</button>}</div>
@@ -76,7 +80,6 @@ export function HomePanel({ onAbout, onFind }: { onAbout: () => void; onFind: ()
         </>
       )}
       {s.kept && !s.endless && <div className="after"><small>After the last stop</small><Choice label="After the last stop" items={[['loop', 'Start again'], ['fade', 'Fade out']]} value={s.prefs.fade ? 'fade' : 'loop'} onChange={(v) => s.setPrefs({ fade: v === 'fade' })} /></div>}
-      <button type="button" className="finder" onClick={onFind}><Icon name="search" size={20} />Find a song or place</button>
       {back && <button type="button" className="btn plain" onClick={() => s.back()}><Icon name="left" size={18} /><span>Back to {placeAt(back.x, back.y).title}</span></button>}
     </div>
   );
