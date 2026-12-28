@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { starts, stopAt } from './journey/route';
 import { Session } from './journey/session';
-import { biomeAt, css, mixRgb, paletteOf, placeAt, type Point } from './land/places';
+import { biomeAt, css, mixRgb, paletteOf, placeAt } from './land/places';
 import { UpdateDot } from './pwa/BuildLabel';
 import { Bar } from './ui/Bar';
 import { ChordCard } from './ui/ChordCard';
@@ -10,7 +10,7 @@ import { LandView, type Look } from './ui/LandView';
 import type { ScoredChord } from './land/score';
 import { PlaceList, SavedList } from './ui/Lists';
 import { MapView } from './ui/MapView';
-import { PeekCard, RouteList, StopCard } from './ui/RouteList';
+import { HomePanel, PlaceCard } from './ui/HomePanel';
 import { Sheet } from './ui/Sheet';
 import { OwnPanel } from './ui/OwnPanel';
 import { SettingsPanel } from './ui/SettingsPanel';
@@ -39,7 +39,7 @@ function Strip() {
   const read = (e: React.PointerEvent) => { const b = e.currentTarget.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * all; };
   const there = look === null ? null : s.route.stops[stopAt(s.route, look)];
   return (
-    <div className="strip" role="slider" tabIndex={0} aria-label="Tonight" aria-valuemin={0} aria-valuemax={Math.round(all / 60)} aria-valuenow={Math.round(s.time / 60)} aria-valuetext={s.endless ? clockText(s.time) : `${clockText(s.time)} of ${lengthText(all / 60)}`}
+    <div className="strip" role="slider" tabIndex={0} aria-label="Where the music is" aria-valuemin={0} aria-valuemax={Math.round(all / 60)} aria-valuenow={Math.round(s.time / 60)} aria-valuetext={s.endless ? clockText(s.time) : `${clockText(s.time)} of ${lengthText(all / 60)}`}
       onPointerDown={(e) => { if (e.button) return; held.current = true; e.currentTarget.setPointerCapture(e.pointerId); setLook(read(e)); }}
       onPointerMove={(e) => { if (held.current || e.pointerType === 'mouse') setLook(read(e)); }}
       onPointerUp={(e) => { if (!held.current) return; held.current = false; s.seek(read(e)); if (e.pointerType !== 'mouse') setLook(null); }}
@@ -95,14 +95,14 @@ type List = 'places' | 'saved' | 'own' | null;
 function Screens() {
   const s = useSession(), wide = useWide();
   const [tab, setTab] = useState<'map' | 'land'>('land'), [settings, setSettings] = useState(false), [own, setOwn] = useState('');
-  const [picked, setPicked] = useState<string | null>(null), [peek, setPeek] = useState<Point | null>(null), [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
+  const [about, setAbout] = useState(false), [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
   const lastList = useRef<List>(null), landBox = useRef<HTMLDivElement>(null);
   const height = useCallback(() => landBox.current?.clientHeight ?? 700, []);
 
   useBack(settings, () => setSettings(false));
   useBack(list !== null, () => setList(null));
   useBack(chord, () => setChord(false));
-  useBack(picked !== null || peek !== null, () => { setPicked(null); setPeek(null); });
+  useBack(about, () => setAbout(false));
 
   // the screen stays on, and the controls step back after a while
   const showing = (wide || tab === 'land') && s.playing;
@@ -127,28 +127,25 @@ function Screens() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.key === 'Escape') { setSettings(false); setList(null); setChord(false); setPicked(null); setPeek(null); }
+      if (e.key === 'Escape') { setSettings(false); setList(null); setChord(false); setAbout(false); }
       if (e.code === 'Space' && !e.repeat && !el.closest('button,input,select,summary,[role=button],[role=slider]')) { e.preventDefault(); s.toggle(); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [s]);
 
-  const pick = (id: string | null) => { setPicked(id); if (id) setPeek(null); }, added = (id: string) => { setList(null); setPeek(null); setPicked(id); if (!wide) setTab('map'); };
   const openOwn = (id: string) => { setOwn(id); setList('own'); };
   /** A press on the land goes there, unless it only wakes the controls or closes something. */
   const shut = useRef(false);
   shut.current = (!wide && (settings || list !== null)) || chord;
   const travel = useCallback(() => !shut.current && performance.now() - woke.current > 600, []);
 
-  const map = useMemo(() => <MapView picked={picked} onPick={pick} peek={peek} onPeek={setPeek} />, [picked, peek, wide]); // eslint-disable-line react-hooks/exhaustive-deps
+  const map = useMemo(() => <MapView onHome={() => setAbout(false)} />, []);
   const mapSide = (
     <section className="map-side" aria-label="Map" hidden={!wide && tab !== 'map'}>
       {map}
-      <div className="map-head"><h1>Tonight</h1><p>{s.endless ? 'One place, endless' : `${s.route.stops.length} stops, ${lengthText(s.total / 60)}`}</p></div>
-      <div className="under">
-        {picked && s.route.stops.some((q) => q.id === picked) ? <StopCard id={picked} onBack={() => setPicked(null)} onOwn={openOwn} /> : peek ? <PeekCard at={peek} onBack={() => setPeek(null)} onAdded={added} onOwn={openOwn} /> : <RouteList onOpen={pick} onAdd={() => setList('places')} onSaved={() => setList('saved')} />}
-      </div>
+      <div className="map-head"><h1>{s.kept ? s.kept.name : 'Home'}</h1><p>{s.kept ? 'A saved evening. Press any place to leave it' : 'Press any place to move there'}</p></div>
+      <div className="under">{about ? <PlaceCard onBack={() => setAbout(false)} onOwn={openOwn} /> : <HomePanel onAbout={() => setAbout(true)} onFind={() => setList('places')} />}</div>
     </section>
   );
   const landSide = (
@@ -164,8 +161,8 @@ function Screens() {
   if (list) lastList.current = list; // a closing sheet keeps what it held until it is gone
   const shown = list ?? lastList.current;
   const lists = (
-    <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} title={shown === 'saved' ? 'Saved evenings' : shown === 'own' ? 'Your own world' : 'Add a stop'}>
-      {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'own' ? <OwnPanel key={own} id={own} onGone={() => setList(null)} /> : shown === 'places' ? <PlaceList onAdded={added} onStay={() => { setList(null); setPicked(null); }} onOwn={openOwn} /> : null}
+    <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} title={shown === 'saved' ? 'Saved evenings' : shown === 'own' ? 'Your own world' : 'Go to'}>
+      {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'own' ? <OwnPanel key={own} id={own} onGone={() => setList(null)} /> : shown === 'places' ? <PlaceList onGone={() => { setList(null); setAbout(false); }} onOwn={openOwn} /> : null}
     </Sheet>
   );
   const panel = <SettingsPanel volume={!wide} onSaved={() => { setList('saved'); if (!wide) setSettings(false); }} />;
@@ -196,7 +193,7 @@ function Screens() {
         <div className="tabs-time"><Timer /><Strip /></div>
         <div className="tab-pair">
           <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSettings(false); setList(null); setChord(false); }}><Icon name="map" />Map</button>
-          <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setSettings(false); setList(null); setPicked(null); setPeek(null); }}><Icon name="land" />Landscape</button>
+          <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setSettings(false); setList(null); setAbout(false); }}><Icon name="land" />Landscape</button>
         </div>
         {button}
         <PlayButton />

@@ -16,7 +16,7 @@ export function SettingsPanel({ onSaved, volume: loud }: { onSaved: () => void; 
       <Toggle label="Show names and notes" hint="Who plays on each hill, and the notes around the moon" on={prefs.notes} onChange={(notes) => s.setPrefs({ notes })} />
       <Toggle label="Keep the screen on" hint="While music plays. The land slows down to save battery" on={prefs.awake} onChange={(awake) => s.setPrefs({ awake })} />
       <Toggle label="Hide controls after a while" hint="Touch the land to bring them back" on={prefs.hide} onChange={(hide) => s.setPrefs({ hide })} />
-      <button type="button" className="line" onClick={onSaved}><span>Saved evenings</span><small>{s.saved.length || 'None yet'}</small><Icon name="right" size={18} /></button>
+      {s.saved.length > 0 && <button type="button" className="line" onClick={onSaved}><span>Saved evenings</span><small>{s.saved.length}</small><Icon name="right" size={18} /></button>}
       <details className="credits">
         <summary className="line"><span>Credits</span><small>Free recordings</small><Icon name="down" size={18} /></summary>
         <p>Every recording in the app is in the public domain or free to use. The notes are always new.</p>

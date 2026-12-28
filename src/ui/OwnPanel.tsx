@@ -21,7 +21,7 @@ export function OwnPanel({ id, onGone }: { id: string; onGone: () => void }) {
       <Still x={o.x} y={o.y} w={380} h={92} className="wide" />
       <label className="find"><input type="text" defaultValue={o.name} key={id} onBlur={(e) => { if (e.target.value.trim()) s.renameOwn(id, e.target.value.trim()); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} aria-label="Name of this world" maxLength={40} /></label>
       {here ? <p className="about">You hear every change as you make it. The land is from {land}, the closest match.</p> : (
-        <div className="row"><button type="button" className="btn main" onClick={() => s.stay(o.x, o.y)}><Icon name="play" size={18} fill />Play it to hear changes</button></div>
+        <div className="row"><button type="button" className="btn main" onClick={() => s.setHome(o.x, o.y)}><Icon name="play" size={18} fill />Play it to hear changes</button></div>
       )}
       <h3>Instruments</h3>
       {DRY_VOICES.map((v) => <Bar key={v.key} label={v.short} icon={v.key} color={v.color} value={p[v.key]} onChange={set(v.key)} />)}
