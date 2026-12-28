@@ -107,7 +107,7 @@ export interface RecipeDef {
 export interface WorldDef {
   id: string;
   name: string;
-  short?: string;
+  short: string;
   accent: string;
   subtitle: string;
   lineage: string;
