@@ -4,6 +4,10 @@ A phone-first, offline-capable Web Audio PWA for continuous evolving ambient ses
 
 Live app: **[updownupdown.github.io/synth](https://updownupdown.github.io/synth/)**
 
+> **Engineering & Sonic Notes (start here for future work):**
+> - **[`docs/SONIC_NOTES.md`](docs/SONIC_NOTES.md)** — Detailed record of our sonic goals, everything tried (v1–v10), honest failure autopsies per reference track, and technical hypotheses for closing the 1-to-1 gap.
+> - **[`docs/HANDOFF.md`](docs/HANDOFF.md)** — Architecture overview, current version status, and next milestones.
+
 ## Highlights (v10)
 
 - **Concept 2 "Split Library Rail" Layout (Desktop & Mobile)** — Persistent left inline Library sidebar (`32 Studies` & `8 Worlds` with instant filter, zero Library/Save modals), calm upper workspace (**Session**, **Instruments**, inline **Acoustics**), **full-width next-gen 3D Harmonic Graph** pinned directly above a redesigned hero **Play/Pause** bottom bar (`Save` inline popover & polished `Credits` modal on left · wide/tall `Play/Pause` center · `Mute + Volume` right). On phones, clean single-panel tabs (`Library | Session | Instruments | Acoustics`) keep the compact full-width Harmonic Graph always pinned at the bottom.
