@@ -50,7 +50,7 @@ function read(root: number, bass: number, pcs: number[], sharps: boolean): Readi
   const six = has(9);
   let s = '';
   if (!third) {
-    cost += 1.2;
+    cost += has(7) ? 1.2 : 3.2;
     if (four) { s = 'sus4'; four = false; } else if (nine) { s = 'sus2'; nine = false; } else if (!seventh && !six && !extra.length) {
       return { symbol: `${pitchName(root, sharps)}5${root === bass ? '' : `/${pitchName(bass, sharps)}`}`, cost: cost + (has(7) ? 0 : 1), root };
     } else { s = 'no3'; cost += 1.5; }

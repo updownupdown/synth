@@ -121,8 +121,10 @@ describe('the conductor', () => {
     for (const s of SONG_STUDIES) {
       s.song.scenes.forEach((_, i) => {
         const { notes, plan, layers } = compose(momentOf(s.song, i), 60, 11 + i);
+        const loud = Math.max(...[...layers.values()].filter((l) => l.role !== 'hits' && l.role !== 'air').map((l) => l.level));
         for (const n of notes) {
           const l = layers.get(n.slot)!;
+          if (l.level < loud - 26) continue; // too quiet to name
           if (l.role === 'hits' || l.role === 'air') continue;
           const near = plan.filter((c) => c.t <= n.t + (l.role === 'swell' ? l.every * 0.4 : 3) && c.t + c.dur >= n.t - 0.1);
           expect(near.length).toBeGreaterThan(0);

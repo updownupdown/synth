@@ -831,7 +831,7 @@ export function LivingStage({
                     <div className="c2-study-item-top">
                       <span className="world-dot" style={{ background: st.accent }} />
                       <span className="c2-study-title serif">{st.title}</span>
-                      <span className="c2-study-sec mono">{st.sections.length}s</span>
+                      <span className="c2-study-sec mono">{st.sections.length} parts</span>
                     </div>
                     <div className="c2-study-sub">
                       <span>{st.artist}</span>

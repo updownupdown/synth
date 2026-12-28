@@ -210,14 +210,28 @@ export class Conductor {
     const beat = this.moment!.layers.find((l) => l.role === 'pulse' && l.step > 0);
     if (beat) dur = Math.max(4, Math.round(dur / beat.step / 4) * 4) * beat.step;
     const c = list[pick] ?? { bass: 0, notes: [0, 7] };
-    const loud = Math.max(...this.moment!.layers.map((l) => l.level));
-    const fixed = this.moment!.layers.some((l) => !l.follow && l.role !== 'hits' && l.role !== 'air' && l.level > loud - 22);
-    const all = [c.bass, ...c.notes, ...(fixed ? h.home : [])].map((n) => mod(n + h.tonic, 12));
     this.plan.push({
-      sounding: [...new Set(all)],
+      sounding: this.heard(c, h),
       id: ++this.chordId, t, dur: Math.max(0.8, dur), tonic: h.tonic, scale: h.scale.map((s) => mod(s + h.tonic, 12)),
       bass: mod(c.bass + h.tonic, 12), notes: c.notes.map((n) => mod(n + h.tonic, 12)), home: h.home.map((n) => mod(n + h.tonic, 12)),
     });
+  }
+
+  /** The pitch classes the audible layers can actually play over a harmony. */
+  private heard(c: { bass: number; notes: number[] }, h: Harmony): number[] {
+    const layers = this.moment!.layers.filter((l) => l.role !== 'hits' && l.role !== 'air');
+    const loud = Math.max(...layers.map((l) => l.level));
+    const out = new Set<number>();
+    for (const l of layers) {
+      if (l.level < loud - 26) continue;
+      if (l.role === 'bass') { out.add(mod((l.follow ? c.bass : h.home[0]) + h.tonic, 12)); continue; }
+      const classes = (l.follow ? [c.bass, ...c.notes] : h.home).map((n) => n + h.tonic);
+      const near = spread(classes, l.lo + (l.role === 'chords' ? 9 : 0), l.hi);
+      if (l.role === 'chords') out.add(mod(c.bass + h.tonic, 12));
+      for (const m of near) out.add(m % 12);
+    }
+    if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(mod(n + h.tonic, 12));
+    return [...out];
   }
 
   /** Writes everything that starts before `until` and returns it. */

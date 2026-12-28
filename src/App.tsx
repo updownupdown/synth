@@ -255,6 +255,7 @@ export default function App() {
     suppressNextSyncRef.current = true;
     setParams(engine.getParams());
     setProgression(engine.getProgression());
+    setKeyLabel(engine.getProgression()[0]?.key ?? '');
     setSessionArc(engine.getSessionArc());
     setSampleState(engine.getSampleState());
     return () => {
