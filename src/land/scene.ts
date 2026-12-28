@@ -110,9 +110,9 @@ function notes(c: CanvasRenderingContext2D, stars: Star[], x: number, y: number,
   const gold: Rgb = [255, 216, 143], pale = mixRgb(p[6], [255, 255, 255], 0.3), big = Math.max(8.5, r * 0.4);
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const s of stars) {
-    const sx = x + Math.cos(s.angle) * s.far * r, sy = y + Math.sin(s.angle) * s.far * r, col = mixRgb(pale, gold, s.home), z = 1.5 + 0.5 * s.home + (big - 1.5) * s.on;
+    const sx = x + Math.cos(s.angle) * s.far * r, sy = y + Math.sin(s.angle) * s.far * r, col = mixRgb(pale, gold, s.home), z = (1.9 + 0.5 * s.home) * (1 - s.on) + big * s.on;
     if (s.on > 0.05) halo(c, sx, sy, z * 2.2, col, 0.16 * s.on);
-    c.fillStyle = css(mixRgb(col, p[1], 0.12 * (1 - s.on)), 0.3 + 0.2 * s.home * (1 - s.on) + 0.62 * s.on); disc(c, sx, sy, z);
+    c.fillStyle = css(mixRgb(col, p[1], 0.12 * (1 - s.on)), 0.42 + 0.2 * s.home * (1 - s.on) + 0.5 * s.on); disc(c, sx, sy, z);
     if (s.on < 0.4) continue;
     c.globalAlpha = (s.on - 0.4) / 0.6; c.fillStyle = 'rgba(24,20,34,.95)'; c.font = `600 ${z * (s.letter.length > 1 ? 1.16 : 1.3)}px "Outfit Variable", system-ui, sans-serif`;
     c.fillText(s.letter, sx, sy + z * 0.08); c.globalAlpha = 1;
