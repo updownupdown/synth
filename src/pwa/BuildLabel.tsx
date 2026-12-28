@@ -44,5 +44,5 @@ export function BuildLabel() {
 
 /** A small mark for the button that leads to the build label, shown when a newer build waits. */
 export function UpdateDot() {
-  return useUpdateState().status === 'ready' ? <span className="update-dot" aria-label="Newer build ready" /> : null;
+  return useUpdateState().status === 'ready' ? <span className="update-dot" aria-hidden="true" /> : null;
 }
