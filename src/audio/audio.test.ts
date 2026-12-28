@@ -474,6 +474,12 @@ describe('the sound core', () => {
     expect(narrow.length).toBeGreaterThan(50);
     expect(narrow.every((n) => Number.isFinite(n.midi))).toBe(true);
   });
+  it('holds a pedal note through each harmony, however it is set', () => {
+    for (const song of SONG_STUDIES) {
+      const { notes, layers } = compose(momentOf(song.song, 1), 60);
+      for (const [slot, l] of layers) if (l.role === 'bass' && l.step <= 0) expect(notes.filter((n) => n.slot === slot).length, song.id).toBeLessThan(50);
+    }
+  });
   it('strikes a chord with the harmony, never just before or after it changes', () => {
     let near = 0;
     let all = 0;

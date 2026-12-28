@@ -517,7 +517,7 @@ export class Conductor {
           const c = this.chordAt(p.next + 0.01)!;
           const cls = l.follow ? c.bass : c.home[0];
           const low = spread([cls], l.lo, l.lo + 11)[0] ?? l.lo;
-          const end = l.follow ? c.t + c.dur : p.next + l.every;
+          const end = l.follow || !(l.every > 0) ? c.t + c.dur : p.next + l.every;
           const len = l.step > 0 ? l.step : Math.max(0.4, Math.min(end - p.next, l.every > 0 ? l.every * (0.9 + 0.2 * r()) : 1e9));
           const beat = l.step > 0 ? p.count % 4 : 0;
           this.put(p, p.next, low, beat ? 0.62 + 0.2 * r() : 0.9 + 0.1 * r(), len * (l.step > 0 ? 0.6 : 0.96));
