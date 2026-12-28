@@ -85,11 +85,16 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
     const free = (dy: number) => { const y = Y(w.y) + dy; return !stops.some((q) => Math.abs(Y(q.y) - y) < 22 && Math.abs(X(q.x) - x) < half + 14) && !l.some((n) => Math.abs(n.y - y) < 16 && Math.abs(n.x - x) < half + n.half); };
     return [...l, { x, y: Y(w.y) + ([27, -27, 42, -42, 6].find(free) ?? 27), half }];
   }, []);
-  // one of the listener's own worlds is named above its dot, or below where another name or stop is in the way
-  const ownLabel = (o: { x: number; y: number }) => {
-    const on = stops.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 9), spots = on ? [-23, 31] : [-9, 19];
-    const taken = (dy: number) => names.some((n) => Math.abs(n.y + 4 - (Y(o.y) + dy)) < 15 && Math.abs(n.x - X(o.x)) < n.half + 58) || stops.some((q) => Math.abs(Y(q.y) - (Y(o.y) + dy - 4)) < 20 && Math.abs(X(q.x) - X(o.x)) < 60 && Math.hypot(q.x - o.x, q.y - o.y) >= 9);
-    return spots.find((dy) => !taken(dy)) ?? spots[0];
+  // one of the listener's own worlds is named above its dot, or below or beside it where another name or stop is in the way
+  const short = (n: string) => (n.length > 18 ? `${n.slice(0, 17)}…` : n);
+  const ownLabel = (o: { x: number; y: number; name: string }) => {
+    const on = stops.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 9), half = short(o.name).length * 3.4, far = on ? 22 : 10;
+    const free = ([dx, dy]: readonly number[]) => {
+      const x = X(o.x) + dx, y = Y(o.y) + dy;
+      return x - half > 4 && x + half < size.w - 4 && !names.some((n) => Math.abs(n.y + 4 - y) < 15 && Math.abs(n.x - x) < n.half + half) && !stops.some((q) => Math.abs(Y(q.y) - y + 4) < 19 && Math.abs(X(q.x) - x) < half + 14 && Math.hypot(q.x - o.x, q.y - o.y) >= 9);
+    };
+    const all = [[0, on ? -23 : -9], [0, on ? 31 : 19], [far + half, 4], [-far - half, 4]] as const;
+    return all.find(free) ?? all[0];
   };
 
   return (
@@ -104,7 +109,7 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
             <path d={way} className="way" />
           </g>
           <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
-          {s.own.map((o) => <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} /><text y={ownLabel(o)}>{o.name.length > 18 ? `${o.name.slice(0, 17)}…` : o.name}</text></g>)}
+          {s.own.map((o) => { const [dx, dy] = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} /><text x={dx} y={dy}>{short(o.name)}</text></g>; })}
           {ringed && ringed.stray > 0 && <circle className="stray" cx={X(ringed.x)} cy={Y(ringed.y)} r={ringed.stray * m.k} pointerEvents="none" />}
           {peek && <circle className="peek" cx={X(peek[0])} cy={Y(peek[1])} r={11} pointerEvents="none" />}
           {s.playing && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={15} pointerEvents="none" />}
