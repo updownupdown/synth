@@ -19,7 +19,7 @@ const farText = (far: number): string => SIDES[far < STILL ? 0 : far < 0.75 ? 1 
  * so scrolling past changes nothing. It lies right under the map, whose ring follows at once; the music follows when the finger lifts.
  */
 export function FarSlider() {
-  const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 8;
+  const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 20;
   const at = (x: number) => { const b = el.current!.getBoundingClientRect(); return (x - b.left - KNOB) / (b.width - 2 * KNOB); };
   const set = (f: number, done: boolean) => s.setFar(Math.round(Math.max(0, Math.min(1, f)) * 100) / 100, done);
   return (
@@ -28,7 +28,7 @@ export function FarSlider() {
         if (e.button) return;
         const mouse = e.pointerType === 'mouse', f = at(e.clientX);
         // a mouse takes the knob where it is, or brings it to where it presses
-        const hold = Math.abs(f - v) * e.currentTarget.clientWidth < KNOB + 8;
+        const hold = Math.abs(f - v) * e.currentTarget.clientWidth < KNOB;
         grab.current = { x: e.clientX, y: e.clientY, from: mouse && !hold ? f : v, on: mouse };
         if (mouse) { e.currentTarget.setPointerCapture(e.pointerId); if (!hold) set(f, false); }
       }}
