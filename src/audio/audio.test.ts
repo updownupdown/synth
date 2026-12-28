@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { blend, Conductor, momentOf, type Command, type Moment, type PlannedChord } from './core/conductor';
+import { blend, Conductor, momentOf, pickChord, type Command, type Moment, type PlannedChord } from './core/conductor';
 import { FAMILY, HELD, type Instrument, type Layer, type Note } from './core/model';
 import { BLOCK, SLOTS, SynthCore } from './core/synth';
 import { filesFor, heldFromClip, madeHeld, struckFromClip, TABLE_SIZE } from './core/tables';
 import { Director } from './director';
 import { describeChord } from './engine-view';
+import { writeEvening } from './evening';
 import { keyName, nameChord, notesOfSymbol } from './naming';
 import { DEFAULT_PARAMS } from './params';
 import { finishAt, Route, tidyMix, TURN, type RouteStop } from './route';
@@ -298,6 +299,64 @@ describe('a journey', () => {
     const ids = c.ahead(0, 9).map((x) => x.id);
     c.aim(r.moment(624), 1, 6);
     expect(c.ahead(1, 9).map((x) => x.id).slice(0, 9)).toEqual(ids.slice(0, 9));
+  });
+});
+
+describe('the evening ahead', () => {
+  const stops: RouteStop[] = [
+    { mix: { atomos: 1 }, minutes: 10, seed: 11 }, { mix: { 'first-sleep': 2, midwayer: 1 }, minutes: 5, cross: 20, seed: 12 }, { mix: { dervish: 1 }, minutes: 8, seed: 13 }, { mix: { gateroom: 3, pei: 1 }, minutes: 8, seed: 14 },
+  ];
+  const same = (m: Moment) => m;
+  const write = (l: RouteStop[]) => writeEvening(new Route(l), same);
+  const bare = (l: ReturnType<typeof write>, from: number, seed: number) => l.filter((c) => c.tag.startsWith(`${seed}-`) && !c.tag.endsWith('in')).map((c) => [+(c.t - from).toFixed(3), +c.dur.toFixed(3), c.tonic, c.bass, c.notes.join()].join());
+
+  it('is the same every time and has no hole', () => {
+    const a = write(stops);
+    expect(write(stops)).toEqual(a);
+    a.forEach((c, i) => { if (i) expect(c.t).toBeCloseTo(a[i - 1].t + a[i - 1].dur, 6); expect(c.dur).toBeGreaterThan(0.5); });
+    expect(a[0].t).toBe(0);
+    expect(new Set(a.map((c) => c.tag)).size).toBe(a.length);
+  });
+  it('keeps every other stop as it was when one is changed, moved or taken out', () => {
+    const r = new Route(stops);
+    const a = write(stops);
+    const changed = [...stops.slice(0, 2), { ...stops[2], mix: { paris: 1 }, seed: 99 }, stops[3]];
+    expect(bare(write(changed), 0, 11)).toEqual(bare(a, 0, 11));
+    expect(bare(write(changed), r.span(3).arrive, 14)).toEqual(bare(a, r.span(3).arrive, 14));
+    const less = [stops[0], stops[2], stops[3]];
+    const q = new Route(less);
+    // but for the last one, which now meets a crossing at the same distance
+    expect(bare(write(less), q.span(1).arrive, 13)).toEqual(bare(a, r.span(2).arrive, 13));
+    expect(bare(write(less), q.span(2).arrive, 14)).toEqual(bare(a, r.span(3).arrive, 14));
+  });
+  it('is what the conductor plays, from any minute', () => {
+    const r = new Route(stops);
+    const evening = write(stops);
+    for (const from of [0, 333.3, 608, 700, 1500]) {
+      const c = new Conductor(from + 1);
+      c.follow(evening, 100 - from, 100);
+      c.aim(r.moment(from), 100, 0);
+      for (let t = 101; t < 160; t++) {
+        c.advance(t);
+        const now = c.chordAt(t)!;
+        const meant = evening.filter((e) => e.t <= t - 100 + from).pop()!;
+        expect(now.tag).toBe(meant.tag);
+      }
+    }
+  });
+  it('is quick enough to write after every edit', () => {
+    const long = Array.from({ length: 9 }, (_, i) => ({ ...stops[i % 4], seed: 50 + i }));
+    write(long);
+    const t = performance.now();
+    for (let i = 0; i < 5; i++) write(long);
+    expect((performance.now() - t) / 5).toBeLessThan(60);
+  });
+  it('follows the usual order of a song and keeps its own notes', () => {
+    const chords = [{ bass: 0, notes: [4, 7], to: [0, 0, 1] }, { bass: 3, notes: [7, 10], to: [1, 0, 0] }, { bass: 5, notes: [8, 0], to: [0, 1, 0] }];
+    let last = 0;
+    const seen: number[] = [];
+    for (let i = 0; i < 6; i++) { last = pickChord(chords, last, () => 0.5); seen.push(last); }
+    expect(seen).toEqual([2, 1, 0, 2, 1, 0]);
   });
 });
 

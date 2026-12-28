@@ -8,6 +8,7 @@ import { FAMILY, type Instrument, type Role } from './core/model';
 import { Director } from './director';
 import { describeChord } from './engine-view';
 import { SCALES } from './harmony';
+import { writeEvening, type EveningChord as Written } from './evening';
 import { Background } from './live/background';
 import { Loader } from './live/loader';
 import type { FromAudio, ToAudio } from './live/processor';
@@ -17,7 +18,7 @@ import { finishAt, Route, type Mix, type RoutePlace, type RouteStop } from './ro
 import type { SampleBankState } from './samples';
 import { MOOD_SCALE, paramsOf, rekey, reshape, VOICE_KEYS, type Touched } from './shape';
 import { songById, studyOf } from './studies';
-import type { PlannedChordStep, SessionArcChapter, SessionScope, SynthParams, VoiceKey } from './types';
+import type { PlannedChordStep, SessionArcChapter, SessionScope, SynthParams, VoiceKey, ScaleKey } from './types';
 
 export type { Mix, RoutePlace, RouteStop } from './route';
 
@@ -38,10 +39,17 @@ export interface SoundingNote {
   loud: number;
 }
 
+/** A harmony of the evening, sounding or not. `at` and `sec` are route seconds, as in getPlace().time. */
+export interface EveningChord { id: string; at: number; sec: number; step: PlannedChordStep }
+/** What happens when the last stop's minutes are over. */
+export type RouteEnd = 'stay' | 'fade' | 'loop';
+
 /** One strand of the music. */
 export interface LayerInfo { id: string; inst: Instrument; role: Role; voice: VoiceKey; lo: number; hi: number; loud: number; level: number }
 
 export interface EngineStateInfo {
+  /** Grows whenever getEvening() has changed. */
+  evening: number;
   /** Where a journey is, or null when none is followed. */
   place: RoutePlace | null;
   autoComposing: boolean;
@@ -110,6 +118,11 @@ export class SynthEngine {
   private sounding: SoundingNote[] = [];
   private resend = 0;
   private crossed = false;
+  private end: RouteEnd = 'stay';
+  private written: Written[] = [];
+  private extra = 1200;
+  private writtenFor = '';
+  private evening = { version: 0, chords: [] as EveningChord[] };
   private readonly onVisible = () => this.send({ k: 'quiet', on: document.hidden });
 
   constructor(master: number, private readonly baseUrl: string, worldId: string) {
@@ -170,7 +183,9 @@ export class SynthEngine {
   private preview(): void {
     const c = new Conductor(SEED);
     c.aim(this.target(), 0, 0);
+    if (this.route) c.follow(this.write(), -this.routeTime(), 0);
     this.plan = c.ahead(0, 9);
+    while (this.plan.length > 1 && this.plan[1].t <= 0) this.plan.shift();
     this.zero = 0;
   }
 
@@ -182,13 +197,18 @@ export class SynthEngine {
    * instance `getPlace()` for the same spot or `{ stop: 2 }` to jump. Without it the route
    * begins at the first stop. `sec` is the glide to whatever that changes now.
    */
-  travel(stops: RouteStop[], opts: { from?: { stop: number; sec?: number }; sec?: number; fresh?: boolean } = {}): SynthParams {
+  travel(stops: RouteStop[], opts: { from?: { stop: number; sec?: number }; sec?: number; fresh?: boolean; end?: RouteEnd } = {}): SynthParams {
+    this.end = opts.end ?? 'stay';
+    return this.setOff(stops, opts, false);
+  }
+  private setOff(stops: RouteStop[], opts: { from?: { stop: number; sec?: number }; sec?: number; fresh?: boolean }, carry: boolean): SynthParams {
     const old = this.route;
     const at = old ? this.routeTime() : 0;
     const plain = new Route(stops);
     const begin = opts.from ? plain.timeOf(opts.from.stop, opts.from.sec ?? 0) : 0;
     // a song that is already sounding carries on in the part it is in
-    const parts = opts.fresh || !old ? {} : begin < 1 ? old.scenesAt(at) : old.scenes;
+    const parts = !carry || opts.fresh || !old ? {} : begin < 1 ? old.scenesAt(at) : old.scenes;
+    this.extra = 1200;
     this.route = new Route(stops, Object.fromEntries(Object.entries(parts).filter(([id]) => id in plain.stops[0].mix)));
     this.director.selectStudy(null);
     this.mark = { t: begin, core: this.coreNow() };
@@ -200,7 +220,8 @@ export class SynthEngine {
   /** Goes to one place between the songs and stays. `with` replaces what the listener changed. */
   goTo(mix: Mix, opts: { sec: number; fresh?: boolean; with?: Partial<SynthParams> }): SynthParams {
     if (opts.with) this.touched = { ...opts.with };
-    return this.travel([{ mix, minutes: 1 }], { sec: opts.sec, fresh: opts.fresh });
+    this.end = 'stay';
+    return this.setOff([{ mix, minutes: 1 }], { sec: opts.sec, fresh: opts.fresh }, true);
   }
 
   /** Where the journey is, to the second. Null when none is followed. */
@@ -214,12 +235,34 @@ export class SynthEngine {
     if (!this.node) return;
     window.clearTimeout(this.resend);
     const go = () => {
+      if (!this.route) { this.send({ k: 'free' }); return; }
       const t = this.routeTime();
-      this.send({ k: 'route', t, sheet: this.route?.sheet(t, (m, at) => this.finish(m, at).moment) ?? null });
+      const last = this.route.span(this.route.stops.length - 1);
+      this.send({ k: 'route', t, sheet: this.route.sheet(t, (m, at) => this.finish(m, at).moment), evening: this.write(), end: this.end, endAt: last.end });
     };
     // a slider being dragged asks many times a second, and the whole route has to follow it once
     if (soon && this.route) this.resend = window.setTimeout(() => { this.send({ k: 'aim', moment: this.settle(), sec: 0.3, fresh: false }); go(); }, 220);
     else go();
+  }
+  /**
+   * Every harmony of the route, before any of it plays. The same stops, seeds, mood, key and
+   * pace always give the same ones. Read it again when `EngineStateInfo.evening` has grown.
+   */
+  getEvening(): { version: number; chords: EveningChord[] } { this.write(); return this.evening; }
+  private write(): Written[] {
+    const r = this.route;
+    if (!r) return [];
+    // only what may change the harmonies: not levels, not the room
+    const pace = r.stops.map((s) => s.with?.pace ?? this.touched.pace ?? 0);
+    const mark = JSON.stringify([r.stops.map((s, i) => [r.seedOf(i), s.mix, s.minutes, s.cross]), r.scenes, pace, this.keyLock, this.params.toneMood, this.extra]);
+    if (mark === this.writtenFor) return this.written;
+    this.writtenFor = mark;
+    this.written = writeEvening(r, (m, i) => {
+      const cast = this.recast(m);
+      return pace[i] ? reshape(cast, paramsOf(cast, this.params), { pace: pace[i] }) : cast;
+    }, this.extra);
+    this.evening = { version: this.evening.version + 1, chords: this.written.map((c, i) => ({ id: c.tag, at: c.t, sec: c.dur, step: describeChord(c, i ? this.written[i - 1] : null) })) };
+    return this.written;
   }
   private routeInstruments(): Instrument[] {
     const out = new Set<Instrument>();
@@ -289,13 +332,24 @@ export class SynthEngine {
   setInstrumentDrift(on: boolean): void { this.director.drift = on; this.emit(); }
   setDriftSpeed(speed: number): void { this.director.speed = speed; this.emit(); }
   refreshSessionArc(): void { this.director.plan(); this.emit(); }
+  /** Other harmonies: on a journey for the stop we are at, by giving it a new seed (see getRoute). */
   regenerateProgression(): void {
+    if (this.route) {
+      const p = this.getPlace()!;
+      const stops = this.getRoute();
+      stops[p.stop].seed = (Math.random() * 2 ** 31) | 0;
+      this.setOff(stops, { from: p, sec: 1 }, true);
+      return;
+    }
     if (this.node) this.send({ k: 'replan' });
     else { this.preview(); this.emit(); }
   }
   jumpToPlannedStep(index: number): void {
     const c = this.visible()[index];
-    if (c) this.send({ k: 'skip', id: c.id });
+    if (!c) return;
+    const e = c.tag && this.route ? this.written.find((w) => w.tag === c.tag) : undefined;
+    if (e) { const p = this.route!.place(e.t + 0.01); this.setOff(this.getRoute(), { from: { stop: p.stop, sec: p.sec }, sec: 1 }, true); }
+    else this.send({ k: 'skip', id: c.id });
   }
 
   // ---- the listener's sliders
@@ -341,6 +395,15 @@ export class SynthEngine {
     return this.route!.stops[p.crossing > 0.5 ? p.stop + 1 : p.stop];
   }
   getParams(): SynthParams { return { ...this.params }; }
+  /** A key to stay in, `stay` for the one sounding now, or `auto` to follow the music. */
+  setKey(key: ScaleKey | 'stay' | 'auto'): SynthParams {
+    if (key === 'auto') this.keyLock = null;
+    else if (key === 'stay') { const c = this.visible()[0]; if (c) this.keyLock = { tonic: c.tonic, scale: c.scale }; }
+    else { const s = SCALES[key]; this.keyLock = { tonic: s.tonic, scale: s.intervals.map((n) => (n + s.tonic) % 12) }; this.params.scaleKey = key; }
+    this.params.evolveKeys = key === 'auto';
+    this.aim(1.5);
+    return this.getParams();
+  }
   private volume(): number { return Math.pow(this.params.master, 1.6) * 2.4; }
 
   // ---- playing
@@ -403,7 +466,7 @@ export class SynthEngine {
   private send(m: ToAudio): void { this.node?.port.postMessage(m); }
 
   private hear(m: FromAudio): void {
-    if (m.k !== 'notes') this.sync(m.now);
+    if ('now' in m) this.sync(m.now);
     switch (m.k) {
       case 'levels':
         for (const [i, v] of this.levels) this.levels.set(i, v * 0.8);
@@ -424,6 +487,10 @@ export class SynthEngine {
         this.onParamsDrift?.(this.getParams());
         this.emit();
         break;
+      case 'over':
+        void this.toggleAutoCompose(false);
+        if (this.route) this.setOff(this.getRoute(), { sec: 0 }, false);
+        break;
       case 'plan':
         this.plan = m.plan;
         this.emit();
@@ -443,7 +510,11 @@ export class SynthEngine {
     const sec = Math.min(5, (now - this.lastTick) / 1000);
     this.lastTick = now;
     const glide = this.route ? 0 : this.director.tick(sec);
-    const crossing = (this.getPlace()?.crossing ?? 0) > 0;
+    const place = this.getPlace();
+    const crossing = (place?.crossing ?? 0) > 0;
+    // the last stop goes on for as long as anyone listens, so write some more in time
+    const last = this.written[this.written.length - 1];
+    if (place && last && place.time > last.t - 600) { this.extra += 3600; this.sendRoute(); }
     if (glide > 0) this.aim(glide);
     else if (crossing || this.crossed) { this.settle(); this.onParamsDrift?.(this.getParams()); this.emit(); }
     else if (this.visible()[0]?.id.toString() !== this.shown) this.emit();
@@ -504,7 +575,7 @@ export class SynthEngine {
       activeWorldId: d.world.id, activeRecipeIdx: d.recipe, targetRecipeIdx: d.nextRecipe, recipeProgress: d.progress, chapterElapsedSec: d.chapterAge,
       sessionScope: d.scope, instrumentDrift: d.drift, driftSpeed: d.speed, sessionArc: d.arc, activeStudyId: d.study?.id ?? null, activeSectionIdx: d.scene,
       activeSectionName: d.study?.sections[d.scene]?.name ?? '', toward: d.toward ? { studyId: d.toward.study.id, amount: d.toward.amount } : null,
-      manualOverrides: Object.keys(this.inForce), place: this.getPlace(),
+      manualOverrides: Object.keys(this.inForce), place: this.getPlace(), evening: this.evening.version,
     });
   }
 

@@ -24,18 +24,21 @@ All of it is on `SynthEngine` (`src/audio/engine.ts`).
 
 | Call | What it gives |
 | --- | --- |
-| `travel(stops, { from?, sec?, fresh? })` | Follows a route. A stop is `{ mix, minutes, cross?, with? }`. `mix` is song ids and weights, `cross` the seconds of travel from the previous stop (90 if left out), `with` the sliders that differ there. The audio thread holds the whole route, so it needs no page timers. Call it again to edit while playing: `from: getPlace()` carries on at the same spot, `from: { stop: 2 }` jumps. The last stop goes on for good. |
+| `travel(stops, { from?, sec?, fresh?, end? })` | Follows a route. A stop is `{ mix, minutes, cross?, with?, seed? }`. `end` says what happens when the last stop is over: `stay`, `fade` or `loop`. `mix` is song ids and weights, `cross` the seconds of travel from the previous stop (22 if left out), `with` the sliders that differ there. The audio thread holds the whole route, so it needs no page timers. Call it again to edit while playing: `from: getPlace()` carries on at the same spot, `from: { stop: 2 }` jumps. The last stop goes on for good. |
+| `getEvening()` | `{ version, chords: [{ id, at, sec, step }] }`: every harmony of the route before any of it plays, in route seconds. The same stops, seeds, mood, key and pace give the same ones, and an edit leaves the other stops as they are. `EngineStateInfo.evening` is the version. The chord playing now has the same `uid` as its `id` here. |
 | `goTo(mix, { sec, fresh?, with? })` | One place, now. |
-| `getPlace()` | `{ stop, sec, crossing, mix }` at this instant, cheap enough for every frame. `EngineStateInfo.place` has it at each change. |
+| `getPlace()` | `{ stop, sec, crossing, time, mix }` at this instant, cheap enough for every frame. `EngineStateInfo.place` has it at each change. |
 | `getRoute()` | The stops, with slider changes made there. |
 | `setParams(p, 'everywhere' or 'here')` | A slider move for the whole journey (default) or for the stop we are at. `resetParams` undoes either. |
+| `setKey(key, 'stay' or 'auto')` | Fixes the key, keeps the one sounding, or follows the music. |
 | `onNotes(notes)` | Each pitched note or drum hit up to half a second before it sounds: `at` (performance.now), `midi`, `sec`, `vel`, `inst`, `role`, `id` of its layer, `loud`. Nothing while the page is hidden. |
 | `getSounding()` | The notes held or ringing now, lowest first. For the bar at "now". |
 | `getLayers()` | Each strand, loudest first: `id`, `inst`, `role`, `voice` (its slider), range, `loud` in the mix, live `level`. |
 | `progression` | The current chord and the next seven. Names come from the notes the audible layers can play. `short` leaves out the added colours, for small labels. |
 
-Crossings glide in steps of about six seconds. The key changes half-way, through a chord that shares
-notes with the last one. Coming chords stay as shown while only the balance of songs moves.
+Crossings glide in small steps. The key changes half-way, through a chord that shares notes with the
+last one. Harmonies are written in `evening.ts` from each stop's seed, and the audio thread plays exactly
+those. Single notes stay improvised.
 
 `live/background.ts` plays a silent loop beside the music, so Android should show a media
 notification with play, pause, next and previous. That has not been tried on a phone.

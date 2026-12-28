@@ -17,6 +17,8 @@ export interface RouteStop {
   minutes: number;
   /** Seconds the crossing from the previous stop takes (default 22). Unused on the first stop. */
   cross?: number;
+  /** Decides the harmonies here. The same seed gives the same ones every time. */
+  seed?: number;
   /** Sliders that differ here only. */
   with?: Partial<SynthParams>;
 }
@@ -28,12 +30,16 @@ export interface RoutePlace {
   sec: number;
   /** 0 at the stop, rising to 1 on arrival at the next one. */
   crossing: number;
+  /** Seconds since the start of the route. */
+  time: number;
   /** What sounds now: the songs and their weights, adding up to 1. */
   mix: Mix;
 }
 
 export interface Cue { at: number; sec: number; moment: Moment }
 export interface CueSheet {
+  /** The music at the very beginning. */
+  first: Moment;
   cues: Cue[];
   /** After `to`, continue as at `from`. */
   loop: { from: number; to: number };
@@ -97,17 +103,37 @@ export class Route {
     return i;
   }
 
+  /** When a stop begins and ends. `end` is where its minutes run out, also for the last one, which goes on. */
+  span(i: number): { arrive: number; cross: number; leave: number; end: number } {
+    const { arrive, cross, leave, stop } = this.legs[i];
+    return { arrive, cross, leave, end: arrive + stop.minutes * 60 };
+  }
+  seedOf(i: number): number {
+    const s = this.stops[i];
+    if (s.seed !== undefined) return s.seed;
+    let h = 2166136261 ^ i;
+    for (const ch of Object.keys(s.mix).sort().join()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+  /** A stop's own music at a time, without its neighbours, crossings or not. */
+  home(i: number, t: number): Moment {
+    const parts = this.partsAt(i, t);
+    const list = Object.entries(this.legs[i].mix);
+    return blend(list.map(([id]) => momentOf(songById(id), parts[id] ?? 0)), list.map((x) => x[1]));
+  }
+  sceneKey(i: number, t: number): string { return Object.values(this.partsAt(i, t)).join(); }
+
   place(t: number): RoutePlace {
     const i = this.legAt(t);
     const now = this.at(t);
-    return { stop: i, sec: Math.max(0, t - this.legs[i].arrive), crossing: now.p, mix: now.mix };
+    return { stop: i, sec: Math.max(0, t - this.legs[i].arrive), crossing: now.p, time: t, mix: now.mix };
   }
 
   /** Which part of each song sounds at a stop. One song plays through its parts, several take turns. */
   private partsAt(i: number, t: number): Record<string, number> {
     const leg = this.legs[i];
     const ids = Object.keys(leg.mix);
-    const age = Math.max(0, t - (leg.arrive - leg.cross));
+    const age = Math.max(0, t - leg.arrive);
     if (ids.length === 1) return { [ids[0]]: this.sceneOf(ids[0], Math.max(0, Math.min(t, leg.leave) - leg.arrive), i === 0 ? this.scenes[ids[0]] ?? 0 : 0) };
     const turn = Math.floor(age / TURN);
     return Object.fromEntries(ids.map((id, k) => {
@@ -199,7 +225,7 @@ export class Route {
           add(t, 3.5);
         }
       } else {
-        const start = leg.arrive - leg.cross;
+        const start = leg.arrive;
         const round = TURN * ids.reduce((n, id) => { const c = Math.max(1, songById(id).scenes.length - 1); return (n * c) / gcd(n, c); }, 1);
         if (!next) {
           const settled = Math.max(leg.arrive, from);
@@ -207,7 +233,7 @@ export class Route {
           loop = { from: base, to: base + round };
           end = loop.to;
         }
-        for (let t = start + (Math.floor((leg.arrive - start) / TURN) + 1) * TURN; t < end || (!next && t <= end + 0.01); t += TURN) add(t, 4.5);
+        for (let t = start + TURN; t < end || (!next && t <= end + 0.01); t += TURN) add(t, 4.5);
       }
       if (next) {
         const n = Math.max(2, Math.min(16, Math.round(next.cross / 1.5)));
@@ -216,7 +242,7 @@ export class Route {
       }
     });
     cues.sort((a, b) => a.at - b.at);
-    return { cues, loop };
+    return { cues, loop, first: finish(this.moment(0), 0) };
   }
 }
 

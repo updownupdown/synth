@@ -112,7 +112,7 @@ export function reshape(m: Moment, natural: SynthParams, t: Touched): Moment {
   }
   const chosen = t.reverbSpace !== undefined && t.reverbSpace !== natural.reverbSpace ? SPACES.find((s) => s[0] === t.reverbSpace) : undefined;
   return {
-    harmony: { ...m.harmony, hold: [m.harmony.hold[0] * slow, m.harmony.hold[1] * slow] },
+    harmony: { ...m.harmony, hold: [m.harmony.hold[0] * slow, m.harmony.hold[1] * slow], chords: slow === 1 ? m.harmony.chords : m.harmony.chords.map((c) => (c.sec ? { ...c, sec: c.sec * slow } : c)) },
     layers,
     space: {
       ...m.space, ...(chosen ? { decay: chosen[2], size: chosen[3] } : {}), level: m.space.level + diff('reverbMix') * 40,
@@ -129,6 +129,7 @@ export function rekey(m: Moment, key: { tonic?: number; scale?: number[] }): Mom
   const scale = key.scale ?? h.scale;
   const degree = (n: number): number => {
     const k = mod(n);
+    if (!key.scale || key.scale.join() === h.scale.join()) return k; // only moved, not recast
     const at = h.scale.indexOf(k);
     if (at >= 0 && h.scale.length === scale.length) return scale[at];
     return scale.reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a));

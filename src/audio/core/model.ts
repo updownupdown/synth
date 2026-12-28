@@ -105,15 +105,25 @@ export interface Tape {
   hiss: number;
 }
 
+export interface Chord {
+  /** Bass note and upper notes, semitones above home. They need not belong to the scale. */
+  bass: number;
+  notes: number[];
+  weight?: number;
+  /** How long it usually stays. Without it, the harmony's `hold` decides. */
+  sec?: number;
+  /** Which chord tends to come next: a share for each chord of the list. */
+  to?: number[];
+}
+
 export interface Harmony {
   /** Pitch class of the home note, 0 = C. */
   tonic: number;
-  /** Semitones above the home note that belong to the music. */
+  /** Semitones above the home note that melodies and passing notes use. */
   scale: number[];
   /** Notes that fixed layers sit on, as semitones above home. */
   home: number[];
-  /** Harmonies: bass note and upper notes, semitones above home. */
-  chords: Array<{ bass: number; notes: number[]; weight?: number }>;
+  chords: Chord[];
   /** Seconds a harmony lasts, shortest to longest. */
   hold: [number, number];
 }

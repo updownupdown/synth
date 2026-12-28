@@ -3,7 +3,7 @@
  * and lets every layer play at its own pace over them. The output is a stream of notes and
  * strip changes, so the live app and the offline renderer perform identically.
  */
-import { dbToGain, mulberry, type Harmony, type Layer, type Note, type Song, type Space, type Tape } from './model';
+import { dbToGain, mulberry, type Chord, type Harmony, type Layer, type Note, type Song, type Space, type Tape } from './model';
 
 /** Everything that sounds at one place between the songs. */
 export interface Moment {
@@ -23,6 +23,8 @@ export interface PlannedChord {
   bass: number;
   notes: number[];
   home: number[];
+  /** Lasting name of a harmony that was written beforehand. */
+  tag?: string;
   /** Every pitch class that sounds while this harmony lasts, fixed layers included. */
   sounding: number[];
 }
@@ -96,6 +98,42 @@ export function spread(classes: number[], lo: number, hi: number): number[] {
 /** What a harmony is made of. How often each chord comes and how long it stays may drift freely. */
 const gist = (h: Harmony): string => JSON.stringify([h.tonic, h.scale, h.home, h.chords.map((c) => [c.bass, c.notes])]);
 
+/** The pitch classes the audible layers of a moment can actually play over a harmony. */
+export function heardIn(m: Moment, c: Pick<PlannedChord, 'bass' | 'notes' | 'home'>): number[] {
+  const layers = m.layers.filter((l) => l.role !== 'hits' && l.role !== 'air');
+  const loud = Math.max(...layers.map((l) => l.level));
+  const out = new Set<number>();
+  for (const l of layers) {
+    if (l.level < loud - 26) continue;
+    if (l.role === 'bass') { out.add(l.follow ? c.bass : c.home[0]); continue; }
+    if (l.role === 'chords') out.add(c.bass);
+    for (const n of spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo + (l.role === 'chords' ? 9 : 0), l.hi)) out.add(n % 12);
+  }
+  if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(n);
+  return [...out];
+}
+
+/** Chooses what follows harmony `last` (-1 = nothing yet): the song's usual order where it has one, else by weight. */
+export function pickChord(chords: Chord[], last: number, rnd: () => number): number {
+  if (chords.length < 2) return 0;
+  const usual = chords[last]?.to;
+  const w = chords.map((c, i) => (i === last ? 0 : usual ? usual[i] ?? 0 : c.weight ?? 1));
+  let sum = w.reduce((a, b) => a + b, 0);
+  if (!(sum > 0)) { chords.forEach((c, i) => { w[i] = i === last ? 0 : c.weight ?? 1; }); sum = w.reduce((a, b) => a + b, 0); }
+  let r = rnd() * sum;
+  let pick = 0;
+  while (pick < w.length - 1 && (w[pick] === 0 || (r -= w[pick]) > 0)) pick++;
+  return pick === last ? (pick + 1) % chords.length : pick;
+}
+/** How long it stays. A pulse makes it a whole number of bars. */
+export function holdOf(m: Moment, pick: number, rnd: () => number): number {
+  const h = m.harmony;
+  const c = h.chords[pick];
+  const dur = c?.sec ? c.sec * (0.92 + 0.16 * rnd()) : h.hold[0] + (h.hold[1] - h.hold[0]) * rnd();
+  const beat = m.layers.find((l) => l.role === 'pulse' && l.step > 0);
+  return Math.max(0.8, beat ? Math.max(4, Math.round(dur / beat.step / 4) * 4) * beat.step : dur);
+}
+
 /** Smallest interval that still sounds clear at a pitch. */
 const room = (m: number): number => (m < 43 ? 12 : m < 52 ? 7 : m < 60 ? 3 : 2);
 
@@ -110,6 +148,8 @@ export class Conductor {
   plan: PlannedChord[] = [];
   private out: Command[] = [];
   private notes: Note[] = [];
+  /** The plan was written beforehand, so nothing here may change it. */
+  private written = false;
   /** What the strands are holding, so that they can keep out of each other's way. */
   private held: Array<{ slot: number; midi: number; until: number }> = [];
 
@@ -121,10 +161,10 @@ export class Conductor {
   /** Moves to a new moment over `sec` seconds. Layers present in both glide, others fade. */
   aim(m: Moment, now: number, sec: number): void {
     const first = this.moment === null;
-    if (!first && gist(m.harmony) !== gist(this.moment!.harmony)) this.rethink(now + 1);
+    if (!first && !this.written && gist(m.harmony) !== gist(this.moment!.harmony)) this.rethink(now + 1);
     this.moment = m;
     // what is already planned will be played by these layers, so its names follow them
-    this.plan = this.plan.map((c) => (c.t > now ? { ...c, sounding: this.heard(c) } : c));
+    if (!this.written) this.plan = this.plan.map((c) => (c.t > now ? { ...c, sounding: heardIn(m, c) } : c));
     const seen = new Set<string>();
     for (const layer of m.layers) {
       seen.add(layer.id);
@@ -152,6 +192,23 @@ export class Conductor {
       }
     }
     this.out.push({ k: 'space', space: m.space, sec }, { k: 'tape', tape: m.tape, sec });
+  }
+
+  /**
+   * Plays harmonies that were written beforehand, `origin` being the time of their zero.
+   * Null goes back to making them up. When this changes what should sound right now, the
+   * old notes are let go instead of hanging over the new harmony.
+   */
+  follow(list: PlannedChord[] | null, origin: number, now: number): void {
+    const was = this.written || this.plan.length ? this.chordAt(now) : null;
+    this.written = list !== null;
+    if (!list) { this.rethink(now + 1); return; }
+    this.plan = list.filter((c) => c.t + c.dur + origin > now - 1).map((c) => ({ ...c, t: c.t + origin }));
+    const is = this.chordAt(now);
+    if (!was || !is || (was.bass === is.bass && was.tonic === is.tonic && was.notes.join() === is.notes.join())) return;
+    this.held = [];
+    this.out.push({ k: 'cut', sec: 0.6 });
+    for (const p of this.parts.values()) { p.next = now; p.due = []; }
   }
 
   /** Throws away harmonies that start after `t`, so a new moment is heard soon. */
@@ -198,46 +255,22 @@ export class Conductor {
     const h = this.moment!.harmony;
     const last = this.plan[this.plan.length - 1];
     const t = last ? last.t + last.dur : from;
-    let pick = 0;
     const list = h.chords;
-    if (list.length > 1) {
-      let sum = 0;
-      const w = list.map((c, i) => { const v = i === this.lastPick ? 0 : c.weight ?? 1; sum += v; return v; });
-      let r = this.rnd() * sum;
-      while (pick < list.length - 1 && (r -= w[pick]) > 0) pick++;
-      if (pick === this.lastPick) pick = (pick + 1) % list.length;
-      if (last && last.tonic !== h.tonic) {
-        // a new key is entered through the harmony that shares most notes with the last one
-        const old = [last.bass, ...last.notes];
-        const shared = list.map((c) => [c.bass, ...c.notes].filter((n) => old.includes(mod(n + h.tonic, 12))).length / (c.notes.length + 1));
-        pick = shared.indexOf(Math.max(...shared));
-      }
+    let pick = pickChord(list, this.lastPick, this.rnd);
+    if (last && last.tonic !== h.tonic && list.length > 1) {
+      // a new key is entered through the harmony that shares most notes with the last one
+      const old = [last.bass, ...last.notes];
+      const shared = list.map((c) => [c.bass, ...c.notes].filter((n) => old.includes(mod(n + h.tonic, 12))).length / (c.notes.length + 1));
+      pick = shared.indexOf(Math.max(...shared));
     }
     this.lastPick = pick;
-    let dur = h.hold[0] + (h.hold[1] - h.hold[0]) * this.rnd();
-    const beat = this.moment!.layers.find((l) => l.role === 'pulse' && l.step > 0);
-    if (beat) dur = Math.max(4, Math.round(dur / beat.step / 4) * 4) * beat.step;
+    const dur = holdOf(this.moment!, pick, this.rnd);
     const c = list[pick] ?? { bass: 0, notes: [0, 7] };
     const next = {
-      id: ++this.chordId, t, dur: Math.max(0.8, dur), tonic: h.tonic, scale: h.scale.map((s) => mod(s + h.tonic, 12)),
+      id: ++this.chordId, t, dur, tonic: h.tonic, scale: h.scale.map((s) => mod(s + h.tonic, 12)),
       bass: mod(c.bass + h.tonic, 12), notes: c.notes.map((n) => mod(n + h.tonic, 12)), home: h.home.map((n) => mod(n + h.tonic, 12)),
     };
-    this.plan.push({ ...next, sounding: this.heard(next) });
-  }
-
-  /** The pitch classes the audible layers can actually play over a harmony. */
-  private heard(c: Pick<PlannedChord, 'bass' | 'notes' | 'home'>): number[] {
-    const layers = this.moment!.layers.filter((l) => l.role !== 'hits' && l.role !== 'air');
-    const loud = Math.max(...layers.map((l) => l.level));
-    const out = new Set<number>();
-    for (const l of layers) {
-      if (l.level < loud - 26) continue;
-      if (l.role === 'bass') { out.add(l.follow ? c.bass : c.home[0]); continue; }
-      if (l.role === 'chords') out.add(c.bass);
-      for (const m of spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo + (l.role === 'chords' ? 9 : 0), l.hi)) out.add(m % 12);
-    }
-    if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(n);
-    return [...out];
+    this.plan.push({ ...next, sounding: heardIn(this.moment!, next) });
   }
 
   /** Level of the loudest layer, noise left out. */
@@ -509,9 +542,28 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     for (let d = 0; d < 7; d++) { if (scale.includes(mod(k - d, 12))) return k - d; if (scale.includes(mod(k + d, 12))) return k + d; }
     return k;
   };
+  // the leading song keeps its harmonies as they are; the others lend theirs, bent into its key where they must be
+  const known = new Set([...scale, ...lead.m.harmony.chords.flatMap((c) => [c.bass, ...c.notes])]);
+  const count = keep.reduce((n, x) => n + x.m.harmony.chords.length, 0);
+  let offset = 0;
   const chords = keep.flatMap((x) => {
-    const total = x.m.harmony.chords.reduce((s, c) => s + (c.weight ?? 1), 0);
-    return x.m.harmony.chords.map((c) => ({ bass: snap(c.bass), notes: [...new Set(c.notes.map(snap))], weight: ((c.weight ?? 1) / total) * x.w * (x === lead ? 1 : 0.8) }));
+    const own = x.m.harmony.chords;
+    const total = own.reduce((s, c) => s + (c.weight ?? 1), 0);
+    const from = offset;
+    offset += own.length;
+    return own.map((c): Chord => {
+      const fits = x === lead || [c.bass, ...c.notes].every((n) => known.has(mod(n, 12)));
+      const bent = fits ? c : { ...c, bass: snap(c.bass), notes: [...new Set(c.notes.map(snap))] };
+      return { bass: bent.bass, notes: bent.notes, weight: ((c.weight ?? 1) / total) * x.w * (x === lead ? 1 : 0.8), ...(c.sec ? { sec: c.sec } : {}), ...(c.to ? { to: Array.from({ length: count }, (_, i) => (i >= from && i < from + own.length ? c.to![i - from] ?? 0 : -1)) } : {}) };
+    });
+  });
+  // now and then the music steps over into another song's harmonies, as often as that song weighs
+  chords.forEach((c, i) => {
+    if (!c.to) return;
+    const mine = c.to.map((v) => v >= 0);
+    const other = chords.reduce((s, q, k) => s + (mine[k] ? 0 : q.weight ?? 0), 0);
+    const stay = chords.reduce((s, q, k) => s + (mine[k] ? q.weight ?? 0 : 0), 0);
+    chords[i] = { ...c, to: c.to.map((v, k) => (mine[k] ? v * stay : (chords[k].weight ?? 0) * Math.min(1, other / (stay + other) + 0.3))) };
   });
   const byId = new Map<string, Array<{ l: Layer; w: number }>>();
   for (const x of keep) for (const l of x.m.layers) byId.set(l.id, [...(byId.get(l.id) ?? []), { l, w: x.w }]);

@@ -17,7 +17,8 @@ export type ToAudio =
   | { k: 'gate'; open: boolean; sec: number }
   | { k: 'master'; gain: number }
   /** A journey to follow from route time `t` on. Null stops following. */
-  | { k: 'route'; sheet: CueSheet | null; t: number }
+  | { k: 'route'; sheet: CueSheet; t: number; evening: PlannedChord[]; end: 'stay' | 'fade' | 'loop'; endAt: number }
+  | { k: 'free' }
   /** Stops the messages that only pictures need. */
   | { k: 'quiet'; on: boolean };
 
@@ -28,6 +29,8 @@ export type FromAudio =
   | { k: 'notes'; notes: NoteOut[]; all: boolean }
   /** Route time `t` was at audio time `now`. */
   | { k: 'place'; t: number; now: number }
+  /** The evening faded out as asked. */
+  | { k: 'over' }
   | { k: 'levels'; now: number; levels: Partial<Record<Instrument, number>> };
 
 declare const sampleRate: number;
@@ -35,6 +38,8 @@ declare const registerProcessor: (name: string, c: unknown) => void;
 declare class AudioWorkletProcessor { readonly port: MessagePort; constructor(options?: unknown); }
 
 const AHEAD = 0.4;
+/** Seconds the last fade to silence takes. */
+const FADE = 14;
 
 class SynthProcessor extends AudioWorkletProcessor {
   private readonly core = new SynthCore(sampleRate);
@@ -43,10 +48,16 @@ class SynthProcessor extends AudioWorkletProcessor {
   private sent = '';
   private running = false;
   private quiet = false;
+  private closing = false;
   private sheet: CueSheet | null = null;
   private next = 0;
   /** Audio time at route time zero. */
   private origin = 0;
+  /** How much of the last place has been gone round again. */
+  private round = 0;
+  private evening: PlannedChord[] = [];
+  private end: 'stay' | 'fade' | 'loop' = 'stay';
+  private endAt = Infinity;
   private recent: NoteOut[] = [];
 
   constructor(options: { processorOptions: { seed: number } }) {
@@ -67,13 +78,19 @@ class SynthProcessor extends AudioWorkletProcessor {
         break;
       case 'replan': conductor.rethink(core.now); this.write(); break;
       case 'skip': conductor.skipTo(m.id, core.now + 0.05); this.drop(); this.write(); break;
-      case 'gate': core.setGate(m.open, m.sec); break;
+      case 'gate': core.setGate(m.open, m.sec); if (m.open) this.closing = false; break;
       case 'master': core.setMaster(m.gain, 0.06); break;
       case 'route':
         this.sheet = m.sheet;
-        this.origin = core.now - m.t;
-        this.next = 0;
-        if (m.sheet) { this.follow(); this.place(); }
+        this.evening = m.evening;
+        this.end = m.end;
+        this.endAt = m.endAt;
+        this.begin(m.t);
+        break;
+      case 'free':
+        if (!this.sheet) break;
+        this.sheet = null;
+        conductor.follow(null, 0, core.now);
         break;
       case 'quiet':
         this.quiet = m.on;
@@ -94,18 +111,40 @@ class SynthProcessor extends AudioWorkletProcessor {
   private place(): void { this.port.postMessage({ k: 'place', t: this.core.now - this.origin, now: this.core.now } satisfies FromAudio); }
   private levels(): void { this.port.postMessage({ k: 'levels', now: this.core.now, levels: this.core.readLevels() } satisfies FromAudio); }
 
+  /** Follows the route from a time in it. */
+  private begin(t: number): void {
+    this.origin = this.core.now - t;
+    this.round = 0;
+    this.next = 0;
+    this.conductor.follow(this.evening, this.origin, this.core.now);
+    this.follow();
+    this.place();
+    if (this.running) this.write();
+  }
+
   /** Takes the route's next steps when their time comes. */
   private follow(): void {
     const s = this.sheet;
     if (!s) return;
     let due: Cue | null = null;
-    let t = this.core.now - this.origin;
+    const time = this.core.now - this.origin;
+    if (this.end === 'fade' && time > this.endAt - FADE) {
+      this.end = 'stay';
+      this.core.setGate(false, Math.max(1, this.endAt - time));
+      this.closing = true;
+    } else if (this.end === 'loop' && time >= this.endAt) {
+      this.conductor.aim(s.first, this.core.now, 3);
+      this.begin(0);
+      return;
+    }
+    if (this.closing && time >= this.endAt) { this.closing = false; this.port.postMessage({ k: 'over' } satisfies FromAudio); }
+    let t = time - this.round;
     for (;;) {
       while (this.next < s.cues.length && s.cues[this.next].at <= t) due = s.cues[this.next++];
       const span = s.loop.to - s.loop.from;
       if (!(span > 0) || t < s.loop.to) break;
       // the last place goes round for as long as anyone listens
-      this.origin += span;
+      this.round += span;
       t -= span;
       this.next = s.cues.findIndex((c) => c.at > s.loop.from);
       if (this.next < 0) this.next = s.cues.length;
