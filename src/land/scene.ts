@@ -137,7 +137,8 @@ function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[])
     c.globalAlpha = 1;
   }
   if (w[ORBITAL] > 0.3) {
-    const r = Math.min(v.w * 0.062, line * 0.055), y = line * 0.4, u = y / line, mid = mixRgb(p[0], p[1], 0.52);
+    // on a phone it hangs lower, clear of the chord's name
+    const r = Math.min(v.w * 0.062, line * 0.055), y = line * (v.w < 640 ? 0.66 : 0.4), u = y / line, mid = mixRgb(p[0], p[1], 0.52);
     planet(c, v.w * 0.83, y, r, 0.8 * clamp((w[ORBITAL] - 0.3) * 1.6), u < 0.55 ? mixRgb(p[0], mid, u / 0.55) : mixRgb(mid, p[1], (u - 0.55) / 0.45), p[6]);
   }
   clouds(c, v, p, line);
