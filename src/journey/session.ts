@@ -9,10 +9,9 @@ import { paramsOf } from '../audio/shape';
 import { songById } from '../audio/studies';
 import type { ScaleKey, SynthParams, ToneMood } from '../audio/types';
 import { biomeAt, blendAt, keyAt } from '../land/places';
-import { Land } from '../land/land';
+import { Land, type Part } from '../land/land';
 import type { ScoredChord } from '../land/score';
 import { setPlaying } from '../pwa/updates';
-import type { EveningChord, Part } from './evening';
 import { arrival, firstRoute, legsOf, lengthOf, MAX_STAY, MIN_STAY, newStop, onSong, planRoute, quickStop, readRoute, spotAt, starts, stopAt, type Leg, type Quick, type Route, type Stop, type Settings, type Spot } from './route';
 
 export interface SavedEvening { id: string; name: string; savedAt: number; route: Route }
@@ -42,6 +41,9 @@ export function soundAt(x: number, y: number): SynthParams {
   return p;
 }
 
+/** The seed of the k-th place of a stop. */
+const seedOf = (q: Stop, k: number): number => q.seed * 37 + k;
+
 export class Session {
   route: Route = readRoute(read(KEY)) ?? firstRoute();
   prefs: Prefs = { ...PREFS0, ...(read(PREFS) as Partial<Prefs> | null) };
@@ -58,6 +60,8 @@ export class Session {
   /** How much later the spot we are at lies in this land than in the one before. */
   moved = 0;
   private laid = '';
+  private read = -1;
+  private leaving = false;
   lights: Array<{ at: number; midi: number; loud: number }> = [];
   /** When something was last struck, in seconds of the land. */
   struck = -99;
@@ -101,16 +105,17 @@ export class Session {
     const parts: Part[] = this.legs.map((l) => {
       const q = this.route.stops[l.stop], k = seen.get(l.stop) ?? 0;
       seen.set(l.stop, k + 1);
-      return { group: `${q.id}.${k}`, seed: q.seed * 37 + k, at: l.at / v, leave: l.leave / v, cross: l.cross / v, stop: { mix: blendAt(l.x, l.y).mix, minutes: 1 } };
+      return { group: `${q.id}.${k}`, seed: seedOf(q, k), at: l.at / v, leave: l.leave / v, cross: l.cross / v };
     });
-    const mark = JSON.stringify([v, parts]);
-    if (mark === this.laid) return;
-    this.laid = mark;
+    const { version, chords } = this.engine.getEvening(), mark = JSON.stringify([v, parts, this.route.stops.map((q) => [q.x, q.y])]);
+    if (mark === this.laid && version === this.read) return;
     this.moved = moved;
+    const same = mark === this.laid;
+    this.read = version;
+    this.laid = mark;
+    if (same) { this.land = this.land.over(chords); return; }
     const { route, legs } = this;
-    this.land = new Land(parts, (t) => { const p = spotAt(route, legs, t * v); return biomeAt(p.x, p.y); });
-    this.written = this.land.chords;
-    this.said = '';
+    this.land = new Land(parts, (t) => { const p = spotAt(route, legs, t * v); return biomeAt(p.x, p.y); }, chords);
     this.lights = [];
   }
   /** The harmony now, and the ones after it. */
@@ -126,29 +131,9 @@ export class Session {
     setPlaying(i.autoComposing); // an app update waits while anything sounds (docs/PWA.md)
     if (i.autoComposing !== this.playing) { if (i.autoComposing) this.begin(); else this.end(); } // also pressed on the lock screen
     this.where();
-    this.agree(i);
+    if (this.land && !this.leaving && i.evening !== this.read) this.lay(0); // another mood or key, or the evening went on
     this.changed();
   }
-  /**
-   * Until the engine plays the written evening (build/engine-needs.md), it makes up its harmonies as it goes. What it has
-   * decided replaces what was written, so the letters are always the notes that sound.
-   */
-  private agree(i: EngineStateInfo): void {
-    if (!this.playing || !i.stepStartedAt || !i.progression.length) return;
-    let at = this.clock() + (i.stepStartedAt - performance.now()) / 1000;
-    const { chords } = this.land, known = chords.find((c) => c.id === i.progression[0].uid);
-    if (known && Math.abs(known.at - at) < 0.3) at = known.at;
-    const head = at, said: EveningChord[] = i.progression.map((step) => { const c = { id: step.uid, at, sec: step.seconds, step, group: 'said' }; at += step.seconds; return c; });
-    const past = chords.filter((c) => c.at < head - 0.05 && c.id !== said[0].id), after = this.written.filter((c) => c.at > at + 1);
-    if (past.length) past[past.length - 1] = { ...past[past.length - 1], sec: head - past[past.length - 1].at };
-    const next = [...past, ...said, ...after], mark = said.map((c) => `${c.id}${c.step.symbol}${c.at.toFixed(1)}`).join();
-    if (mark === this.said) return;
-    this.said = mark;
-    this.moved = 0;
-    this.land = this.land.over(next);
-  }
-  private said = '';
-  private written: EveningChord[] = [];
   private notes(list: SoundingNote[]): void {
     const zero = this.clock() - performance.now() / 1000;
     for (const n of list) {
@@ -181,22 +166,22 @@ export class Session {
     const was = this.land ? this.clock() : 0;
     const speed = this.prefs.speed;
     this.legs = legsOf(this.route, this.prefs.drift);
+    const nth = new Map<number, number>();
     const stops: RouteStop[] = this.legs.map((l) => {
+      const k = nth.get(l.stop) ?? 0;
+      nth.set(l.stop, k + 1);
       const b = blendAt(l.x, l.y);
-      return { mix: b.mix, minutes: (l.leave - l.at) / 60 / speed, cross: l.cross / speed, with: { ...b.with, ...this.route.all, ...this.route.stops[l.stop].set } };
+      return { mix: b.mix, minutes: (l.leave - l.at) / 60 / speed, cross: l.cross / speed, seed: seedOf(this.route.stops[l.stop], k), with: { ...b.with, ...this.route.all, ...this.route.stops[l.stop].set } };
     });
     const k = Math.max(0, this.legs.findLastIndex((l) => l.at <= time + 0.001));
-    this.params = this.engine.travel(stops, { from: { stop: k, sec: Math.max(0, time - this.legs[k].at) / speed }, sec });
+    this.leaving = true;
+    this.params = this.engine.travel(stops, { from: { stop: k, sec: Math.max(0, time - this.legs[k].at) / speed }, sec, end: this.prefs.fade ? 'fade' : 'loop' });
+    this.leaving = false;
     this.time = time;
     this.lay(time / speed - was);
   }
   private tick = (): void => {
     this.where();
-    const left = this.total - this.time;
-    if (left <= 0.5) {
-      if (this.prefs.fade) { void this.engine.toggleAutoCompose(false).then(() => { this.travel(0, 0); this.volume(1); this.changed(); }); return; }
-      this.go(0);
-    } else if (this.prefs.fade) this.volume(Math.min(1, left / (45 * Math.max(1, this.prefs.speed / 3))));
     this.changed();
   };
 
@@ -206,7 +191,7 @@ export class Session {
   async play(): Promise<void> {
     if (this.playing || this.starting) return;
     this.starting = true;
-    this.volume(1);
+    this.volume();
     this.changed();
     try {
       await this.engine.toggleAutoCompose(true);
@@ -239,7 +224,6 @@ export class Session {
   seek(sec: number): void {
     this.lights = [];
     this.struck = -99;
-    this.said = '';
     this.travel(Math.max(0, Math.min(this.total - 1, sec)), this.playing ? 1.75 : 0);
     this.changed();
   }
@@ -356,28 +340,20 @@ export class Session {
     this.where();
     this.prefs = { ...this.prefs, ...p };
     write(PREFS, this.prefs);
-    if ('volume' in p || 'muted' in p) this.volume(1);
+    if ('volume' in p || 'muted' in p) this.volume();
     if ('mood' in p || 'key' in p) this.globals();
-    if ('drift' in p || 'speed' in p) this.travel(this.time, this.playing ? 1.25 : 0);
+    if ('drift' in p || 'speed' in p || 'fade' in p) this.travel(this.time, this.playing ? 1.25 : 0);
     this.changed();
   }
   private gain(): number { return this.prefs.muted ? 0 : this.prefs.volume; }
-  private faded = 1;
-  private volume(f: number): void {
-    const v = this.gain() * f;
-    if (f === this.faded && Math.abs(v - this.params.master) < 0.001) return;
-    this.faded = f;
-    this.engine.setParams({ ...this.engine.getParams(), master: v });
+  private volume(): void {
+    this.engine.setParams({ ...this.engine.getParams(), master: this.gain() });
     this.params = this.engine.getParams();
   }
   private globals(): void {
     const { mood, key } = this.prefs, now = this.engine.getParams();
-    const next = { ...now, toneMood: mood, master: this.gain() };
-    if (key === 'auto') next.evolveKeys = true;
-    else if (key === 'stay') next.evolveKeys = false;
-    else { next.scaleKey = key; next.evolveKeys = false; }
-    this.engine.setParams(next);
-    this.params = this.engine.getParams();
+    this.engine.setParams({ ...now, toneMood: mood, master: this.gain() });
+    this.params = this.engine.setKey(key);
   }
   keyLabel(): string { const s = this.spot(); return this.chord()?.key ?? keyAt(s.x, s.y).label; }
 

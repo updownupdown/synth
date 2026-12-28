@@ -1,16 +1,17 @@
 /** The whole land of an evening: its hills, what stands on them and whose country it is, at any moment. */
-import { writeEvening, type EveningChord, type Part } from '../journey/evening';
-import { Score } from './score';
+import { Score, type EveningChord } from './score';
 import { sow, type Thing } from './sow';
 
 const STEP = 0.25, BEFORE = 120;
+/** A place the music goes to: when it is reached and left, how long the way there takes, and what decides its look. */
+export interface Part { group: string; seed: number; at: number; leave: number; cross: number }
 export interface Seen { thing: Thing; alpha: number }
 
 export class Land {
   readonly score: Score;
   private readonly things: Thing[];
   private readonly near = new Map<number, number[]>();
-  constructor(parts: Part[], private readonly country: (t: number) => number[], readonly chords: EveningChord[] = writeEvening(parts), like?: Land) {
+  constructor(parts: Part[], private readonly country: (t: number) => number[], chords: EveningChord[], like?: Land) {
     this.score = new Score(chords);
     if (like) { this.things = like.things; return; }
     this.things = parts.flatMap((p, i) => {

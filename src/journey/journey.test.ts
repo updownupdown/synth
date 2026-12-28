@@ -5,8 +5,9 @@ import { Route as EngineRoute } from '../audio/route';
 import { biomeAt, blendAt, keyAt, keyChange, MOVE_SPOTS, placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
 import { awayOf, keyHasSharps, lead, Score } from '../land/score';
 import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt } from './route';
-import { Land, Morph } from '../land/land';
-import { writeEvening, type Part } from './evening';
+import { Land, Morph, type Part } from '../land/land';
+import { describeChord } from '../audio/engine-view';
+import { writeEvening as compose } from '../audio/evening';
 
 describe('the map', () => {
   it('has a place of its own for every song, clear of the others', () => {
@@ -98,7 +99,9 @@ describe('the hills', () => {
     expect(keyHasSharps('A Dorian')).toBe(true);
     expect([awayOf('i'), awayOf('v'), awayOf('♭VI'), awayOf('♭VII')]).toEqual([0, 1, 4, 2]);
   });
-  const parts = (seeds: number[], len = 300): Part[] => seeds.map((seed, i) => ({ group: `s${seed}`, seed, at: i * (len + 20), leave: i * (len + 20) + len, cross: i ? 20 : 0, stop: { mix: blendAt(WORLD_SPOTS[seed % 8].x, WORLD_SPOTS[seed % 8].y).mix, minutes: 1 } }));
+  const parts = (seeds: number[], len = 300): Part[] => seeds.map((seed, i) => ({ group: `s${seed}`, seed, at: i * (len + 20), leave: i * (len + 20) + len, cross: i ? 20 : 0 }));
+  /** The engine's evening for these places. */
+  const writeEvening = (l: Part[]) => compose(new EngineRoute(l.map((q) => ({ mix: blendAt(WORLD_SPOTS[q.seed % 8].x, WORLD_SPOTS[q.seed % 8].y).mix, minutes: (q.leave - q.at) / 60, cross: q.cross, seed: q.seed }))), (m) => m).map((c, i, a) => ({ id: c.tag, at: c.t, sec: c.dur, step: describeChord(c, i ? a[i - 1] : null) }));
   it('are written out without a gap for the whole evening, the same every time', () => {
     const e = writeEvening(parts([3, 9, 12]));
     e.forEach((c, i) => { if (i) expect(c.at).toBeCloseTo(e[i - 1].at + e[i - 1].sec, 6); expect(c.sec).toBeGreaterThan(0.5); });
@@ -109,13 +112,13 @@ describe('the hills', () => {
   });
   it('stay as they are where nothing was changed', () => {
     const a = new Score(writeEvening(parts([3, 9, 12]))), b = new Score(writeEvening(parts([3, 9, 21]))), c = new Score(writeEvening(parts([9, 12])));
-    const of = (s: Score, g: string) => s.chords.filter((q) => q.uid.startsWith(`${g}.`)).map((q) => [q.uid, q.midi]);
-    expect(of(b, 's3')).toEqual(of(a, 's3'));
-    expect(of(b, 's9')).toEqual(of(a, 's9'));
-    expect(of(c, 's9').slice(0, 20)).toEqual(of(a, 's9').slice(0, 20));
+    const of = (s: Score, g: string) => s.chords.filter((q) => q.uid.startsWith(`${g}-`) && !q.uid.endsWith('-in')).map((q) => [q.uid, q.midi]);
+    expect(of(b, '3')).toEqual(of(a, '3'));
+    expect(of(b, '9')).toEqual(of(a, '9'));
+    expect(of(c, '9').slice(0, 20)).toEqual(of(a, '9').slice(0, 20));
   });
   it('carry the same things at the same spots, few of them, and turn into another land smoothly', () => {
-    const home = (t: number) => biomeAt(WORLD_SPOTS[t < 310 ? 3 : 1].x, WORLD_SPOTS[t < 310 ? 3 : 1].y), a = new Land(parts([3, 9]), home), b = new Land(parts([3, 17]), home);
+    const home = (t: number) => biomeAt(WORLD_SPOTS[t < 310 ? 3 : 1].x, WORLD_SPOTS[t < 310 ? 3 : 1].y), a = new Land(parts([3, 9]), home, writeEvening(parts([3, 9]))), b = new Land(parts([3, 17]), home, writeEvening(parts([3, 17])));
     const near = a.between(100, 140);
     expect(near.length).toBeGreaterThan(5);
     expect(near.length).toBeLessThan(45);

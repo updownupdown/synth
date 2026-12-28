@@ -4,7 +4,11 @@
  */
 import { pitchName } from '../audio/naming';
 import type { PlannedChordStep } from '../audio/types';
-import type { EveningChord } from '../journey/evening';
+
+/** A harmony of the evening as the engine wrote it, in real seconds from the beginning. */
+export interface EveningChord { id: string; at: number; sec: number; step: PlannedChordStep }
+/** The harmonies of one place carry its seed in front, so a change elsewhere never reaches them. */
+const placeOf = (id: string): string => id.slice(0, id.lastIndexOf('-'));
 
 export interface ScoredChord {
   uid: string;
@@ -71,7 +75,7 @@ export class Score {
   constructor(list: EveningChord[]) {
     let prev: number[] | null = null, group = '';
     this.chords = list.map((c) => {
-      if (c.group !== group) { prev = null; group = c.group; } // each place starts afresh, so a change elsewhere never reaches it
+      if (!c.id.endsWith('-in') && placeOf(c.id) !== group) { prev = null; group = placeOf(c.id); } // each place starts afresh, the way in belongs to the one before
       const midi = lead(prev, c.step.notes), sharps = keyHasSharps(c.step.key);
       prev = midi;
       return { uid: c.id, at: c.at, sec: c.sec, symbol: c.step.symbol, key: c.step.key, step: c.step, midi, letters: midi.map((m) => pitchName(m, sharps)), away: awayOf(c.step.roman) };

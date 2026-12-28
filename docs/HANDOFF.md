@@ -14,9 +14,7 @@ Where things stand, for whoever picks this up next. Sound is explained in
   (drag the stops, list below), **Landscape** shows what plays, **Sound** is a sheet over either. Code is in
   `src/journey/`, `src/land/` and `src/ui/`; the map is the only place that knows where a song sits
   (`src/land/places.ts`). Mood and a fixed key count for the whole evening. The land of the whole evening is laid out ahead
-  and scrolled through; until the engine plays the written harmonies, `agree()` in `session.ts` puts the
-  engine's own ones into the land near now, and the hills there still shift a little. The end-of-evening fade still runs
-  on a page timer, so with the screen off it may come late.
+  and scrolled through, from the harmonies the engine writes (`getEvening()`).
 - **Not verified:** nobody but James has judged how it sounds, and it has not been run on a real Pixel 7
   by the person who built it.
 
