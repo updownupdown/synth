@@ -23,7 +23,7 @@ export function MapView({ onHome }: { onHome: () => void }) {
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, 46), [size]);
+  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, s.kept ? 46 : 14), [size, !s.kept]);
   useEffect(() => {
     if (!size.w) return;
     const el = ground.current!, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -60,7 +60,7 @@ export function MapView({ onHome }: { onHome: () => void }) {
   const move = (e: React.PointerEvent) => {
     const g = grab.current;
     if (!g || (!g.to && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6)) return;
-    const b = box.current!.getBoundingClientRect(), p = mapInv(m, clamp(e.clientX - b.left - g.dx, 14, size.w - 14), clamp(e.clientY - b.top - g.dy, 52, size.h - 14));
+    const b = box.current!.getBoundingClientRect(), p = mapInv(m, clamp(e.clientX - b.left - g.dx, 14, size.w - 14), clamp(e.clientY - b.top - g.dy, 14, size.h - 14));
     g.to = snap(...p);
     setDrag(g.to);
   };

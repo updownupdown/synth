@@ -35,7 +35,7 @@ describe('what older versions stored', () => {
     s.dispose();
     start();
     expect(s.kept?.id).toBe(old.id);
-    s.back();
+    s.setHome(s.home.x, s.home.y);
     expect([s.kept, s.endless]).toEqual([null, true]);
   });
   it('makes a place someone stayed at home, with its ring, and saves nothing nobody made', () => {
@@ -48,14 +48,12 @@ describe('what older versions stored', () => {
 });
 
 describe('home and the slider', () => {
-  it('goes to a new home at once, keeps the distance, and finds the way back', () => {
+  it('goes to a new home at once, and keeps the distance', () => {
     start();
     s.setHome(a.x, a.y);
     s.setFar(farOf(100));
     s.setHome(b.x, b.y);
-    expect([s.home.at, s.radius, s.before?.at]).toEqual([`song:${b.study.song.id}`, expect.closeTo(100, 3), `song:${a.study.song.id}`]);
-    s.back();
-    expect(s.home.at).toBe(`song:${a.study.song.id}`);
+    expect([s.home.at, s.radius, s.endless]).toEqual([`song:${b.study.song.id}`, expect.closeTo(100, 3), true]);
   });
   it('shows the way while the slider moves and plays it when the finger lifts', () => {
     start();
@@ -79,6 +77,11 @@ describe('home and the slider', () => {
     expect(s.next(1)[0].i).toBe(0);
     s.setFar(0);
     expect([s.endless, s.stop, s.route.stops[0].stray]).toEqual([true, 0, 0]);
+  });
+  it('keeps the same ring when the slider is spread anew', () => {
+    put('synth.evening.v1', { ...(writeRoute({ stops: [newStop(a.x, a.y)] }) as object), v: 3, home: newStop(a.x, a.y), far: 0.66, dice: 4, kept: null });
+    start();
+    expect(s.radius).toBeCloseTo(24 + 760 * 0.66 ** 1.6, 3);
   });
   it('remembers home, distance and way', () => {
     start();

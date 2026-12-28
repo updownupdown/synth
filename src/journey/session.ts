@@ -21,7 +21,7 @@ export interface Prefs { fade: boolean; awake: boolean; hide: boolean; notes: bo
 
 const KEY = 'synth.evening.v1', SAVED = 'synth.evenings.v1', PREFS = 'synth.prefs.v1', OWN = 'synth.own.v1', ASIDE = 'synth.aside.v1', OLD = 'synth.patches.v3';
 /** What is stored of where the music is. */
-interface Stored { v: number; home: Stop; far: number; dice: number; before: Stop | null; kept: string | null }
+interface Stored { v: number; home: Stop; far: number; dice: number; kept: string | null }
 const PREFS0: Prefs = { fade: true, awake: true, hide: true, notes: true, volume: 0.74, muted: false };
 const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 /** Says whether it worked: storage can be full or blocked, and the music plays all the same. */
@@ -46,8 +46,6 @@ export class Session {
   home: Stop;
   /** The slider: how far the music may wander from home, 0..1. */
   far = 0;
-  /** The home before this one. */
-  before: Stop | null = null;
   /** The saved evening that is playing in place of home. */
   kept: SavedEvening | null = null;
   /** While the slider moves: the route it would give. The music waits until the finger lifts. */
@@ -92,12 +90,12 @@ export class Session {
     const mine = (name: string, at: Point, set: Settings): Point => { const o = this.adopt(name, blendAt(...at).mix, { ...blendAt(...at).with, ...set }); return o ? [o.x, o.y] : at; };
     const list = read(SAVED);
     this.saved = Array.isArray(list) ? (list as SavedEvening[]).flatMap((e) => { const route = readRoute(e?.route, mine); return route ? [{ id: String(e.id), name: String(e.name), savedAt: Number(e.savedAt) || 0, route }] : []; }) : [];
-    const now = read(KEY) as Stored | null, route = readRoute(now, mine), home = now?.v === 3 ? readRoute({ v: 2, stops: [now.home] })?.stops[0] : undefined;
+    const now = read(KEY) as Stored | null, route = readRoute(now, mine), home = (now?.v ?? 0) >= 3 && now ? readRoute({ v: 2, stops: [now.home] })?.stops[0] : undefined;
     if (home) {
       this.home = home;
       this.far = Number.isFinite(now!.far) ? Math.max(0, Math.min(1, now!.far)) : 0;
       this.dice = Number.isFinite(now!.dice) ? now!.dice : this.dice;
-      this.before = readRoute({ v: 2, stops: [now!.before] })?.stops[0] ?? null;
+      if (now!.v === 3) this.far = farOf(this.far < STILL ? 0 : 24 + 760 * this.far ** 1.6); // the slider was spread differently before build 65
       this.kept = this.saved.find((e) => e.id === now!.kept) ?? null;
       // a way with places swapped by hand is kept as it is
       this.route = this.kept ? this.kept.route : route && !endless(route) && radiusOf(this.far) ? route : wander(home, this.far, this.dice);
@@ -131,7 +129,7 @@ export class Session {
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   snapshot = (): number => this.version;
   private changed(): void { this.version++; for (const fn of this.listeners) fn(); }
-  private keep(): void { write(KEY, { ...(writeRoute(this.route) as object), v: 3, home: this.home, far: this.far, dice: this.dice, before: this.before, kept: this.kept?.id ?? null } satisfies Stored); }
+  private keep(): void { write(KEY, { ...(writeRoute(this.route) as object), v: 4, home: this.home, far: this.far, dice: this.dice, kept: this.kept?.id ?? null } satisfies Stored); }
   private keepSaved(): boolean { return write(SAVED, this.saved.map((e) => ({ ...e, route: writeRoute(e.route) }))); }
   /** One place, for as long as the listener likes. */
   get endless(): boolean { return endless(this.route); }
@@ -335,14 +333,11 @@ export class Session {
     if (this.stop) this.go(0); else if (!this.playing) void this.play();
   }
   private settleAt(q: Stop): void {
-    if (!this.kept || q.id !== this.home.id) this.before = this.home;
     this.kept = null;
     this.home = q;
     this.replace(wander(q, this.far, this.dice));
     if (!this.playing) void this.play();
   }
-  /** Back to the home before this one, or from a saved evening to home. */
-  back(): void { const q = this.kept ? this.home : this.before; if (q) this.settleAt(q); }
   /** The slider. Until `done` only the picture follows, and the music goes on as it was. */
   setFar(v: number, done = true): void {
     const far = v < STILL ? 0 : Math.min(1, v);
@@ -372,7 +367,7 @@ export class Session {
   forget(id: string): void {
     this.saved = this.saved.filter((q) => q.id !== id);
     this.keepSaved();
-    if (this.kept?.id === id) this.back(); else this.changed();
+    if (this.kept?.id === id) this.settleAt(this.home); else this.changed();
   }
 
   // ---- worlds of one's own
@@ -410,8 +405,8 @@ export class Session {
     this.setHome(o.x, o.y);
     return o;
   }
-  /** Everything that remembers a place: the way, home, the home before, and the saved evenings. */
-  private stopsAt(id: string): Stop[] { return [...this.route.stops, this.home, ...(this.before ? [this.before] : []), ...this.saved.flatMap((e) => e.route.stops)].filter((q) => q.at === `own:${id}`); }
+  /** Everything that remembers a place: the way, home and the saved evenings. */
+  private stopsAt(id: string): Stop[] { return [...this.route.stops, this.home, ...this.saved.flatMap((e) => e.route.stops)].filter((q) => q.at === `own:${id}`); }
   /** They follow a world when it finds a new place. */
   private follow(id: string): void { const p = spotOf(`own:${id}`); if (p) for (const q of this.stopsAt(id)) { q.x = p[0]; q.y = p[1]; } }
   isHere(id: string): boolean { return this.route.stops[this.stop].at === `own:${id}`; }

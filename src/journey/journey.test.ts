@@ -107,7 +107,7 @@ describe('one home, and how far', () => {
     for (const h of homes) for (const v of [farOf(WIDE + 1), 0.6, 0.8, 1]) {
       const r = wander(h, v, 7), key = r.stops.map((q) => q.at ?? 'home');
       expect(r.stops[0].id).toBe(h.id);
-      expect(r.stops.length).toBeGreaterThan(v > 0.55 ? ROUND - 1 : 3);
+      expect(r.stops.length).toBeGreaterThan(radiusOf(v) > 350 ? ROUND - 1 : 3);
       expect(new Set(key).size).toBe(key.length);
       for (const q of r.stops) expect(Math.hypot(q.x - h.x, q.y - h.y)).toBeLessThanOrEqual(radiusOf(v) + 1);
       expect(r.stops.some((q) => Math.hypot(q.x - h.x, q.y - h.y) > Math.min(radiusOf(v), 420) / 2)).toBe(true);

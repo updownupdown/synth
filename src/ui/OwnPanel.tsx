@@ -3,7 +3,7 @@ import type { ReverbSpace, SynthParams } from '../audio/types';
 import { DRY_VOICES } from '../audio/worlds';
 import { placeAt } from '../land/places';
 import { Bar, Choice } from './Bar';
-import { Icon } from './icons';
+import { Icon, VOICE_ICON } from './icons';
 import { Still } from './Still';
 import { useSession } from './useSession';
 
@@ -24,7 +24,7 @@ export function OwnPanel({ id, onGone }: { id: string; onGone: () => void }) {
         <div className="row"><button type="button" className="btn main" onClick={() => s.setHome(o.x, o.y)}><Icon name="play" size={18} fill />Play it to hear changes</button></div>
       )}
       <h3>Instruments</h3>
-      {DRY_VOICES.map((v) => <Bar key={v.key} label={v.short} icon={v.key} color={v.color} value={p[v.key]} onChange={set(v.key)} />)}
+      {DRY_VOICES.map((v) => <Bar key={v.key} label={v.short} icon={VOICE_ICON[v.key]} color={v.color} value={p[v.key]} onChange={set(v.key)} />)}
       <h3>Space</h3>
       <Choice label="Room" items={SPACES} value={p.reverbSpace} onChange={set('reverbSpace')} />
       {LEVELS.map(([k, n, c]) => <Bar key={k} label={n} color={c} value={p[k] as number} onChange={set(k) as (v: number) => void} />)}

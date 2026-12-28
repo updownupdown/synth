@@ -88,7 +88,7 @@ function clouds(c: CanvasRenderingContext2D, v: SceneView, p: Palette, line: num
 const BANDS = [[1.24, 1.36, 0.17], [1.39, 1.58, 0.42], [1.59, 1.66, 0.26], [1.74, 1.93, 0.34], [1.96, 2.0, 0.15], [2.08, 2.2, 0.26], [2.24, 2.44, 0.2]] as const;
 /**
  * The room as a planet, faint as a daytime moon. It is as big as the room, its rings reach as far as the echo
- * is long, and it glows where the sound shimmers. The far half of the rings passes behind it, the near half in front.
+ * is long, and small stars wink around it where the sound shimmers. Neither it nor the moon has a glow: James took it out. The far half of the rings passes behind it, the near half in front.
  */
 function planet(c: CanvasRenderingContext2D, x: number, y: number, most: number, q: Room, live: number, air: Rgb, light: Rgb): void {
   const flat = 0.27, much = 0.62 + 0.3 * q.much, r = most * (0.24 + 0.76 * q.big), reach = 1.2 + 1.26 * q.long, thick = Math.min(1, 0.45 + 0.8 * q.long), rings = (near: boolean) => {
@@ -101,10 +101,9 @@ function planet(c: CanvasRenderingContext2D, x: number, y: number, most: number,
     }
   };
   if (q.shine > 0.02) {
-    halo(c, x, y, r * 1.6 + most * 1.5, light, 0.3 * q.shine);
     for (let i = 0; i < 9; i++) { // sparks that come and go around it
       const on = Math.max(0, Math.sin(live * (0.35 + 0.3 * hash(i, 71)) + i * 2.4)) ** 2 * clamp(q.shine * 1.6 - i * 0.1), a = TAU * hash(i, 72), d = r * 1.25 + most * (0.25 + 0.95 * hash(i, 73));
-      if (on > 0.03) { const sx = x + Math.cos(a) * d, sy = y + Math.sin(a) * d * 0.8; halo(c, sx, sy, 5, light, 0.35 * on); c.fillStyle = css(light, 0.8 * on); disc(c, sx, sy, 0.95); }
+      if (on > 0.03) { const sx = x + Math.cos(a) * d, sy = y + Math.sin(a) * d * 0.8; c.fillStyle = css(light, 0.8 * on); disc(c, sx, sy, 0.95); }
     }
   }
   c.save(); c.translate(x, y); c.rotate(-0.3);
@@ -126,7 +125,6 @@ function notes(c: CanvasRenderingContext2D, stars: Star[], x: number, y: number,
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const s of stars) {
     const sx = x + Math.cos(s.angle) * s.far * r, sy = y + Math.sin(s.angle) * s.far * r, col = mixRgb(pale, gold, s.home), z = (1.9 + 0.5 * s.home) * (1 - s.on) + big * s.on;
-    if (s.on > 0.05) halo(c, sx, sy, z * 2.2, col, 0.16 * s.on);
     c.fillStyle = css(mixRgb(col, p[1], 0.12 * (1 - s.on)), 0.42 + 0.2 * s.home * (1 - s.on) + 0.5 * s.on); disc(c, sx, sy, z);
     if (s.on < 0.4) continue;
     c.globalAlpha = (s.on - 0.4) / 0.6; c.fillStyle = 'rgba(24,20,34,.95)'; c.font = `600 ${z * (s.letter.length > 1 ? 1.16 : 1.3)}px "Outfit Variable", system-ui, sans-serif`;
@@ -160,7 +158,6 @@ function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[])
   clouds(c, v, p, line);
   // the moon is the harmony: full on the home chord, thinner the further it goes
   const { x: mx, y: my, r } = moonAt(v), lit = 1 - Math.min(5, Math.max(0, v.away)) * 0.16, k = r * Math.abs(2 * lit - 1);
-  halo(c, mx, my, r * 5, p[6], 0.24);
   c.fillStyle = css(p[6], 0.14); disc(c, mx, my, r);
   c.fillStyle = css(mixRgb(p[6], [255, 255, 255], 0.25));
   c.beginPath(); c.arc(mx, my, r, -Math.PI / 2, Math.PI / 2); c.ellipse(mx, my, k, r, 0, Math.PI / 2, -Math.PI / 2, lit < 0.5); c.fill();

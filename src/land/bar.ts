@@ -9,7 +9,7 @@ const shape = (name: keyof typeof PATHS): Path2D => { let p = shapes.get(name); 
 
 /** `strong` is 1 for now and less for a moment being looked at. */
 export function paintBar(c: CanvasRenderingContext2D, v: SceneView, players: Players, x: number, strong: number, names = true): void {
-  const t = v.t + (x - v.now) / v.speed, r = v.h < 420 ? 10 : 12.5, gap = r * 2 + 2, at = INK.map((_, k) => edgeOf(v, k, t));
+  const t = v.t + (x - v.now) / v.speed, r = v.h < 420 ? 11 : 14, gap = r * 2 + 2, at = INK.map((_, k) => edgeOf(v, k, t));
   c.globalAlpha = strong; c.strokeStyle = 'rgba(255,250,240,.8)'; c.lineWidth = strong < 1 ? 1.2 : 1.8;
   c.beginPath(); c.moveTo(x, heightOf(v, 72) - v.px * 3); c.lineTo(x, v.floor + v.px); c.stroke();
   c.globalAlpha = 1;
@@ -25,8 +25,8 @@ export function paintBar(c: CanvasRenderingContext2D, v: SceneView, players: Pla
     c.globalAlpha = strong; c.fillStyle = 'rgba(18,16,26,.78)'; c.fill(plate);
     c.fillStyle = 'rgb(18,16,26)'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
     c.globalAlpha = a; c.strokeStyle = INK[k]; c.lineWidth = 1.4; c.stroke();
-    const z = (r * 1.34) / 24;
-    c.save(); c.translate(x - 12 * z, y - 12 * z); c.scale(z, z); c.lineWidth = 1.5 / z; c.stroke(shape(p.icon)); c.restore();
+    const z = (r * 1.45) / 24;
+    c.save(); c.translate(x - 12 * z, y - 12 * z); c.scale(z, z); c.lineWidth = 1.45 / z; c.stroke(shape(p.icon)); c.restore();
     c.textAlign = left ? 'right' : 'left'; c.fillStyle = INK[k];
     c.fillText(p.name, left ? x - r - 7 : x + r + 7, y + 0.5);
   }

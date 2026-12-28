@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import { endless } from '../journey/route';
 import { MAX_OWN } from '../journey/session';
-import { MOVE_SPOTS, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
+import { MOVE_SPOTS, placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
+import { Choice } from './Bar';
 import { Icon } from './icons';
 import { Still } from './Still';
 import { lengthText, useSession } from './useSession';
@@ -11,37 +12,34 @@ function PlaceRow({ x, y, title, sub, onGo }: { x: number; y: number; title: str
   return <button type="button" className="place" onClick={() => onGo(x, y)}><Still x={x} y={y} w={84} h={48} /><span><strong>{title}</strong><small>{sub}</small></span></button>;
 }
 
-/** Every world, movement and song, to go to. */
+type Tab = 'worlds' | 'songs' | 'custom';
+/** Every world and song and the listener's own worlds, to go to. It opens where the music is now. */
 export function PlaceList({ onGone, onOwn }: { onGone: () => void; onOwn: (id: string) => void }) {
-  const s = useSession(), [q, setQ] = useState(''), find = q.trim().toLowerCase();
-  const worlds = useMemo(() => WORLD_SPOTS.filter((w) => !find || `${w.world.name} ${w.world.lineage} ${w.world.recipes.map((r) => r.name).join(' ')}`.toLowerCase().includes(find)), [find]);
-  const songs = useMemo(() => SONG_SPOTS.filter(({ study: t }) => !find || `${t.title} ${t.artist} ${t.album} ${t.about}`.toLowerCase().includes(find)), [find]);
+  const s = useSession(), here = s.route.stops[s.stop], el = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState<Tab>(() => { const { kind } = placeAt(here.x, here.y); return kind === 'song' ? 'songs' : kind === 'own' ? 'custom' : 'worlds'; });
   const go = (x: number, y: number) => { s.setHome(x, y); onGone(); };
-  const mine = s.own.filter((o) => !find || o.name.toLowerCase().includes(find));
   return (
-    <div className="panel">
-      <label className="find"><Icon name="search" size={20} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a place, song or artist" aria-label="Find a place, song or artist" /></label>
-      <p className="about">Press a place to make it home. The music goes there.</p>
-      {(mine.length > 0 || !find) && <h3>Your own worlds</h3>}
-      {mine.map((o) => (
-        <div key={o.id} className="world">
-          <PlaceRow x={o.x} y={o.y} title={o.name} sub="Your own world" onGo={go} />
-          <div className="chips"><button type="button" className="chip" onClick={() => onOwn(o.id)}><Icon name="sliders" size={16} />Change its sound</button></div>
-        </div>
-      ))}
-      {!find && s.own.length < MAX_OWN && <button type="button" className="line" onClick={() => { const p = s.route.stops[s.stop], o = s.makeOwn(p.x, p.y); if (o) onOwn(o.id); }}><Icon name="plus" size={20} /><span>Make a world of your own</span><small>From here</small></button>}
-      {worlds.length > 0 && <h3>Worlds</h3>}
-      {worlds.map((w) => (
+    <div ref={el} className="panel places">
+      <div className="places-tabs"><Choice<Tab> label="What to choose from" items={[['worlds', 'Worlds'], ['songs', 'Songs'], ['custom', 'Custom']]} value={tab} onChange={(t) => { setTab(t); el.current?.parentElement?.scrollTo(0, 0); }} /></div>
+      {tab === 'worlds' && WORLD_SPOTS.map((w) => (
         <div key={w.world.id} className="world">
           <PlaceRow x={w.x} y={w.y} title={w.world.name} sub={w.world.subtitle.replace(/ & /g, ' and ')} onGo={go} />
           <div className="chips">{MOVE_SPOTS.filter((m) => m.world.id === w.world.id && m.index > 0).map((m) => <button key={m.recipe.id} type="button" className="chip" onClick={() => go(m.x, m.y)}>{m.recipe.name}</button>)}</div>
         </div>
       ))}
-      {songs.length > 0 && <h3>Close to a song</h3>}
-      {songs.map(({ study: t, x, y }) => (
-        <PlaceRow key={t.id} x={x} y={y} title={t.title} sub={`${t.artist}, ${t.key}`} onGo={go} />
-      ))}
-      {!worlds.length && !songs.length && !mine.length && <p className="about">Nothing here matches “{q.trim()}”.</p>}
+      {tab === 'songs' && SONG_SPOTS.map(({ study: t, x, y }) => <PlaceRow key={t.id} x={x} y={y} title={t.title} sub={`${t.artist}, ${t.key}`} onGo={go} />)}
+      {tab === 'custom' && (
+        <>
+          {s.own.map((o) => (
+            <div key={o.id} className="world">
+              <PlaceRow x={o.x} y={o.y} title={o.name} sub="Your own world" onGo={go} />
+              <div className="chips"><button type="button" className="chip" onClick={() => onOwn(o.id)}><Icon name="sliders" size={16} />Change its sound</button></div>
+            </div>
+          ))}
+          <p className="about">{s.own.length < MAX_OWN ? 'A world of your own starts as a copy of the place you’re at. Then you set its instruments and its room.' : `There is room for ${MAX_OWN} worlds of your own. Delete one to make another.`}</p>
+          {s.own.length < MAX_OWN && <button type="button" className="btn main" onClick={() => { const o = s.makeOwn(here.x, here.y); if (o) onOwn(o.id); }}><Icon name="plus" size={20} />Make one from here</button>}
+        </>
+      )}
     </div>
   );
 }

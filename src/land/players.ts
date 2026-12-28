@@ -6,8 +6,7 @@ import type { Moment } from '../audio/core/conductor';
 import type { Instrument, Layer } from '../audio/core/model';
 import { DEFAULT_PARAMS } from '../audio/params';
 import { finishAt, Route, type RouteStop } from '../audio/route';
-import type { VoiceKey } from '../audio/types';
-import { FAMILY } from '../audio/core/model';
+import { INSTRUMENT_ICON, type IconName } from '../ui/icons';
 import { hear, type Heard } from './heard';
 
 /** The hills from near to far: the bass, the warm held middle, what is struck or plucked, and the high held sounds. */
@@ -25,6 +24,9 @@ const NAMES: Record<Instrument, string> = {
   piano: 'Piano', pan: 'Steelpan', marimba: 'Marimba', wood: 'Xylophone', bar: 'Metal bars', glock: 'Glockenspiel', chime: 'Chimes', guitar: 'Guitar', harp: 'Harp', log: 'Wood rattle', sub: 'Deep bass', drum: 'Drum', air: 'Wind', synth: 'Synth',
 };
 const SYNTH: Record<string, string> = { pipe: 'Pipe', hum: 'Hum', bell: 'Bells', deep: 'Deep hum', reed: 'Reed', voice: 'Voice', run: 'Synth' };
+/** The synth's own sounds are named and drawn after what they resemble. */
+const SYNTH_ICON: Record<string, IconName> = { pipe: 'organ', hum: 'wave', bell: 'bell', deep: 'wave', reed: 'reed', voice: 'choir' };
+const iconOf = (l: Layer): IconName => (l.inst === 'synth' ? SYNTH_ICON[l.id.split('-')[1]] : undefined) ?? INSTRUMENT_ICON[l.inst];
 const nameOf = (l: Layer): string => (l.inst === 'synth' ? SYNTH[l.id.split('-')[1]] : undefined) ?? NAMES[l.inst];
 
 /** The room the music sounds in, each 0..1: how big it is, how long it echoes, how much it shimmers, how much of it is heard. */
@@ -33,7 +35,7 @@ const unit = (v: number): number => Math.max(0, Math.min(1, v));
 export const roomOf = ({ size, decay, shimmer, level }: Moment['space']): Room => ({ big: unit((size - 0.45) / 1.05), long: unit(Math.log2(decay / 1.7) / 3), shine: unit(shimmer / 0.24), much: unit(1 + level / 16) });
 
 /** The one heard most on a hill. */
-export interface Player { name: string; icon: VoiceKey }
+export interface Player { name: string; icon: IconName }
 
 const GRID = 4;
 /** Where a hill lies when nothing plays on it, and how high it can rise. */
@@ -97,7 +99,7 @@ export class Players {
       const list = m.layers.filter((l) => l.role !== 'air' && l.level > -60), top = Math.max(-60, ...list.map((l) => l.level));
       b = [0, 1, 2, 3].map((k) => {
         const lead = list.filter((l) => hillOf(l) === k).reduce<Layer | null>((x, l) => (!x || l.level > x.level ? l : x), null);
-        return lead && lead.level > top - 30 ? { name: nameOf(lead), icon: FAMILY[lead.inst] } : null;
+        return lead && lead.level > top - 30 ? { name: nameOf(lead), icon: iconOf(lead) } : null;
       });
       this.of.set(m, b);
     }

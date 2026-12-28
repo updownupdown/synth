@@ -3,14 +3,14 @@ import { starts, stopAt } from './journey/route';
 import { Session } from './journey/session';
 import { biomeAt, css, mixRgb, paletteOf, placeAt } from './land/places';
 import { UpdateDot } from './pwa/BuildLabel';
-import { Bar } from './ui/Bar';
+import { Volume } from './ui/Bar';
 import { ChordCard } from './ui/ChordCard';
 import { Icon } from './ui/icons';
 import { LandView, type Look } from './ui/LandView';
 import type { ScoredChord } from './land/score';
 import { PlaceList, SavedList } from './ui/Lists';
 import { MapView } from './ui/MapView';
-import { HomePanel, PlaceCard } from './ui/HomePanel';
+import { FarSlider, HomePanel, PlaceCard } from './ui/HomePanel';
 import { Sheet } from './ui/Sheet';
 import { OwnPanel } from './ui/OwnPanel';
 import { SettingsPanel } from './ui/SettingsPanel';
@@ -144,7 +144,7 @@ function Screens() {
   const mapSide = (
     <section className="map-side" aria-label="Map" hidden={!wide && tab !== 'map'}>
       {map}
-      <div className="map-head"><h1>{s.kept ? s.kept.name : 'Home'}</h1><p>{s.kept ? 'A saved evening. Press any place to leave it' : 'Press any place to move there'}</p></div>
+      {s.kept ? <div className="map-head"><h1>{s.kept.name}</h1><p>A saved evening. Press any place to leave it</p></div> : <FarSlider />}
       <div className="under">{about ? <PlaceCard onBack={() => setAbout(false)} onOwn={openOwn} /> : <HomePanel onAbout={() => setAbout(true)} onFind={() => setList('places')} />}</div>
     </section>
   );
@@ -161,7 +161,7 @@ function Screens() {
   if (list) lastList.current = list; // a closing sheet keeps what it held until it is gone
   const shown = list ?? lastList.current;
   const lists = (
-    <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} title={shown === 'saved' ? 'Saved evenings' : shown === 'own' ? 'Your own world' : 'Go to'}>
+    <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} title={shown === 'saved' ? 'Saved evenings' : shown === 'own' ? 'Your own world' : 'Choose a place'}>
       {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'own' ? <OwnPanel key={own} id={own} onGone={() => setList(null)} /> : shown === 'places' ? <PlaceList onGone={() => { setList(null); setAbout(false); }} onOwn={openOwn} /> : null}
     </Sheet>
   );
@@ -178,7 +178,7 @@ function Screens() {
             {panel}
           </aside>
         )}
-        <footer className="dock"><div className="dock-go"><Timer /><PlayButton big /></div><Strip /><div className="dock-end"><button type="button" className="btn round" onClick={() => s.setPrefs({ muted: !s.prefs.muted })} aria-label={s.prefs.muted ? 'Sound on' : 'Mute'}><Icon name={s.prefs.muted ? 'muted' : 'volume'} /></button><Bar label="Volume" color="#f3d79c" value={s.prefs.muted ? 0 : s.prefs.volume} onChange={(volume) => s.setPrefs({ volume, muted: false })} />{button}</div></footer>
+        <footer className="dock"><div className="dock-go"><Timer /><PlayButton big /></div><Strip /><div className="dock-end"><Volume />{button}</div></footer>
       </div>
     );
   }

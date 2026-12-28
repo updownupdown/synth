@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { DRY_VOICES } from '../audio/worlds';
-import { radiusOf, STILL, WIDE } from '../journey/route';
+import { STILL } from '../journey/route';
 import { MAX_OWN } from '../journey/session';
 import { soundAt } from '../journey/sound';
 import { keyAt, placeAt, songsAt, type Point } from '../land/places';
@@ -10,15 +10,16 @@ import { Still } from './Still';
 import { useSession } from './useSession';
 
 const inText = (sec: number): string => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
-/** A distance in words that need no scale. */
-const farText = (far: number): string => { const r = radiusOf(far); return !r ? 'Stays home' : r < 90 ? 'Close by' : r < WIDE ? 'Around here' : r < 560 ? 'Far' : 'Anywhere'; };
+/** The three distances the slider always shows, and where each of them lies on it. */
+const SIDES = [['Stay', 0], ['Around here', 0.5], ['Anywhere', 1]] as const;
+const farText = (far: number): string => SIDES[far < STILL ? 0 : far < 0.75 ? 1 : 2][0];
 
 /**
  * How far the music may wander: one wide slider for a thumb. It moves with a sideways finger from anywhere on it,
- * so scrolling past changes nothing. The map follows at once and the music when the finger lifts.
+ * so scrolling past changes nothing. It lies right under the map, whose ring follows at once; the music follows when the finger lifts.
  */
-function FarSlider() {
-  const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 17;
+export function FarSlider() {
+  const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 8;
   const at = (x: number) => { const b = el.current!.getBoundingClientRect(); return (x - b.left - KNOB) / (b.width - 2 * KNOB); };
   const set = (f: number, done: boolean) => s.setFar(Math.round(Math.max(0, Math.min(1, f)) * 100) / 100, done);
   return (
@@ -27,7 +28,7 @@ function FarSlider() {
         if (e.button) return;
         const mouse = e.pointerType === 'mouse', f = at(e.clientX);
         // a mouse takes the knob where it is, or brings it to where it presses
-        const hold = Math.abs(f - v) * e.currentTarget.clientWidth < KNOB + 4;
+        const hold = Math.abs(f - v) * e.currentTarget.clientWidth < KNOB + 8;
         grab.current = { x: e.clientX, y: e.clientY, from: mouse && !hold ? f : v, on: mouse };
         if (mouse) { e.currentTarget.setPointerCapture(e.pointerId); if (!hold) set(f, false); }
       }}
@@ -40,17 +41,17 @@ function FarSlider() {
       onPointerUp={(e) => { const g = grab.current; grab.current = null; if (!g) return; if (g.on) s.setFar(s.far); else if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 8) set(at(e.clientX), true); }}
       onPointerCancel={() => { const g = grab.current; grab.current = null; if (g?.on) s.setFar(s.far); }}
       onKeyDown={(e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 4, PageDown: -4 }[e.key], to = d ? v + d * STILL : e.key === 'Home' ? 0 : e.key === 'End' ? 1 : null; if (to !== null) { e.preventDefault(); set(to, true); } }}>
-      <span>How far</span><b>{farText(v)}</b>
-      <i /><em />
+      <i />
+      {SIDES.map(([name]) => <span key={name} className={name === farText(v) ? 'on' : ''}>{name}</span>)}
+      <em />
     </div>
   );
 }
 
-/** Home, how far the music may go from it, and what comes next. */
+/** Where the music is, the way to every other place, and what comes next. */
 export function HomePanel({ onAbout, onFind }: { onAbout: () => void; onFind: () => void }) {
   const s = useSession(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), next = s.next(s.kept ? 12 : 3), first = next[0] && placeAt(next[0].stop.x, next[0].stop.y).title;
   const line = first ? `Then ${first} in ${inText(next[0].sec)}` : s.radius ? 'Wanders close to home and comes back' : 'Stays here';
-  const back = s.kept ? s.home : s.before;
   // a new home shows from its top
   const el = useRef<HTMLDivElement>(null), where = s.kept?.id ?? s.home.id;
   useEffect(() => { el.current?.parentElement?.scrollTo(0, 0); }, [where]);
@@ -61,8 +62,7 @@ export function HomePanel({ onAbout, onFind }: { onAbout: () => void; onFind: ()
         <span className="route-text"><strong>{p.title}</strong><small>{line}</small></span>
         <Icon name="right" size={20} />
       </button>
-      {!s.kept && <FarSlider />}
-      <button type="button" className="finder" onClick={onFind}><Icon name="search" size={20} />Find a song or place</button>
+      <button type="button" className="finder" onClick={onFind}><Icon name="land" size={22} /><span>Worlds and songs</span><Icon name="right" size={20} /></button>
       {next.length > 0 && (
         <>
           <div className="coming"><h3>Coming up</h3>{!s.kept && <button type="button" className="btn plain" onClick={() => s.another()}><Icon name="dice" size={16} />Another way</button>}</div>
@@ -80,7 +80,6 @@ export function HomePanel({ onAbout, onFind }: { onAbout: () => void; onFind: ()
         </>
       )}
       {s.kept && !s.endless && <div className="after"><small>After the last stop</small><Choice label="After the last stop" items={[['loop', 'Start again'], ['fade', 'Fade out']]} value={s.prefs.fade ? 'fade' : 'loop'} onChange={(v) => s.setPrefs({ fade: v === 'fade' })} /></div>}
-      {back && <button type="button" className="btn plain" onClick={() => s.back()}><Icon name="left" size={18} /><span>Back to {placeAt(back.x, back.y).title}</span></button>}
     </div>
   );
 }

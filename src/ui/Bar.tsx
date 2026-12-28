@@ -1,12 +1,13 @@
 import { useRef } from 'react';
 import { Icon, type IconName } from './icons';
+import { useSession } from './useSession';
 
 /**
  * A level as a wide bar. It moves only with a sideways finger, so scrolling past never changes a level.
  * A tap sets it where you touch.
  */
-export function Bar({ label, value, onChange, color, icon, show, min = 0, max = 1, step = 0.01, onDone }: {
-  label: string; value: number; onChange: (v: number) => void; color: string; icon?: IconName; show?: (v: number) => string; min?: number; max?: number; step?: number; onDone?: () => void;
+export function Bar({ label, value, onChange, color, icon, show, min = 0, max = 1, step = 0.01, onDone, thin }: {
+  label: string; value: number; onChange: (v: number) => void; color: string; icon?: IconName; show?: (v: number) => string; min?: number; max?: number; step?: number; onDone?: () => void; /** A slim line with a knob and no words. */ thin?: boolean;
 }) {
   const el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null);
   const f = Math.max(0, Math.min(1, (value - min) / (max - min)));
@@ -14,7 +15,7 @@ export function Bar({ label, value, onChange, color, icon, show, min = 0, max = 
   const at = (x: number) => { const b = el.current!.getBoundingClientRect(); return (x - b.left) / b.width; };
   const text = show ? show(value) : String(Math.round(value * 100));
   return (
-    <div ref={el} className={`bar ${f < 0.05 ? 'off' : ''}`} style={{ '--c': color, '--v': `${f * 100}%` } as React.CSSProperties} role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={text}
+    <div ref={el} className={`bar ${thin ? 'thin' : f < 0.05 ? 'off' : ''}`} style={{ '--c': color, '--v': `${f * 100}%` } as React.CSSProperties} role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={text}
       onPointerDown={(e) => { if (e.button) return; grab.current = { x: e.clientX, y: e.clientY, from: f, on: e.pointerType === 'mouse' }; if (e.pointerType === 'mouse') { e.currentTarget.setPointerCapture(e.pointerId); set(at(e.clientX)); grab.current.from = at(e.clientX); } }}
       onPointerMove={(e) => {
         const g = grab.current;
@@ -48,6 +49,17 @@ export function Choice<T extends string>({ label, items, value, onChange }: { la
   return (
     <div className="seg" role="group" aria-label={label}>
       {items.map(([k, n]) => <button key={k} type="button" aria-pressed={k === value} className={k === value ? 'on' : ''} onClick={() => onChange(k)}>{n}</button>)}
+    </div>
+  );
+}
+
+/** The volume: a line to drag, and the speaker to press for silence. */
+export function Volume() {
+  const s = useSession(), { muted, volume } = s.prefs;
+  return (
+    <div className="volume">
+      <button type="button" onClick={() => s.setPrefs({ muted: !muted })} aria-label={muted ? 'Sound on' : 'Mute'}><Icon name={muted ? 'muted' : 'volume'} size={24} /></button>
+      <Bar thin label="Volume" color="#fffaf0" value={muted ? 0 : volume} onChange={(v) => s.setPrefs({ volume: v, muted: false })} />
     </div>
   );
 }

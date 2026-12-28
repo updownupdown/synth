@@ -148,10 +148,12 @@ export function spotAt(r: Route, legs: Leg[], sec: number): Spot {
 
 /** The slider's first part, where the music stays home. */
 export const STILL = 0.04;
+/** Gives the middle of the slider to the strolls around home; the way begins a little past it. */
+const BEND = 2.45;
 /** How far the music may go from home, on the map, for a slider from 0 to 1. */
-export const radiusOf = (far: number): number => (far < STILL ? 0 : 24 + 760 * Math.min(1, far) ** 1.6);
+export const radiusOf = (far: number): number => (far < STILL ? 0 : 24 + 760 * Math.min(1, far) ** BEND);
 /** The slider for a distance. */
-export const farOf = (radius: number): number => (radius < 24 ? 0 : clamp(Math.max(STILL, ((radius - 24) / 760) ** (1 / 1.6))));
+export const farOf = (radius: number): number => (radius < 24 ? 0 : clamp(Math.max(STILL, ((radius - 24) / 760) ** (1 / BEND))));
 
 interface Spotted { x: number; y: number; at: string }
 /** Everything with a name inside the ring. */

@@ -1,6 +1,6 @@
 import { VOICE_CREDITS } from '../audio/worlds';
 import { BuildLabel } from '../pwa/BuildLabel';
-import { Bar, Toggle } from './Bar';
+import { Toggle, Volume } from './Bar';
 import { Icon } from './icons';
 import { useSession } from './useSession';
 
@@ -9,10 +9,7 @@ export function SettingsPanel({ onSaved, volume: loud }: { onSaved: () => void; 
   const s = useSession(), { prefs } = s, i = s.info?.sampleState;
   return (
     <div className="panel">
-      {loud && <div className="row volume">
-        <button type="button" className="btn round" onClick={() => s.setPrefs({ muted: !prefs.muted })} aria-label={prefs.muted ? 'Sound on' : 'Mute'}><Icon name={prefs.muted ? 'muted' : 'volume'} /></button>
-        <Bar label="Volume" color="#f3d79c" value={prefs.muted ? 0 : prefs.volume} onChange={(volume) => s.setPrefs({ volume, muted: false })} />
-      </div>}
+      {loud && <Volume />}
       <Toggle label="Show names and notes" hint="Who plays on each hill, and the notes around the moon" on={prefs.notes} onChange={(notes) => s.setPrefs({ notes })} />
       <Toggle label="Keep the screen on" hint="While music plays. The land slows down to save battery" on={prefs.awake} onChange={(awake) => s.setPrefs({ awake })} />
       <Toggle label="Hide controls after a while" hint="Touch the land to bring them back" on={prefs.hide} onChange={(hide) => s.setPrefs({ hide })} />
