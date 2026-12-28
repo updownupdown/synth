@@ -23,6 +23,9 @@ export interface ScoredChord {
   letters: string[];
   /** Steps along the circle of fifths from the home chord, 0..6. */
   away: number;
+  /** The home note of the key, and the three notes of its home chord. */
+  tonic: number;
+  home: number[];
 }
 
 const mod = (n: number): number => ((n % 12) + 12) % 12;
@@ -61,6 +64,12 @@ export function keyHasSharps(key: string): boolean {
   return mod((mod('C.D.EF.G.A.B'.indexOf(note[0])) + (PARENT[mode.join(' ')] ?? 0)) * 7) < 6;
 }
 
+/** The home note of a key such as "E minor", and its home chord. */
+export function homeOf(key: string): { tonic: number; home: number[] } {
+  const [note, ...mode] = key.split(' '), tonic = mod('C.D.EF.G.A.B'.indexOf(note[0]) + (note.includes('♯') ? 1 : 0) - (note.includes('♭') ? 1 : 0));
+  return { tonic, home: [0, /minor|Dorian|Phrygian/.test(mode.join(' ')) ? 3 : 4, 7].map((n) => mod(tonic + n)) };
+}
+
 const STEPS: Record<string, number> = { I: 0, '♭II': 1, II: 2, '♭III': 3, III: 4, IV: 5, '♯IV': 6, V: 7, '♭VI': 8, VI: 9, '♭VII': 10, VII: 11 };
 export const awayOf = (roman: string): number => { const f = mod((STEPS[roman.toUpperCase()] ?? 0) * 7); return Math.min(f, 12 - f); };
 
@@ -78,7 +87,7 @@ export class Score {
       if (!c.id.endsWith('-in') && placeOf(c.id) !== group) { prev = null; group = placeOf(c.id); } // each place starts afresh, the way in belongs to the one before
       const midi = lead(prev, c.step.notes), sharps = keyHasSharps(c.step.key);
       prev = midi;
-      return { uid: c.id, at: c.at, sec: c.sec, symbol: c.step.symbol, key: c.step.key, step: c.step, midi, letters: midi.map((m) => pitchName(m, sharps)), away: awayOf(c.step.roman) };
+      return { uid: c.id, at: c.at, sec: c.sec, symbol: c.step.symbol, key: c.step.key, step: c.step, midi, letters: midi.map((m) => pitchName(m, sharps)), away: awayOf(c.step.roman), ...homeOf(c.step.key) };
     });
   }
 

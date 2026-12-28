@@ -3,9 +3,10 @@ import { SONG_STUDIES } from '../audio/studies';
 import { WORLDS } from '../audio/worlds';
 import { Route as EngineRoute } from '../audio/route';
 import { biomeAt, blendAt, keyAt, MOVE_SPOTS, placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
-import { awayOf, keyHasSharps, lead, Score } from '../land/score';
+import { awayOf, homeOf, keyHasSharps, lead, Score } from '../land/score';
 import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt } from './route';
-import { Land, Morph, type Part } from '../land/land';
+import { Cut, Land, Morph, type Part } from '../land/land';
+import { INNER, Orbit, seatOf } from '../land/orbit';
 import { describeChord } from '../audio/engine-view';
 import { writeEvening as compose } from '../audio/evening';
 
@@ -124,5 +125,36 @@ describe('the hills', () => {
     expect(m.seen(100, 140).every((q) => q.alpha === 1)).toBe(true);
     expect(m.seen(400, 440).some((q) => q.alpha === 0.5)).toBe(true);
     expect(m.pitch(0, 420)).toBeCloseTo((a.pitch(0, 420) + b.pitch(0, 420)) / 2, 6);
+  });
+  it('leave out the long middle of a far skip, and are whole at both ends', () => {
+    const home = (t: number) => biomeAt(WORLD_SPOTS[t < 310 ? 3 : 1].x, WORLD_SPOTS[t < 310 ? 3 : 1].y), l = new Land(parts([3, 9]), home, writeEvening(parts([3, 9])));
+    for (const [from, to] of [[50, 500], [500, 50]]) {
+      const span = Math.sign(to - from) * 90, moved = to - span - from, cut = new Cut(l, moved, to - span / 2, to > from);
+      expect(cut.pitch(1, to - span)).toBeCloseTo(l.pitch(1, from), 6);
+      expect(cut.pitch(1, to)).toBeCloseTo(l.pitch(1, to), 6);
+      expect(cut.biome(to)).toEqual(l.biome(to));
+      const a = Math.min(to - span, to), b = Math.max(to - span, to);
+      for (let t = a; t < b; t += 0.1) expect(Math.abs(cut.pitch(3, t + 0.1) - cut.pitch(3, t))).toBeLessThan(1.8);
+      expect(cut.seen(a, b).length).toBeGreaterThan(5);
+    }
+  });
+});
+
+describe('the notes around the moon', () => {
+  it('sit on the inner circle when they belong to the home chord, further out the further they are', () => {
+    expect(homeOf('E♭ minor')).toEqual({ tonic: 3, home: [3, 6, 10] });
+    expect(homeOf('G Mixolydian')).toEqual({ tonic: 7, home: [7, 11, 2] });
+    const { tonic, home } = homeOf('C major'), steps = (pc: number) => seatOf(pc, tonic, home).steps;
+    expect([0, 4, 7].map(steps)).toEqual([0, 0, 0]);
+    expect([2, 9, 5, 11, 10, 6].map(steps)).toEqual([1, 1, 1, 1, 2, 2]);
+  });
+  it('drift there and leave when the harmony changes', () => {
+    const o = new Orbit(), chord = (notes: number[]) => ({ ...homeOf('C major'), step: { notes } }) as never;
+    o.step(chord([0, 4, 7]), 9);
+    expect(o.stars[4]).toMatchObject({ far: INNER, home: true });
+    expect(o.stars[4].on).toBeGreaterThan(0.99);
+    for (let i = 0; i < 200; i++) o.step(chord([5, 9, 0]), 0.03);
+    expect(o.stars[4].on).toBeLessThan(0.01);
+    expect(o.stars[9].far).toBeGreaterThan(INNER + 0.4);
   });
 });

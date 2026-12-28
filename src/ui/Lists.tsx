@@ -15,6 +15,14 @@ export function PlaceList({ onAdded }: { onAdded: (id: string) => void }) {
   return (
     <div className="panel">
       <label className="find"><Icon name="search" size={20} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a place, song or artist" aria-label="Find a place, song or artist" /></label>
+      {!find && (
+        <div className="surprise" role="group" aria-label="Let the app choose">
+          <small>Or let the app choose</small>
+          <div className="chips">
+            {([['near', 'Close by'], ['far', 'Somewhere new'], ['mix', 'A blend']] as const).map(([k, n]) => <button key={k} type="button" className="chip" onClick={() => onAdded(s.quick(k))}>{n}</button>)}
+          </div>
+        </div>
+      )}
       {worlds.length > 0 && <h3>Worlds</h3>}
       {worlds.map((w) => (
         <div key={w.world.id} className="world">

@@ -69,4 +69,19 @@ export class Morph {
     ];
   }
 }
+
+/** Two stretches of the same land with the long way between them left out, joined by a gentle slope at `mid`. `moved` is how much later the first one lies here. */
+export class Cut {
+  constructor(private readonly land: Land, private readonly moved: number, private readonly mid: number, private readonly ahead: boolean) {}
+  private side(t: number): number { const u = Math.max(0, Math.min(1, (t - this.mid) / 9 + 0.5)), k = u * u * (3 - 2 * u); return this.ahead ? k : 1 - k; }
+  pitch = (v: number, t: number): number => { const k = this.side(t); return (k < 1 ? this.land.pitch(v, t - this.moved) * (1 - k) : 0) + (k > 0 ? this.land.pitch(v, t) * k : 0); };
+  biome = (t: number): number[] => { const k = this.side(t); return k <= 0 ? this.land.biome(t - this.moved) : k >= 1 ? this.land.biome(t) : mixed(this.land.biome(t - this.moved), this.land.biome(t), k); };
+  seen(a: number, b: number): Seen[] {
+    const there = (t: number) => (t > this.mid) === this.ahead;
+    return [
+      ...this.land.between(a - this.moved, b - this.moved).map((q) => ({ thing: { ...q, t: q.t + this.moved }, alpha: 1 })).filter((q) => !there(q.thing.t)),
+      ...this.land.between(a, b).filter((q) => there(q.t)).map((thing) => ({ thing, alpha: 1 })),
+    ];
+  }
+}
 export const still = (l: Land): Pick<Morph, 'pitch' | 'biome' | 'seen'> => ({ pitch: l.pitch, biome: (t) => l.biome(t), seen: (a, b) => l.between(a, b).map((thing) => ({ thing, alpha: 1 })) });

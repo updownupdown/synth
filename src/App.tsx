@@ -6,7 +6,7 @@ import { UpdateDot } from './pwa/BuildLabel';
 import { Bar } from './ui/Bar';
 import { ChordCard } from './ui/ChordCard';
 import { Icon } from './ui/icons';
-import { LandView } from './ui/LandView';
+import { LandView, type Look } from './ui/LandView';
 import type { ScoredChord } from './land/score';
 import { PlaceList, SavedList } from './ui/Lists';
 import { MapView } from './ui/MapView';
@@ -67,19 +67,19 @@ function LandHead() {
 }
 
 const FAR = ['Home chord', '1 step from home', '2 steps from home', '3 steps from home', '4 steps from home', '5 steps from home', 'Farthest from home'];
-/** The land with the moon's words beside it: the moon is the chord. */
+/** The land with the chord's name beside the moon and its notes. */
 function Land({ height, open, onChord }: { height: () => number; open: () => boolean; onChord: () => void }) {
-  const s = useSession(), moon = useRef<HTMLButtonElement>(null), look = useRef<HTMLDivElement>(null), [chord, setChord] = useState<ScoredChord | null>(null), [there, setThere] = useState<{ chord: ScoredChord; ahead: number } | null>(null);
+  const s = useSession(), moon = useRef<HTMLButtonElement>(null), look = useRef<HTMLDivElement>(null), [chord, setChord] = useState<ScoredChord | null>(null), [there, setThere] = useState<Look | null>(null);
   const sec = there ? Math.round(there.ahead) : 0;
   return (
     <>
       <LandView height={height} notes={s.prefs.notes} open={open} moon={moon} look={look} onChord={setChord} onLook={setThere} />
       {s.prefs.notes && chord && (
         <button ref={moon} type="button" className="moon" onClick={onChord} aria-label={`Chord now: ${chord.symbol}, ${FAR[chord.away]}. More about it.`}>
-          <span key={chord.uid}><strong>{chord.symbol.length > 13 ? chord.step.short ?? chord.symbol : chord.symbol}</strong><small>{FAR[chord.away]}</small></span>
+          <span key={chord.uid}><strong>{chord.symbol.length > 13 ? chord.step.short ?? chord.symbol : chord.symbol}</strong></span>
         </button>
       )}
-      <div ref={look} className="look-tip" hidden={!there}>{there && <><strong>{there.chord.step.short ?? there.chord.symbol}</strong><small>{Math.abs(sec) < 1 ? 'about now' : sec > 0 ? `in ${sec} s` : `${-sec} s back`}</small></>}</div>
+      <div ref={look} className="look-tip" hidden={!there}>{there?.chord ? <><strong>{there.chord.step.short ?? there.chord.symbol}</strong><small>{Math.abs(sec) < 1 ? 'about now' : sec > 0 ? `in ${sec} s` : `${-sec} s back`}</small></> : there && <strong>{sec > 0 ? 'Skipping ahead' : 'Going back'} {clockText(Math.abs(sec))}</strong>}</div>
     </>
   );
 }

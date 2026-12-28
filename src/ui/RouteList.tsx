@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { MAX_STOPS, type Quick } from '../journey/route';
+import { MAX_STOPS } from '../journey/route';
 import { soundAt } from '../journey/session';
 import { keyAt, placeAt, songsAt, type Point } from '../land/places';
 import { DRY_VOICES } from '../audio/worlds';
@@ -25,7 +25,7 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
   };
   const up = () => { const h = held; grab.current = null; setHeld(null); if (h && h.to !== h.from) s.reorder(h.from, h.to); };
   const keys = useMemo(() => stops.map((q) => keyAt(q.x, q.y)), [stops]);
-  const full = stops.length >= MAX_STOPS, quick = (kind: Quick) => { const id = s.quick(kind); requestAnimationFrame(() => document.getElementById(`stop-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); };
+  const full = stops.length >= MAX_STOPS;
   return (
     <div className="route">
       <ol ref={list}>
@@ -54,14 +54,7 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
         <div className="undo" role="status"><span>Removed {placeAt(s.removed.stop.x, s.removed.stop.y).title}</span><button type="button" className="btn" onClick={() => s.putBack()}>Undo</button></div>
       )}
       {full ? <p className="about full">An evening holds {MAX_STOPS} stops. Remove one to add another.</p> : (
-        <div className="add" role="group" aria-label="Add a stop">
-          <button type="button" className="add-main" onClick={onAdd}><Icon name="plus" size={22} /><span>Add a stop<small>Pick a world or a song, or tap the map</small></span></button>
-          <div className="add-more">
-            <button type="button" onClick={() => quick('near')}>Close by</button>
-            <button type="button" onClick={() => quick('far')}>Somewhere new</button>
-            <button type="button" onClick={() => quick('mix')}>A blend</button>
-          </div>
-        </div>
+        <button type="button" className="btn main add" onClick={onAdd}><Icon name="plus" size={22} />Add a stop</button>
       )}
       {asking ? (
         <div className="ask" ref={(el) => el?.scrollIntoView({ block: 'end' })} role="group" aria-label="Plan a new evening">

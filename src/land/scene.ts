@@ -4,6 +4,7 @@
  */
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
+import { INNER, type Star } from './orbit';
 import { css, mixRgb, paletteOf, type Palette, type Rgb } from './places';
 import { hash, sow, type Kind } from './sow';
 
@@ -15,6 +16,8 @@ export interface SceneView {
   now: number;
   /** The moment of the evening at the bar, in seconds. */
   t: number;
+  /** The same for what is far away or in the air. It only ever scrolls, also where the evening jumps. */
+  drift: number;
   /** A clock for what moves by itself. */
   live: number;
   /** Pixels per second. */
@@ -40,8 +43,8 @@ export interface SceneView {
   clear?: number;
   /** How bright the windows are, 0..1. */
   glow: number;
-  /** How freshly the harmony changed, 1..0. The moon answers. */
-  pulse: number;
+  /** The notes around the moon. */
+  stars: Star[];
 }
 
 const clamp = (v: number, a = 0, b = 1): number => Math.max(a, Math.min(b, v));
@@ -70,11 +73,48 @@ export function moonAt(v: Pick<SceneView, 'w' | 'px' | 'floor' | 'clear' | 'even
 /** A few long thin clouds, almost still. */
 function clouds(c: CanvasRenderingContext2D, v: SceneView, p: Palette, line: number): void {
   if (v.h < 200) return;
-  const gap = v.w < 640 ? 300 : 430, off = v.live * 1.1 + v.t * v.speed * 0.04, n0 = Math.floor(off / gap) - 1;
+  const gap = v.w < 640 ? 300 : 430, off = v.live * 1.1 + v.drift * v.speed * 0.04, n0 = Math.floor(off / gap) - 1;
   for (let n = n0; n <= n0 + Math.ceil(v.w / gap) + 2; n++) {
     const x = n * gap - off + hash(n, 41) * gap * 0.6, y = line * (0.3 + 0.52 * hash(n, 42)), l = gap * (0.28 + 0.4 * hash(n, 43));
     c.fillStyle = css(mixRgb(p[1], p[6], 0.35), 0.1 + 0.08 * hash(n, 44));
     for (const [dx, dy, k] of [[0, 0, 1], [0.24, 3.4, 0.6], [-0.2, 6, 0.4]]) { c.beginPath(); c.ellipse(x + dx * l, y + dy, l * k * 0.5, 2.6 * k + 0.6, 0, 0, TAU); c.fill(); }
+  }
+}
+
+/** From the planet outwards: where a band begins and ends, in planet radii, and how much light it holds. */
+const BANDS = [[1.28, 1.4, 0.16], [1.43, 1.66, 0.42], [1.67, 1.74, 0.26], [1.82, 2.02, 0.32], [2.05, 2.09, 0.14]] as const;
+/** A ringed planet, faint as a daytime moon. The far half of the rings passes behind it, the near half in front. */
+function planet(c: CanvasRenderingContext2D, x: number, y: number, r: number, much: number, air: Rgb, light: Rgb): void {
+  const flat = 0.27, rings = (near: boolean) => {
+    const [a, b] = near ? [0, Math.PI] : [Math.PI, TAU];
+    for (const [from, to, lit] of BANDS) {
+      c.beginPath(); c.ellipse(0, 0, to * r, to * r * flat, 0, a, b); c.ellipse(0, 0, from * r, from * r * flat, 0, b, a, true); c.closePath();
+      c.fillStyle = css(light, lit * (near ? 0.62 : 0.46) * much); c.fill();
+    }
+  };
+  c.save(); c.translate(x, y); c.rotate(-0.3);
+  rings(false);
+  const g = c.createLinearGradient(-r, -r * 0.5, r, r * 0.6);
+  g.addColorStop(0, css(mixRgb(air, light, 0.27 * much))); g.addColorStop(0.55, css(mixRgb(air, light, 0.15 * much))); g.addColorStop(1, css(mixRgb(air, light, 0.05 * much)));
+  c.fillStyle = g; disc(c, 0, 0, r);
+  c.save(); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.clip(); // two soft belts, and the shadow of the rings
+  for (const [at, wide] of [[-0.42, 0.13], [0.5, 0.17]]) { c.fillStyle = css(light, 0.05 * much); c.beginPath(); c.ellipse(0, at * r, r * 1.1, wide * r, 0, 0, TAU); c.fill(); }
+  c.strokeStyle = css(air, 0.4 * much); c.lineWidth = r * 0.1; c.beginPath(); c.ellipse(0, -r * 0.2, r * 1.55, r * 1.55 * flat, 0, 0, Math.PI); c.stroke();
+  c.restore();
+  rings(true);
+  c.restore();
+}
+
+/** The notes that sound, around the moon: on the thin circle those of the home chord, further out the others. */
+function notes(c: CanvasRenderingContext2D, stars: Star[], x: number, y: number, r: number, p: Palette): void {
+  c.strokeStyle = css(p[6], 0.17); c.lineWidth = 1; c.beginPath(); c.arc(x, y, r * INNER, 0, TAU); c.stroke();
+  for (const s of stars) {
+    const sx = x + Math.cos(s.angle) * s.far * r, sy = y + Math.sin(s.angle) * s.far * r, z = Math.max(1.6, r * (s.bass ? 0.19 : 0.145));
+    if (s.seat > 0.02 && s.on < 0.98) { c.strokeStyle = css(p[6], 0.5 * s.seat * (1 - s.on)); c.lineWidth = 1; c.beginPath(); c.arc(sx, sy, z * 0.75, 0, TAU); c.stroke(); }
+    if (s.on < 0.02) continue;
+    if (s.home) halo(c, sx, sy, z * 4, p[6], 0.3 * s.on);
+    c.fillStyle = s.home ? css(mixRgb(p[6], [255, 255, 255], 0.35), s.on) : css(mixRgb(p[1], p[6], 0.62), 0.85 * s.on);
+    disc(c, sx, sy, z);
   }
 }
 
@@ -96,24 +136,23 @@ function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[])
     }
     c.globalAlpha = 1;
   }
-  if (w[ORBITAL] > 0.3) { // a ringed planet, barely there
-    const a = clamp((w[ORBITAL] - 0.3) * 1.4), r = Math.min(v.w, line) * 0.075, x = v.w * 0.86, y = line * 0.42;
-    c.globalAlpha = a * 0.55; c.fillStyle = css(mixRgb(p[1], p[6], 0.22)); disc(c, x, y, r);
-    c.strokeStyle = css(p[6]); c.lineWidth = Math.max(0.8, r * 0.05); c.globalAlpha = a * 0.4;
-    c.beginPath(); c.ellipse(x, y, r * 1.75, r * 0.38, -0.28, 0, TAU); c.stroke(); c.globalAlpha = 1;
+  if (w[ORBITAL] > 0.3) {
+    const r = Math.min(v.w * 0.062, line * 0.055), y = line * 0.4, u = y / line, mid = mixRgb(p[0], p[1], 0.52);
+    planet(c, v.w * 0.83, y, r, 0.8 * clamp((w[ORBITAL] - 0.3) * 1.6), u < 0.55 ? mixRgb(p[0], mid, u / 0.55) : mixRgb(mid, p[1], (u - 0.55) / 0.45), p[6]);
   }
   clouds(c, v, p, line);
   // the moon is the harmony: full on the home chord, thinner the further it goes
   const { x: mx, y: my, r } = moonAt(v), lit = 1 - Math.min(5, Math.max(0, v.away)) * 0.16, k = r * Math.abs(2 * lit - 1);
-  halo(c, mx, my, r * (5 + 2.2 * v.pulse), p[6], 0.26 + 0.2 * v.pulse);
+  halo(c, mx, my, r * 5, p[6], 0.24);
   c.fillStyle = css(p[6], 0.14); disc(c, mx, my, r);
   c.fillStyle = css(mixRgb(p[6], [255, 255, 255], 0.25));
   c.beginPath(); c.arc(mx, my, r, -Math.PI / 2, Math.PI / 2); c.ellipse(mx, my, k, r, 0, Math.PI / 2, -Math.PI / 2, lit < 0.5); c.fill();
+  if (v.stars.length) notes(c, v.stars, mx, my, r, p);
   // hills beyond the music
   for (const [q, up, lean] of [[0.16, 9.4, 0.3], [0.26, 6.4, 0.55]] as const) {
     c.beginPath(); c.moveTo(0, h);
     for (let x = 0; x <= v.w + 12; x += 12) {
-      const u = (v.t * v.speed * q + x) / (v.px * 26);
+      const u = (v.drift * v.speed * q + x) / (v.px * 26);
       c.lineTo(x, heightOf(v, 66) - v.px * (up - 5 + 1.7 * Math.sin(u + q * 40) + 0.9 * Math.sin(u * 2.3 + q * 9)));
     }
     c.lineTo(v.w + 12, h); c.fillStyle = css(mixRgb(p[1], p[2], lean)); c.fill();
@@ -156,10 +195,10 @@ const SCALE = [1, 0.66, 0.46];
 /** Small lights that drift over the two nearest hills, more of them in dark country. In warm light they are seeds in the air. */
 function fireflies(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[]): void {
   if (v.h < 200) return;
-  const much = 0.3 * (w[SUNLIT] + w[CATHEDRAL]) + 0.5 * (w[ORBITAL] + w[ORGAN] + w[SALON]) + 0.75 * (w[FELT] + w[CLARINET] + w[VAULT]), a = Math.floor((v.t - v.now / v.speed) / 1.7) - 1, b = Math.ceil((v.t + (v.w - v.now) / v.speed) / 1.7) + 1;
+  const slip = v.t - v.drift, much = 0.3 * (w[SUNLIT] + w[CATHEDRAL]) + 0.5 * (w[ORBITAL] + w[ORGAN] + w[SALON]) + 0.75 * (w[FELT] + w[CLARINET] + w[VAULT]), a = Math.floor((v.drift - v.now / v.speed) / 1.7) - 1, b = Math.ceil((v.drift + (v.w - v.now) / v.speed) / 1.7) + 1;
   for (let n = a; n <= b; n++) {
     if (hash(n, 61) > much) continue;
-    const s = hash(n, 62), t = (n + s) * 1.7 + 0.5 * Math.sin(v.live * 0.23 + n), hill = s > 0.55 ? 1 : 0;
+    const s = hash(n, 62), t = slip + (n + s) * 1.7 + 0.5 * Math.sin(v.live * 0.23 + n), hill = s > 0.55 ? 1 : 0;
     const x = v.now + (t - v.t) * v.speed, y = edgeOf(v, hill, t) - (6 + 34 * hash(n, 63) + 7 * Math.sin(v.live * 0.37 + n * 2)) * v.size * (hill ? 0.7 : 1), on = Math.pow(0.5 + 0.5 * Math.sin(v.live * (0.5 + 0.5 * hash(n, 64)) + n * 1.7), 3), z = v.size * (hill ? 0.75 : 1);
     if (on < 0.03) continue;
     halo(c, x, y, 8 * z, p[6], 0.3 * on); c.fillStyle = css(p[6], 0.75 * on); disc(c, x, y, 1.15 * z);
@@ -231,7 +270,7 @@ export function paintStill(c: CanvasRenderingContext2D, w: number, h: number, bi
   const t = 40 + (seed % 7) * 31, base = [40, 51, 58, 65], speed = h * 0.13, near = () => biome;
   const pitch = (v: number, q: number) => base[v] + 2.6 * Math.sin(q * 0.23 + v * 1.9 + seed) + 1.4 * Math.sin(q * 0.51 + v), all = sow('still', seed + 1, t - 40, t + 40, near, pitch);
   paintScene(c, {
-    w, h, now: w * 0.5, t, live: 0, speed, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: near, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], glow: 0.8, pulse: 0,
+    w, h, now: w * 0.5, t, live: 0, speed, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: near, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], glow: 0.8, drift: t, stars: [],
     pitch, seen: (a, b) => all.filter((q) => q.t > a && q.t < b && (h > 60 || q.hill < 2)).map((thing) => ({ thing, alpha: 1 })),
   });
 }
