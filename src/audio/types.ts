@@ -107,7 +107,7 @@ export interface RecipeDef {
 export interface WorldDef {
   id: string;
   name: string;
-  short: string;
+  short?: string;
   accent: string;
   subtitle: string;
   lineage: string;
@@ -149,7 +149,7 @@ export interface PlannedChordStep {
   /** Built from the notes that sound (naming.ts). */
   symbol: string;
   /** The same without the added colours, for small labels: Fmaj7(♯11,13) becomes Fmaj7. */
-  short: string;
+  short?: string;
   /** Pitch classes that sound, bass first, 0 = C. */
   notes: number[];
   bass: number;
