@@ -143,7 +143,9 @@ class Room {
   private readonly gm = new Float64Array(LINES);
   private readonly gh = new Float64Array(LINES);
   private readonly gl = new Float64Array(LINES);
-  private readonly s = new Float64Array(LINES);
+  private readonly inA = new Float64Array(BLOCK);
+  private readonly inB = new Float64Array(BLOCK);
+  private readonly lines = Array.from({ length: LINES }, () => new Float64Array(BLOCK));
   private readonly ap: Float32Array[] = [];
   private readonly apLen: number[] = [];
   private w = 0;
@@ -193,69 +195,103 @@ class Room {
   clear(): void {
     for (const b of this.buf) b.fill(0);
     for (const b of this.ap) b.fill(0);
-    this.pre.fill(0); this.preR.fill(0); this.glow.fill(0); this.hi.fill(0); this.lo.fill(0); this.s.fill(0);
+    this.pre.fill(0); this.preR.fill(0); this.glow.fill(0); this.hi.fill(0); this.lo.fill(0);
   }
   run(inL: Float32Array, inR: Float32Array, outL: Float32Array, outR: Float32Array, n: number, shimmer: number): void {
-    const { buf, len, hi, lo, gm, gh, gl, s, ap, apLen, kh, kl, norm, rate } = this;
+    // The shortest line is longer than a block, so each line can be run for a whole block at a time.
+    const { buf, len, hi, lo, gm, gh, gl, ap, apLen, kh, kl, norm, rate, inA, inB, lines } = this;
     const m = (1 << 15) - 1;
     const pm = (1 << 14) - 1;
+    const w0 = this.w;
     this.phase += (n / rate) * TAU;
     const ph = this.phase;
     const off = this.modA;
     for (let j = 0; j < LINES; j++) off[j] = len[j] + (j & 1 ? 0 : 7 * Math.sin(ph * (0.21 + 0.043 * j) + j));
     const prev = this.modB;
+    const lagB = Math.round(this.preLen * 1.07);
     for (let i = 0; i < n; i++) {
-      const w = this.w;
+      const w = w0 + i;
       this.pre[w & pm] = inL[i];
       this.preR[w & pm] = inR[i];
-      let a = this.pre[(w - this.preLen) & pm];
-      let b = this.preR[(w - Math.round(this.preLen * 1.07)) & pm];
-      if (shimmer > 0.001) {
-        // two overlapping read heads at double speed raise the tail by an octave
-        const win = 8192;
+      inA[i] = this.pre[(w - this.preLen) & pm];
+      inB[i] = this.preR[(w - lagB) & pm];
+    }
+    if (shimmer > 0.001) {
+      // two overlapping read heads at double speed raise the tail by an octave
+      const win = 8192;
+      for (let i = 0; i < n; i++) {
+        const w = w0 + i - n;
         this.gp = (this.gp + 1) % win;
         const q = (this.gp + win / 2) % win;
         const g1 = this.glow[(w - win + this.gp) & pm] * Math.sin((Math.PI * this.gp) / win);
         const g2 = this.glow[(w - win + q) & pm] * Math.sin((Math.PI * q) / win);
-        a += (g1 + g2) * shimmer * 0.6;
-        b += (g1 - g2) * shimmer * 0.6;
+        inA[i] += (g1 + g2) * shimmer * 0.6;
+        inB[i] += (g1 - g2) * shimmer * 0.6;
       }
-      for (let k = 0; k < 4; k++) {
-        const A = ap[k];
-        const B = ap[k + 4];
-        const da = A[(w - apLen[k]) & 2047];
-        const db = B[(w - apLen[k + 4]) & 2047];
-        const va = a - 0.62 * da;
-        const vb = b - 0.62 * db;
-        A[w & 2047] = va; B[w & 2047] = vb;
-        a = da + 0.62 * va; b = db + 0.62 * vb;
+    }
+    for (let k = 0; k < 8; k++) {
+      const A = ap[k];
+      const d0 = apLen[k];
+      const x = k < 4 ? inA : inB;
+      for (let i = 0; i < n; i++) {
+        const w = w0 + i;
+        const d = A[(w - d0) & 2047];
+        const v = x[i] - 0.62 * d;
+        A[w & 2047] = v;
+        x[i] = d + 0.62 * v;
       }
-      const f = i / n;
-      for (let j = 0; j < LINES; j++) {
-        const d = prev[j] + (off[j] - prev[j]) * f;
+    }
+    for (let j = 0; j < LINES; j++) {
+      const B = buf[j];
+      const S = lines[j];
+      const step = (off[j] - prev[j]) / n;
+      let d = prev[j];
+      let h = hi[j];
+      let l = lo[j];
+      const a = gl[j];
+      const b = gm[j];
+      const c = gh[j];
+      for (let i = 0; i < n; i++) {
         const di = d | 0;
         const fr = d - di;
-        const B = buf[j];
-        const x = B[(w - di) & m] * (1 - fr) + B[(w - di - 1) & m] * fr;
-        hi[j] += kh * (x - hi[j]);
-        lo[j] += kl * (hi[j] - lo[j]);
-        s[j] = gl[j] * lo[j] + gm[j] * (hi[j] - lo[j]) + gh[j] * (x - hi[j]);
+        const r = w0 + i - di;
+        const x = B[r & m] * (1 - fr) + B[(r - 1) & m] * fr;
+        h += kh * (x - h);
+        l += kl * (h - l);
+        S[i] = a * l + b * (h - l) + c * (x - h);
+        d += step;
       }
-      outL[i] = (s[0] - s[2] + s[4] - s[6] + s[8] - s[10] + s[12] - s[14] + 0.35 * (s[1] + s[5] - s[9] - s[13])) * norm;
-      outR[i] = (s[1] - s[3] + s[5] - s[7] + s[9] - s[11] + s[13] - s[15] + 0.35 * (s[2] + s[6] - s[10] - s[14])) * norm;
-      this.glow[w & pm] = (outL[i] + outR[i]) * 0.5;
-      for (let h = 1; h < LINES; h <<= 1) {
-        for (let j = 0; j < LINES; j += h << 1) {
-          for (let k = j; k < j + h; k++) {
-            const x = s[k];
-            const y = s[k + h];
-            s[k] = x + y; s[k + h] = x - y;
-          }
+      hi[j] = h; lo[j] = l;
+    }
+    outL.fill(0, 0, n); outR.fill(0, 0, n);
+    for (let j = 0; j < LINES; j++) {
+      const S = lines[j];
+      const main = j & 2 ? -norm : norm;
+      const side = (j & 8 ? -0.35 : 0.35) * norm;
+      const near = j & 1 ? outR : outL;
+      const far = j & 1 ? outL : outR;
+      const cross = (j & 3) === 1 || (j & 3) === 2;
+      for (let i = 0; i < n; i++) near[i] += S[i] * main;
+      if (cross) for (let i = 0; i < n; i++) far[i] += S[i] * side;
+    }
+    for (let i = 0; i < n; i++) this.glow[(w0 + i) & pm] = (outL[i] + outR[i]) * 0.5;
+    for (let h = 1; h < LINES; h <<= 1) {
+      for (let j = 0; j < LINES; j += h << 1) {
+        for (let k = j; k < j + h; k++) {
+          const X = lines[k];
+          const Y = lines[k + h];
+          for (let i = 0; i < n; i++) { const x = X[i]; const y = Y[i]; X[i] = x + y; Y[i] = x - y; }
         }
       }
-      for (let j = 0; j < LINES; j++) buf[j][w & m] = s[j] * 0.25 + (j & 1 ? b : a) * (j & 2 ? -0.5 : 0.5) + 1e-18;
-      this.w = (w + 1) & 0x3fffffff;
     }
+    for (let j = 0; j < LINES; j++) {
+      const B = buf[j];
+      const S = lines[j];
+      const x = j & 1 ? inB : inA;
+      const g = j & 2 ? -0.5 : 0.5;
+      for (let i = 0; i < n; i++) B[(w0 + i) & m] = S[i] * 0.25 + x[i] * g + 1e-18;
+    }
+    this.w = (w0 + n) & 0x3fffffff;
     prev.set(off);
   }
   private readonly modA = new Float64Array(LINES).fill(1000);

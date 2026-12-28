@@ -56,7 +56,7 @@ def eq_basis():
     return np.stack([1 / (1 + (f / 95) ** 2.2), bell(240, 1.1), bell(700, 1.1), bell(2200, 1.1), 1 / (1 + (5200 / f) ** 2.2)])
 
 
-def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5):
+def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5, ruler=None):
     from scipy.optimize import minimize
     L, S = song['layers'], song['scenes']
     nl, ns = len(L), len(S)
@@ -76,6 +76,10 @@ def solve_levels(song, render, seed=7, tie=0.25, eq_cost=0.5):
     Q = eq_basis()
     top = R.max(1, keepdims=True)
     w = np.clip(1 + (R - top + 34) / 45, 0.12, 1)
+    if ruler is not None:  # count each band by how much the score cares about it
+        k = len(BANDS)
+        care = np.sqrt(ruler.weight['timbre'][:k]) / ruler.scale['timbre'][:k]
+        w = w ** 0.5 * (care / care.mean())[None]
     hiss = 10 * np.log10(np.array([len(b) for b in BANDS]) * 1.0) - 6  # a floor under everything
     prior = np.array([[l['level'] + S[s]['on'][l['id']] for s in range(ns)] for l in L]) if song.get('fitted') else None
 
@@ -148,11 +152,21 @@ def knobs(song):
         for s in range(len(song['scenes'])):
             if song['scenes'][s]['on'][l['id']] > -60:
                 out.append(('on', s, l['id'], 0, 2.5, -50, 0))
+    for i, l in enumerate(song['layers']):
+        if l['role'] in ('drone', 'swell', 'chords', 'pulse'):
+            out += [('int', i, 'voices', 0, 1.2, 1, 9)]
+        if l['follow'] and l['role'] not in ('hits', 'air', 'bass'):
+            out += [('int', i, 'lo', 0, 3, 24, l['hi'] - 7), ('int', i, 'hi', 0, 3, l['lo'] + 7, 100)]
+    out += [('hold', None, None, 1, .3, 1.8, 24)]
     out += [('space', None, *k) for k in SPACE] + [('tape', None, *k) for k in TAPE] + [('eq', i, None, 0, 1.5, -14, 14) for i in range(5)]
     return out
 
 
 def get(song, k):
+    if k[0] == 'int':
+        return song['layers'][k[1]][k[2]]
+    if k[0] == 'hold':
+        return 5.0
     if k[0] == 'layers':
         return song['layers'][k[1]][k[2]]
     if k[0] == 'on':
@@ -163,6 +177,13 @@ def get(song, k):
 
 
 def put(song, k, v):
+    if k[0] == 'int':
+        song['layers'][k[1]][k[2]] = int(np.clip(round(v), k[5], k[6]))
+        return
+    if k[0] == 'hold':
+        for c in song['scenes']:
+            c['harmony']['hold'] = [round(float(np.clip(h * v / 5.0, 1.8, 24)), 2) for h in c['harmony']['hold']]
+        return
     v = float(np.clip(v, k[5], k[6]))
     v = float(f'{v:.3g}') if abs(v) < 1000 else float(round(v))
     if k[0] == 'layers':
@@ -173,6 +194,18 @@ def put(song, k, v):
         song['tape']['eq'][k[1]] = v
     else:
         song[k[0]][k[2]] = v
+
+
+def sweep(song, rng):
+    """One change to every layer at once: wider, wetter, darker, slower, livelier."""
+    name, log, step, lo, hi = [('width', 0, .25, 0, 1), ('room', 0, .25, 0, 1.6), ('cut', 1, .35, 120, 14000), ('attack', 1, .4, .002, 9), ('release', 1, .4, .08, 14),
+                               ('depth', 0, .2, 0, .95), ('open', 0, .5, 0, 3), ('busy', 0, .15, .05, 1), ('echo', 0, .15, 0, .9), ('waver', 1, .5, .05, 14)][rng.integers(10)]
+    z = rng.normal() * step
+    for l in song['layers']:
+        if name == 'attack' and l['inst'] in STRUCK:
+            continue
+        v = l[name] * np.exp(z) if log else l[name] + z
+        l[name] = float(f'{float(np.clip(v, lo, hi)):.3g}')
 
 
 def parts_of(song, sec=15):
@@ -197,35 +230,53 @@ def main():
     ruler = Ruler(load_dir(refdir))
     render = Renderer(rend, name)
     t0 = time.time()
-    log = []
-    best, detail = evaluate(song, render, ruler, seed) if song.get('fitted') else (-999, {})
+    seeds = (seed, seed + 31)
+
+    def judge(c, bar=None):
+        """Mean score over two performances. The second is skipped when the first is already worse."""
+        a, d = evaluate(c, render, ruler, seeds[0])
+        if bar is not None and a <= bar[0] - 1.5:
+            return (a, a), -999, d
+        b_, d2 = evaluate(c, render, ruler, seeds[1])
+        return (a, b_), (a + b_) / 2, {g: (d[g] + d2[g]) / 2 for g in GROUPS if g in d and g in d2}
+
     if not song.get('fitted'):
-        song, err = solve_levels(song, render, seed)
-        best, detail = evaluate(song, render, ruler, seed)
-        log.append(('levels', round(best, 1)))
+        song, _ = solve_levels(song, render, seed, ruler=ruler)
+        each, best, detail = judge(song)
+    else:
+        each, best, detail = judge(song)
+        if evals:  # start a new round from fresh levels if they are better
+            c, _ = solve_levels(song, render, seed, ruler=ruler)
+            e2, v, d = judge(c, each)
+            if v > best:
+                song, each, best, detail = c, e2, v, d
     start = best
     rng = np.random.default_rng(seed + len(name))
     ks = knobs(song)
     gain = np.ones(len(ks))
     scale = 1.0
     for e in range(evals):
-        if e and e % 60 == 0:  # moved filters change the balance, so solve levels again and keep it if it helps
-            c, _ = solve_levels(song, render, seed)
-            v, d = evaluate(c, render, ruler, seed)
+        if e and e % 40 == 0:  # moved filters change the balance, so solve levels again and keep it if it helps
+            c, _ = solve_levels(song, render, seed, ruler=ruler)
+            e2, v, d = judge(c, each)
             if v > best:
-                song, best, detail = c, v, d
-                ks = knobs(song); gain = np.ones(len(ks))
+                song, each, best, detail = c, e2, v, d
+                ks = knobs(song)
+                gain = np.ones(len(ks))
         c = copy.deepcopy(song)
-        n = 1 + rng.poisson(max(1.0, len(ks) * 0.06))
+        n = 1 + rng.poisson(max(1.0, len(ks) * 0.05))
         pick = rng.choice(len(ks), size=min(n, len(ks)), replace=False, p=gain / gain.sum())
+        if rng.random() < 0.3:
+            sweep(c, rng)
+            pick = pick[:rng.integers(0, 3)]
         for i in pick:
             k = ks[i]
             v = get(c, k)
             z = rng.normal() * k[4] * scale
             put(c, k, v * np.exp(z) if k[3] else v + z)
-        v, d = evaluate(c, render, ruler, seed)
+        e2, v, d = judge(c, each)
         if v > best:
-            song, best, detail = c, v, d
+            song, each, best, detail = c, e2, v, d
             gain[pick] *= 1.5
             scale = min(1.6, scale * 1.15)
         else:
