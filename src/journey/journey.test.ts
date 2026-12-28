@@ -9,7 +9,7 @@ import { VOICE_KEYS } from '../audio/shape';
 import before from '../land/layout-1.json';
 import { Cut, Land, Morph, type Part } from '../land/land';
 import { angleOf, INNER, Orbit, OUTER } from '../land/orbit';
-import { hillOf } from '../land/players';
+import { hillOf, playOf } from '../land/players';
 import { describeChord } from '../audio/engine-view';
 import { writeEvening as compose } from '../audio/evening';
 
@@ -140,12 +140,21 @@ describe('the hills', () => {
   it('are flat where nothing plays, name who does, and never break', () => {
     const l = land([4, 10]);
     for (let k = 0; k < 4; k++) for (let t = -30; t < 700; t += 0.1) expect(Math.abs(l.pitch(k, t + 0.1) - l.pitch(k, t)), `hill ${k} at ${t}`).toBeLessThan(1);
-    const all = SONG_SPOTS.map((q) => { const r = new EngineRoute([{ mix: { [q.study.song.id]: 1 }, minutes: 5, seed: 5 }]); return new Land([{ group: 'a', seed: 5, at: 0, leave: 300, cross: 0 }], () => biomeAt(q.x, q.y), (t) => r.moment(t), written(r)); });
+    const all = SONG_SPOTS.map((q) => { const r = new EngineRoute([{ mix: { [q.study.song.id]: 1 }, minutes: 5, seed: 5 }]); return new Land([{ group: 'a', seed: 5, at: 0, leave: 300, cross: 0 }], () => biomeAt(q.x, q.y), playOf(r.stops), written(r)); });
     for (const q of all) {
       const who = [0, 1, 2, 3].map((k) => q.players.who(k, 100));
       expect(who.filter(Boolean).length).toBeGreaterThan(0);
       who.forEach((w, k) => { if (!w) expect(Math.max(...[95, 100, 105].map((t) => q.pitch(k, t))) - Math.min(...[95, 100, 105].map((t) => q.pitch(k, t)))).toBeLessThan(2.5); });
     }
+  });
+  it('rise and fall with what the instruments really play', () => {
+    const at = (id: string) => { const r = new EngineRoute([{ mix: { [id]: 1 }, minutes: 5, seed: 7 }]), p = playOf(r.stops); return { r, l: new Land([{ group: 'a', seed: 7, at: 0, leave: 300, cross: 0 }], () => biomeAt(400, 300), p, written(r)) }; };
+    // Pei opens with high strings almost alone, and the lower ones join after the first part
+    const { l } = at('pei'), mean = (k: number, a: number, b: number) => { let s = 0; for (let t = a; t < b; t++) s += l.pitch(k, t); return s / (b - a); };
+    expect(mean(1, 60, 95) - mean(1, 8, 32)).toBeGreaterThan(3);
+    // without its instruments a hill lies level
+    const silent = [0, 1, 2, 3].filter((k) => !l.players.who(k, 80));
+    for (const k of silent) expect(Math.abs(l.pitch(k, 80) - l.pitch(k, 90))).toBeLessThan(0.01);
   });
   it('are spelled like their key and know how far from home they are', () => {
     expect(keyHasSharps('E minor')).toBe(true);
@@ -160,7 +169,7 @@ describe('the hills', () => {
   const written = (r: EngineRoute) => compose(r, (m) => m).map((c, i, a) => ({ id: c.tag, at: c.t, sec: c.dur, step: describeChord(c, i ? a[i - 1] : null) }));
   const writeEvening = (l: Part[]) => written(journey(l));
   const home = (t: number) => biomeAt(WORLD_SPOTS[t < 310 ? 3 : 1].x, WORLD_SPOTS[t < 310 ? 3 : 1].y);
-  const land = (seeds: number[]) => { const l = parts(seeds), r = journey(l); return new Land(l, home, (t) => r.moment(t), written(r)); };
+  const land = (seeds: number[]) => { const l = parts(seeds), r = journey(l); return new Land(l, home, playOf(r.stops), written(r)); };
   it('are written out without a gap for the whole evening, the same every time', () => {
     const e = writeEvening(parts([3, 9, 12]));
     e.forEach((c, i) => { if (i) expect(c.at).toBeCloseTo(e[i - 1].at + e[i - 1].sec, 6); expect(c.sec).toBeGreaterThan(0.5); });
@@ -173,6 +182,12 @@ describe('the hills', () => {
     expect(of(b, '3')).toEqual(of(a, '3'));
     expect(of(b, '9')).toEqual(of(a, '9'));
     expect(of(c, '9').slice(0, 20)).toEqual(of(a, '9').slice(0, 20));
+  });
+  it('keep their hills when another place is taken out before them', () => {
+    const a = land([3, 9, 12]), b = land([3, 12]);
+    let off = 0, n = 0;
+    for (const k of [0, 1, 2, 3]) for (let t = 40; t < 280; t += 7) { off += Math.abs(b.pitch(k, t + 320) - a.pitch(k, t + 640)); n++; }
+    expect(off / n).toBeLessThan(0.3); // only the way in differs a little, since it comes from another harmony
   });
   it('carry the same things at the same spots, few of them, and turn into another land smoothly', () => {
     const a = land([3, 9]), b = land([3, 17]);

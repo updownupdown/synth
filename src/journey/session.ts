@@ -8,7 +8,7 @@ import type { SynthParams } from '../audio/types';
 import { biomeAt, blendAt, keyAt, nameAt, OWN_SPOTS, placeAt, setOwn, spotOf, type OwnWorld, type Point } from '../land/places';
 import layout from '../land/layout.json';
 import { Land, type Part } from '../land/land';
-import { musicOf } from '../land/players';
+import { playOf } from '../land/players';
 import type { ScoredChord } from '../land/score';
 import { setPlaying } from '../pwa/updates';
 import { arrival, endless, ENDLESS, firstRoute, legsOf, lengthOf, MAX_STAY, MAX_STRAY, MIN_STAY, newStop, onSong, planRoute, quickStop, readRoute, spotAt, starts, stopAt, writeRoute, type Leg, type Quick, type Route, type Settings, type Spot, type Stop } from './route';
@@ -27,7 +27,7 @@ const readPrefs = (): Prefs => { const p = read(PREFS) as Record<string, unknown
 /** Sliders that belong to the device or the engine, never to a world. */
 const GLOBAL = new Set<string>(['master', 'toneMood', 'scaleKey', 'evolveKeys']);
 const clean = (p: Settings): Settings => Object.fromEntries(Object.entries(p).filter(([k, v]) => !GLOBAL.has(k) && k in DEFAULT_PARAMS && typeof v === typeof DEFAULT_PARAMS[k as keyof SynthParams]));
-const STRUCK = new Set<Role>(['pulse', 'line', 'chords']);
+const STRUCK = new Set<Role>(['pulse', 'run', 'line', 'chords', 'hand']);
 export const MAX_OWN = 30;
 /** Changes when the map is laid out anew, so the listener's worlds find their places again. */
 const LAYOUT = 1 + JSON.stringify(layout).length + Object.values(layout.songs).reduce((a, p, i) => a + p[0] * (i + 1) + p[1] * (i + 3), 0);
@@ -119,8 +119,8 @@ export class Session {
     this.read = version;
     this.laid = mark;
     if (same) { this.land = this.land.over(chords); return; }
-    const { route, legs } = this, music = musicOf(played);
-    this.land = new Land(parts, (t) => { const p = spotAt(route, legs, t); return biomeAt(p.x, p.y); }, music, chords);
+    const { route, legs } = this, play = playOf(played);
+    this.land = new Land(parts, (t) => { const p = spotAt(route, legs, t); return biomeAt(p.x, p.y); }, play, chords);
     this.lights = [];
   }
   /** The harmony now, and the ones after it. */

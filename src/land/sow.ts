@@ -6,7 +6,7 @@ import { WORLDS } from '../audio/worlds';
 
 export type Kind = 'grass' | 'wheat' | 'reeds' | 'shrub' | 'flowers' | 'stone' | 'round' | 'pine' | 'cypress' | 'poplar' | 'bare' | 'fern' | 'house' | 'chapel' | 'fence' | 'lamp' | 'stones' | 'pool' | 'mushrooms';
 /** `t` is its moment of the evening, `hill` 0 the nearest. */
-export interface Thing { key: string; t: number; hill: number; kind: Kind; size: number; seed: number }
+export interface Thing { key: string; t: number; hill: number; kind: Kind; size: number; seed: number; wide: number }
 
 type Kit = { low: Kind[]; tree: Kind[]; rare: Kind[] };
 const KITS: Record<string, Kit> = {
@@ -25,8 +25,17 @@ export const hash = (a: number, b = 0): number => { const s = Math.sin(a * 127.1
 const noise = (x: number, s: number): number => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i, s) * (1 - u) + hash(i + 1, s) * u; };
 const EVERY = [3.2, 2.5, 2.2];
 
+/** The furthest a thing moves when it settles. */
+export const NUDGE = 1.4;
+/** A thing settles where the ground is most level close by. */
+export function settle(q: Thing, pitch: (voice: number, t: number) => number): Thing {
+  let best = q.t, flat = Infinity;
+  for (const d of [0, -NUDGE / 2, NUDGE / 2, -NUDGE, NUDGE]) { const f = Math.abs(pitch(q.hill, q.t + d + q.wide / 2) - pitch(q.hill, q.t + d - q.wide / 2)) + Math.abs(d) * 0.08; if (f < flat) { flat = f; best = q.t + d; } }
+  return { ...q, t: best };
+}
+
 /** Plants one stretch, from `from` to `to`. Groves and clearings take turns; a house or a pool is a rare sight. */
-export function sow(group: string, seed: number, from: number, to: number, biome: (t: number) => number[], pitch: (voice: number, t: number) => number): Thing[] {
+export function sow(group: string, seed: number, from: number, to: number, biome: (t: number) => number[]): Thing[] {
   const out: Thing[] = [];
   for (let hill = 0; hill < 3; hill++) {
     const s0 = (seed % 9973) + hill * 131;
@@ -41,10 +50,7 @@ export function sow(group: string, seed: number, from: number, to: number, biome
       const kit = KIT[i], pick = (l: Kind[]) => l[Math.floor(r(6) * l.length)];
       let kind: Kind, wide = 1.1;
       if (t - from > rare && hill < 2) { kind = pick(kit.rare); wide = 2.4; rare = t - from + 45 + 60 * r(7); } else kind = r(8) < 0.12 + 0.42 * grove ? pick(kit.tree) : pick(kit.low);
-      // it settles where the ground is most level close by
-      let best = t, flat = Infinity;
-      for (const d of [0, -0.7, 0.7, -1.4, 1.4]) { const f = Math.abs(pitch(hill, t + d + wide / 2) - pitch(hill, t + d - wide / 2)) + Math.abs(d) * 0.08; if (f < flat) { flat = f; best = t + d; } }
-      out.push({ key: `${group}.${hill}.${n}`, t: best, hill, kind, size: 0.75 + 0.5 * r(9), seed: r(10) });
+      out.push({ key: `${group}.${hill}.${n}`, t, hill, kind, size: 0.75 + 0.5 * r(9), seed: r(10), wide });
     }
   }
   return out.sort((a, b) => a.t - b.t);

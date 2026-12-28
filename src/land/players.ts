@@ -1,6 +1,6 @@
 /**
- * Who plays, how loud and in what way, at any moment of the evening. The land draws it as four hills.
- * All of it is written before a note sounds: which parts take turns, their levels, and the harmonies.
+ * Who plays and how loud, at any moment of the evening. The land draws it as four hills.
+ * All of it is known before a note sounds: which parts take turns, and what they will play (heard.ts).
  */
 import type { Moment } from '../audio/core/conductor';
 import type { Instrument, Layer } from '../audio/core/model';
@@ -8,13 +8,11 @@ import { DEFAULT_PARAMS } from '../audio/params';
 import { finishAt, Route, type RouteStop } from '../audio/route';
 import type { VoiceKey } from '../audio/types';
 import { FAMILY } from '../audio/core/model';
-import { hash } from './sow';
-import { placeOf, type Score } from './score';
+import { hear, type Heard } from './heard';
 
 /** The hills from near to far: the bass, the warm held middle, what is struck or plucked, and the high held sounds. */
 export const HILLS = 4;
-const HELD = new Set<Layer['role']>(['pad', 'drone']);
-const STRUCK = new Set<Layer['role']>(['pulse', 'run', 'chords', 'line', 'roll']);
+const STRUCK = new Set<Layer['role']>(['pulse', 'run', 'chords', 'line', 'roll', 'hand']);
 export function hillOf(l: Pick<Layer, 'role' | 'lo' | 'hi'>): number {
   if (l.role === 'bass' || l.role === 'hits') return 0;
   if (STRUCK.has(l.role)) return 2;
@@ -29,18 +27,22 @@ const NAMES: Record<Instrument, string> = {
 const SYNTH: Record<string, string> = { pipe: 'Pipe', hum: 'Hum', bell: 'Bells', deep: 'Deep hum', reed: 'Reed', voice: 'Voice', run: 'Synth' };
 const nameOf = (l: Layer): string => (l.inst === 'synth' ? SYNTH[l.id.split('-')[1]] : undefined) ?? NAMES[l.inst];
 
+/** The room the music sounds in, each 0..1: how big it is, how long it echoes, how much it shimmers, how much of it is heard. */
+export interface Room { big: number; long: number; shine: number; much: number }
+const unit = (v: number): number => Math.max(0, Math.min(1, v));
+export const roomOf = ({ size, decay, shimmer, level }: Moment['space']): Room => ({ big: unit((size - 0.45) / 1.05), long: unit(Math.log2(decay / 1.7) / 3), shine: unit(shimmer / 0.24), much: unit(1 + level / 16) });
+
 /** The one heard most on a hill. */
 export interface Player { name: string; icon: VoiceKey }
-interface Band { loud: number; who: Player | null; quick: number; wave: number; move: number }
-const NONE: Band = { loud: 0, who: null, quick: 0, wave: 12, move: 0.5 };
 
-const GRID = 4, DEEP = 32;
+const GRID = 4;
 /** Where a hill lies when nothing plays on it, and how high it can rise. */
-const BASE = [35, 44.5, 54, 62.5], RISE = [14, 14, 11.5, 11];
-/** Harmonies that pass quickly share a wave, so a hill is never shorter than this many seconds. */
-const SHORT = [14, 18, 9, 18];
-/** A hill answers a new harmony a little after the one before it, so they never all dip at once. */
-const LAG = [0, 2.4, 0.9, 4.2];
+const BASE = [35, 44.5, 54, 62.5], RISE = [14, 13.5, 12, 11];
+/** A bell curve of weights, `wide` seconds to each side of its middle. */
+const bell = (wide: number): number[] => { const n = Math.ceil(wide * 2.4); return Array.from({ length: 2 * n + 1 }, (_, i) => Math.exp(-(((i - n) / wide) ** 2) / 2)); };
+/** What the ear takes in as one, and how long it remembers what was usual. */
+const EAR = bell(2.1), HABIT = bell(11);
+const over = (w: number[], i: number, f: (i: number) => number): number => { const n = w.length >> 1; let a = 0, s = 0; w.forEach((v, k) => { a += v * f(i + k - n); s += v; }); return a / s; };
 
 /** The written music at any time. Between two changes of part it stays the same, so each part is worked out once. */
 export function musicOf(stops: RouteStop[]): (t: number) => Moment {
@@ -56,93 +58,54 @@ export function musicOf(stops: RouteStop[]): (t: number) => Moment {
   };
 }
 
+/** The music of a route: what plays at a time, and how loud it will be heard. */
+export interface Play { moment: (t: number) => Moment; heard: Heard }
+export function playOf(stops: RouteStop[]): Play {
+  const moment = musicOf(stops);
+  return { moment, heard: hear(stops, moment, hillOf) };
+}
+
 export class Players {
-  private readonly seen = new Map<number, Band[]>();
-  private readonly of = new WeakMap<Moment, Band[]>();
-  /**
-   * Where the waves of each hill begin: at harmonies, counted afresh in every place so a change elsewhere
-   * never moves them. The bass begins one only when its note changes, and held sounds one for each breath.
-   */
-  private readonly starts: number[][] = SHORT.map(() => []);
-  constructor(private readonly moment: (t: number) => Moment, score: Score) {
-    const last = score.chords[score.chords.length - 1], end = last ? last.at + last.sec : 20;
-    this.starts.forEach((starts, hill) => {
-      let place = '', bass = -1;
-      for (const c of score.chords) {
-        const p = placeOf(c.uid), fresh = p !== place, breath = moment(c.at).breath;
-        const least = hill % 2 && breath && breath.depth >= 5 ? Math.max(SHORT[hill], breath.every * 0.8) : SHORT[hill];
-        if (fresh || (c.at - starts[starts.length - 1] >= least && (hill !== 0 || c.step.bass !== bass))) { starts.push(c.at); bass = c.step.bass; }
-        place = p;
-      }
-      starts.push(Math.max(end, (starts[starts.length - 1] ?? 0) + 1));
+  private readonly of = new WeakMap<Moment, Array<Player | null>>();
+  constructor(private readonly play: Play) {}
+
+  private readonly known: Array<Map<number, number>> = Array.from({ length: 4 * HILLS }, () => new Map());
+  private keep(what: number, hill: number, i: number, f: () => number): number { const m = this.known[what * HILLS + hill]; let v = m.get(i); if (v === undefined) m.set(i, v = f()); return v; }
+  private raw(k: number, i: number): number { return this.keep(0, k, i, () => this.play.heard.loud(k, i)); }
+  private now(k: number, i: number): number { return this.keep(1, k, i, () => over(EAR, i, (j) => this.raw(k, j))); }
+  private usual(k: number, i: number): number { return this.keep(2, k, i, () => over(HABIT, i, (j) => this.now(k, j))); }
+  /** The hill at a whole second, 0..1. */
+  private rise(k: number, i: number): number {
+    return this.keep(3, k, i, () => {
+      const slow = this.usual(k, i);
+      if (slow < 0.004) return slow;
+      // quiet swells are drawn larger than they are, so that music that hardly moves still has a shape: its own
+      const step = (j: number) => 10 * Math.log2((this.now(k, j) + 0.01) / (this.usual(k, j) + 0.01)), often = Math.sqrt(over(HABIT, i, (j) => step(j) ** 2));
+      const swell = Math.tanh(step(i) / Math.max(0.7, often) / 1.7) * 0.34 * Math.min(1, slow * 2.2);
+      return Math.max(0, 0.72 * slow + swell + 0.45 * (this.now(k, i) - slow));
     });
   }
-  /** The stretch of music a moment lies in, on one hill. */
-  private phrase(hill: number, t: number): { at: number; sec: number } {
-    const starts = this.starts[hill];
-    let a = 0, b = starts.length - 2;
-    while (a < b) { const m = (a + b + 1) >> 1; if (starts[m] <= t) a = m; else b = m - 1; }
-    return { at: starts[a] ?? 0, sec: Math.max(1, (starts[a + 1] ?? 1) - (starts[a] ?? 0)) };
-  }
-  /** The same players over other harmonies. */
-  over(score: Score): Players { return new Players(this.moment, score); }
-
-  private bands(i: number): Band[] {
-    let b = this.seen.get(i);
-    if (b) return b;
-    const m = this.moment(Math.max(0, i * GRID));
-    b = this.of.get(m);
+  /** 0 = silent, 1 = as loud as this place gets. */
+  loud(hill: number, t: number): number { const i = Math.floor(t), f = t - i; return this.now(hill, i) * (1 - f) + this.now(hill, i + 1) * f; }
+  /** The room at a time. It belongs to the place, so it stays the same until the music moves on. */
+  room(t: number): Room { return roomOf(this.play.moment(Math.max(0, t)).space); }
+  /** Who is heard most on a hill, or nobody. */
+  who(hill: number, t: number): Player | null {
+    const m = this.play.moment(Math.max(0, Math.round(t / GRID) * GRID));
+    let b = this.of.get(m);
     if (!b) {
-      const list: Array<Layer[]> = [[], [], [], []];
-      let top = -60;
-      for (const l of m.layers) if (l.role !== 'air' && l.level > -60) { list[hillOf(l)].push(l); top = Math.max(top, l.level); }
-      const full = (top - 3) / 2; // half against what else plays, half for what it is
-      const breath = m.breath && m.breath.depth >= 5 ? m.breath.every : 0;
-      b = list.map((ls) => {
-        if (!ls.length) return NONE;
-        const amp = (l: Layer) => 10 ** (l.level / 20), sum = ls.reduce((a, l) => a + amp(l), 0), lead = ls.reduce((a, l) => (l.level > a.level ? l : a));
-        const db = 10 * Math.log10(ls.reduce((a, l) => a + amp(l) ** 2, 0)), of = (f: (l: Layer) => number) => ls.reduce((a, l) => a + amp(l) * f(l), 0) / sum;
-        return {
-          loud: Math.max(0, Math.min(1, 1 - (full - db) / DEEP)), who: { name: nameOf(lead), icon: FAMILY[lead.inst] },
-          quick: of((l) => (l.role === 'pulse' || l.role === 'run' ? 1 : l.role === 'line' ? 0.7 : l.role === 'chords' ? 0.45 : l.role === 'hits' ? 0.5 : l.role === 'roll' ? 0.25 : 0)),
-          wave: of((l) => (HELD.has(l.role) ? breath || Math.max(16, Math.min(30, (l.every || 14) * 1.25)) : Math.max(8, Math.min(30, (l.every || 14) * 1.25)))),
-          // a drone lies almost level; what breathes, is bowed or struck rises and falls
-          move: of((l) => (HELD.has(l.role) ? (breath ? Math.min(0.7, 0.35 + m.breath!.depth / 50) : 0.4) : 0.7)),
-        };
+      const list = m.layers.filter((l) => l.role !== 'air' && l.level > -60), top = Math.max(-60, ...list.map((l) => l.level));
+      b = [0, 1, 2, 3].map((k) => {
+        const lead = list.filter((l) => hillOf(l) === k).reduce<Layer | null>((x, l) => (!x || l.level > x.level ? l : x), null);
+        return lead && lead.level > top - 30 ? { name: nameOf(lead), icon: FAMILY[lead.inst] } : null;
       });
       this.of.set(m, b);
     }
-    this.seen.set(i, b);
-    return b;
+    return b[hill];
   }
-  /** 0 = silent, 1 = as loud as it gets. Changes over several seconds. */
-  loud(hill: number, t: number): number {
-    const q = t / GRID, i = Math.floor(q);
-    let a = 0, n = 0;
-    for (let k = -1; k <= 2; k++) { const w = Math.max(0, 2 - Math.abs(q - i - k)); a += w * this.bands(i + k)[hill].loud; n += w; }
-    return a / n;
-  }
-  who(hill: number, t: number): Player | null { const b = this.bands(Math.round(t / GRID))[hill]; return b.loud > 0.12 ? b.who : null; }
-
-  /**
-   * The line of a hill. It is as high as its players are loud. The bass is struck and fades each time its
-   * note changes, held sounds lie nearly level or swell as slowly as they breathe, and quick notes ripple.
-   */
-  height(hill: number, time: number): number {
-    const t = time - LAG[hill], loud = this.loud(hill, time);
-    if (loud <= 0) return BASE[hill];
-    const { at, sec } = this.phrase(hill, t), u = Math.max(0, Math.min(1, (t - at) / sec)), b = this.bands(Math.round((at + sec / 2) / GRID))[hill], s0 = Math.round(at * 10) + hill * 53;
-    /** Waves of about `long` seconds, some tall and some low, each leaning a little. It rests at both ends. */
-    const waves = (long: number, vary: number, seed: number) => {
-      const n = Math.max(1, Math.round(sec / long)), x = u * n, k = Math.min(n - 1, Math.floor(x));
-      return (0.5 - 0.5 * Math.cos(2 * Math.PI * (x - k) ** (0.72 + 0.66 * hash(s0 + k * 3.1, seed + 1)))) * (1 - vary * hash(s0 + k * 3.1, seed));
-    };
-    let shape: number;
-    if (hill === 0) {
-      const up = Math.min(0.42, 3.4 / sec);
-      shape = (u < up ? 0.5 - 0.5 * Math.cos((Math.PI * u) / up) : (0.5 + 0.5 * Math.cos((Math.PI * (u - up)) / (1 - up))) ** 1.25) * (1 - 0.6 * hash(s0, 7));
-    } else shape = waves(b.wave, 0.62, 8);
-    if (hill === 2 && b.quick > 0.05) shape = shape * (1 - 0.4 * b.quick) + 0.4 * b.quick * waves(3.6 + 2 * hash(s0, 5), 0.7, 9);
-    return BASE[hill] + RISE[hill] * loud ** 1.2 * (1 - b.move + b.move * shape);
+  /** The line of a hill: as high as its instruments are heard, rising and sinking with them, and level where they are silent. */
+  height(hill: number, t: number): number {
+    const i = Math.floor(t), f = t - i, u = f * f * (3 - 2 * f);
+    return BASE[hill] + RISE[hill] * (this.rise(hill, i) * (1 - u) + this.rise(hill, i + 1) * u);
   }
 }

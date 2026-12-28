@@ -1,8 +1,7 @@
 /** The whole land of an evening: its hills, what stands on them and whose country it is, at any moment. */
 import { Score, type EveningChord } from './score';
-import type { Moment } from '../audio/core/conductor';
-import { Players } from './players';
-import { sow, type Thing } from './sow';
+import { Players, type Play } from './players';
+import { NUDGE, settle, sow, type Thing } from './sow';
 
 const STEP = 0.25, BEFORE = 120;
 /** A place the music goes to: when it is reached and left, how long the way there takes, and what decides its look. */
@@ -11,21 +10,23 @@ export interface Seen { thing: Thing; alpha: number }
 
 export class Land {
   readonly score: Score;
+  /** Each settles on its hill when it first comes into view, since only then its hill is worked out. */
   private readonly things: Thing[];
+  private readonly settled = new Map<Thing, Thing>();
   private readonly near = new Map<number, number[]>();
   readonly players: Players;
-  /** `moment` is the music as it is written at a time: which instruments play, and how loud. */
-  constructor(parts: Part[], private readonly country: (t: number) => number[], moment: (t: number) => Moment, chords: EveningChord[], like?: Land) {
+  /** `play` is the music as it is written: which instruments play at a time, and how loud. */
+  constructor(parts: Part[], private readonly country: (t: number) => number[], play: Play | null, chords: EveningChord[], like?: Land) {
     this.score = new Score(chords);
-    this.players = like ? like.players.over(this.score) : new Players(moment, this.score);
-    if (like) { this.things = like.things; return; }
+    this.players = like ? like.players : new Players(play!);
+    if (like) { this.things = like.things; this.settled = like.settled; return; }
     this.things = parts.flatMap((p, i) => {
       const next = parts[i + 1], from = p.at - p.cross / 2 - (i ? 0 : 60), to = next ? next.at - next.cross / 2 : p.leave + 150;
-      return sow(p.group, p.seed, from, to, (t) => this.biome(t), (v, t) => this.players.height(v, t));
+      return sow(p.group, p.seed, from, to, (t) => this.biome(t));
     }).sort((a, b) => a.t - b.t);
   }
   /** The same land over other harmonies: everything stays where it stands. */
-  over(chords: EveningChord[]): Land { return new Land([], this.country, () => { throw new Error('not asked'); }, chords, this); }
+  over(chords: EveningChord[]): Land { return new Land([], this.country, null, chords, this); }
   /** Whose country it is at a time, to the nearest two seconds. */
   biome(t: number): number[] {
     const k = Math.round(t / 2);
@@ -50,10 +51,15 @@ export class Land {
   }
   between(a: number, b: number): Thing[] {
     let lo = 0, hi = this.things.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (this.things[m].t < a) lo = m + 1; else hi = m; }
-    let e = lo;
-    while (e < this.things.length && this.things[e].t <= b) e++;
-    return this.things.slice(lo, e);
+    while (lo < hi) { const m = (lo + hi) >> 1; if (this.things[m].t < a - NUDGE) lo = m + 1; else hi = m; }
+    const out: Thing[] = [];
+    for (; lo < this.things.length && this.things[lo].t <= b + NUDGE; lo++) {
+      const q = this.things[lo];
+      let s = this.settled.get(q);
+      if (!s) this.settled.set(q, s = settle(q, this.pitch));
+      if (s.t >= a && s.t <= b) out.push(s);
+    }
+    return out;
   }
 }
 
