@@ -52,7 +52,7 @@ export const SONG_STUDIES: SongStudyDef[] = [
   study("study-lord-debussy", "lord-debussy", "Our Lord Debussy", "A Winged Victory for the Sullen", "The Undivided Five", "#d8be89",
     "Slow piano notes and bass, one every second and a half, with strings that rise behind them."),
   study("study-symphonie-pathetique", "symphonie-pathetique", "A Symphonie Pathetique", "A Winged Victory for the Sullen", "A Winged Victory for the Sullen", "#c9ad78",
-    "One low E flat held almost throughout, with organ, strings and horn changing colour above it."),
+    "A slow piano chord every five seconds, a single note after it, over one low E flat held almost throughout. Strings gather behind."),
   study("study-dont-bother", "dont-bother", "Don't Bother They're Here", "Stars of the Lid", "And Their Refinement of the Decline", "#c8a66a",
     "Horn and string swells about eight seconds long, warm and low, overlapping so there is never a gap."),
   study("study-broken-harbors", "broken-harbors", "Broken Harbors", "Stars of the Lid", "The Tired Sounds of Stars of the Lid", "#bfa06b",

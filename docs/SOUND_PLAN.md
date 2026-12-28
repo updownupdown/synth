@@ -184,10 +184,13 @@ the real recording instead of a smoothed spectrum.
 
 (First number `score.py`, second `second.py`, one performance each.)
 
+- **Instruments that are in the recording and were missed.** A Symphonie Pathetique has a slow piano from half a minute
+  in, and All Farewells Are Sudden a piano in its later parts. `heard.py` found the first by counting struck notes.
+
 `heard.py` scores only what James has pointed out by ear: how many notes begin, how fast and how loud, register,
 steps, swells, jumps in loudness, a low end that hits, clicks and roughness. It says in words what is furthest off,
 so read it first when a song sounds wrong. Furthest off on December 28: Atrus' Theme (too few notes), Catherine (James
-likes it, so leave it), A Symphonie Pathetique (too few struck notes) and Paris (too many notes at once).
+likes it, so leave it), and Paris (too many notes at once).
 
 Checks: `score.py` (one judge, used for tuning), `second.py` (another; no setting was fitted to it, but since build 48 it
 has been used to choose between versions of a song, so its gains since then count for less), `strikes.py` (how many
