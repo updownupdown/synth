@@ -30,6 +30,16 @@ const ladder = (classes: number[], lo: number, hi: number): number[] => {
 };
 
 /**
+ * One scale at a time: where the harmony holds a note from outside the scale, that note takes the place of its neighbour.
+ * Both together would let the tune crawl along in semitones.
+ */
+export const fitted = (scale: number[], tones: number[]): number[] => {
+  const t = new Set(tones.map((x) => mod(x)));
+  const out = [...t].filter((x) => !scale.some((y) => mod(y) === x));
+  return [...scale.map((x) => mod(x)).filter((x) => t.has(x) || !out.some((y) => mod(x - y) === 1 || mod(y - x) === 1)), ...out];
+};
+
+/**
  * Habits of a pianist's right hand, counted over many phrases of slow piano music: after a move of
  * -4..4 steps of the scale, how often each next move follows. A step up is mostly carried on or taken
  * back, a step down turns, and a leap comes back to where it left from.
@@ -90,6 +100,7 @@ export class Hand {
   private now = 0;
   private next = -1;
   private line: number | null = null;
+  private from: number | null = null;
   private start: number | null = null;
   private turn = 0;
   private swing: number;
@@ -103,6 +114,7 @@ export class Hand {
   }
 
   private figure(h: HandSpec, reach: Reach): Finger[] {
+    if (h.alone) return [{ slot: 0, band: 0, at: 0, bass: true, vel: 0.4, twin: false }, { slot: 0, band: 1, at: 0.6, bass: false, vel: 0.32, twin: false }];
     const r = this.rnd, out: Finger[] = [], octaves = reach.hi - reach.lo >= 19 && r() < 0.5;
     let way = r() < 0.5 ? 1 : -1, at = 0.2 + 0.3 * r(), lows = 0;
     for (let slot = 0; slot < h.slots; slot++) {
@@ -179,6 +191,7 @@ export class Hand {
     const arc = 0.9 + 0.1 * Math.sin(this.swing + this.turn * 0.9), quiet = speaking.length > 0, struck = new Map<number, number[]>();
     const thin = !quiet && this.turn % 5 === 4 && r() < 0.5; // now and then only the first half is played
     for (const f of this.fingers) {
+      if (h.alone && t0 - c.t > 0.05) continue; // only where the harmony turns
       if (!f.bass && r() > h.keep - (quiet && f.band === 2 ? 0.45 : 0)) continue;
       if (thin && f.slot >= h.slots / 2) continue;
       const [lo, hi] = bands[f.band];
@@ -201,7 +214,7 @@ export class Hand {
       if (f.twin && m + 12 <= reach.hi + 5) put(t + 0.012, m + 12, vel * 0.8, dur);
     }
     if (h.tune) {
-      const { lo, hi } = h.tune, all = ladder([...c.scale, ...tones], lo - 3, hi + 3), chord = ladder(tones, lo - 3, hi + 3), rest = ladder([c.bass, ...c.notes.filter((n) => [3, 4, 7].includes(mod(n - c.bass)))], lo - 3, hi + 3);
+      const { lo, hi } = h.tune, all = ladder(fitted(c.scale, tones), lo - 3, hi + 3), chord = ladder(tones, lo - 3, hi + 3), rest = ladder([c.bass, ...c.notes.filter((n) => [3, 4, 7].includes(mod(n - c.bass)))], lo - 3, hi + 3);
       speaking.forEach((q, i) => {
         const s = q.s;
         let m: number;
@@ -225,6 +238,12 @@ export class Hand {
           else if (s.to === 'lean') { const goal = near(chord, m), up = all[Math.min(all.length - 1, all.indexOf(goal) + 1)]; m = up; } // it leans on the chord from above and the next note lets go
           else if (s.move !== 0 && s.gap > 1) { const c1 = near(chord, m); if (c1 !== this.line && Math.abs(c1 - m) <= 2) m = c1; } // where it stays longer it belongs to the chord
         }
+        // two semitones on end the same way sound like a slide, not like a tune: the second one goes on to the next note
+        if (this.line !== null && this.from !== null && s.first === null && Math.abs(m - this.line) === 1 && m - this.line === this.line - this.from) {
+          const on = all[all.indexOf(near(all, m)) + (m > this.line ? 1 : -1)];
+          if (on !== undefined) m = on;
+        }
+        this.from = s.first === null ? this.line : null;
         this.line = m;
         const t = t0 + when[q.u] + 0.012 + 0.014 * r();
         if (t < from - 0.02) return;

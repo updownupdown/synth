@@ -9,7 +9,7 @@
 import { mulberry, type HeldInstrument, type Instrument, type StruckInstrument } from './model';
 import {
   BOWED_VIBE_ZONES, CELLO_ZONES, CHIME_ZONES, CLARINET_ZONES, EGUITAR_ZONES, GLASS_ZONES, GLOCK_ZONES,
-  HARMONIUM_ZONES, HARP_ZONES, HORN_ZONES, MARIMBA_ZONES, PIANO_ZONES, REED_ZONES, type SampleZone,
+  HARMONIUM_ZONES, HARP_ZONES, HORN_ZONES, MARIMBA_ZONES, DAMPERS, PIANO_ZONES, REED_ZONES, type SampleZone,
   STEELPAN_ZONES, VIBE_ZONES, VIOLA_ZONES, VIOLIN_ZONES, XYLO_ZONES,
 } from '../samples';
 
@@ -71,7 +71,8 @@ const MADE_NOTES = [24, 29, 34, 39, 44, 49, 54, 59, 64, 69, 74, 79, 84, 90];
 /** Recordings an instrument needs before it can play. */
 export function filesFor(inst: Instrument): string[] {
   const zones = (HELD_ZONES as Record<string, SampleZone[]>)[inst] ?? (STRUCK_ZONES as Record<string, SampleZone[]>)[inst];
-  return zones ? zones.map((z) => z.file) : [];
+  const files = zones ? zones.map((z) => z.file) : [];
+  return inst === 'piano' ? [...files, ...DAMPERS] : files;
 }
 
 const TURNS = new Map<number, { cos: Float64Array; sin: Float64Array }>();
@@ -288,6 +289,11 @@ function rmsOf(x: Float32Array, a: number, b: number): number {
   return Math.sqrt(e / Math.max(1, hi - lo));
 }
 
+/** The pitch that marks a noise of the instrument itself, which no note may pick. */
+export const DAMPER = -1000;
+/** dB per semitone above middle C by which the felt piano gets quieter. */
+const SOFT_TOP = 0.45;
+
 export function struckFromClip(clip: Clip, midi: number, seed: number): StruckTable {
   const r = clip.rate;
   // Find the strike so every note starts on time, and even out the level between recordings.
@@ -378,5 +384,17 @@ export function buildInstrument(inst: Instrument, clips: Map<string, Clip>, rate
     if (!clip) return;
     out.push(held ? (PLAYED.has(inst) ? playedFromClip : heldFromClip)(clip, z.midi, 100 + i) : struckFromClip(clip, z.midi, 500 + i));
   });
+  if (inst === 'piano') {
+    // a soft hand: the higher the note, the lighter the strike
+    for (const z of out as StruckTable[]) {
+      const g = Math.pow(10, -SOFT_TOP * Math.max(0, z.midi - 60) / 20);
+      for (let i = 0; i < z.left.length; i++) { z.left[i] *= g; z.right[i] *= g; }
+      z.tailGain *= g;
+    }
+  }
+  if (inst === 'piano') for (const f of DAMPERS) {
+    const clip = clips.get(f);
+    if (clip) out.push({ ...struckFromClip(clip, 60, 1), midi: DAMPER, tail: null });
+  }
   return out;
 }

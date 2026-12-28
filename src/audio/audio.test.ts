@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { blend, Conductor, momentOf, perform, pickChord, type Command, type Moment, type PlannedChord } from './core/conductor';
 import { FAMILY, HELD, type Instrument, type Layer, type Note } from './core/model';
 import { BLOCK, SLOTS, SynthCore } from './core/synth';
-import { filesFor, heldFromClip, madeHeld, struckFromClip, TABLE_SIZE } from './core/tables';
+import { buildInstrument, DAMPER, filesFor, heldFromClip, madeHeld, struckFromClip, TABLE_SIZE } from './core/tables';
 import { Director } from './director';
 import { describeChord } from './engine-view';
 import { writeEvening } from './evening';
@@ -75,6 +75,14 @@ describe('songs', () => {
   });
   it('only uses recordings that are bundled', () => {
     for (const inst of Object.keys(FAMILY) as Instrument[]) for (const f of filesFor(inst)) expect(BUNDLED.has(f), f).toBe(true);
+  });
+  it('gives the felt piano a recording within two semitones of every note it plays, and never a damper', () => {
+    const zones = filesFor('piano').map((f) => +(/felt_(\d+)/.exec(f)?.[1] ?? NaN)).filter(Number.isFinite);
+    for (let m = 28; m <= 90; m++) expect(Math.min(...zones.map((z) => Math.abs(z - m)))).toBeLessThanOrEqual(2);
+    const ring = Float32Array.from({ length: 22050 }, (_, i) => Math.sin(i / 20) * Math.exp(-i / 6000));
+    const tables = buildInstrument('piano', new Map(filesFor('piano').map((f) => [f, { rate: 44100, left: ring, right: ring }])));
+    expect(tables.filter((t) => t.midi === DAMPER).length).toBe(2);
+    expect(tables[0].midi).toBeGreaterThan(0);
   });
   it('builds every world from songs that exist', () => {
     for (const w of WORLDS) for (const r of w.recipes) {

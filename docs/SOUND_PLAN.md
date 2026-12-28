@@ -190,9 +190,30 @@ the real recording instead of a smoothed spectrum.
 - **Strings that switched on and off.** Every swell ended with its chord, all voices together, with a gap before the next
   stroke. `gaps.py` plays each held part alone and found it in 12 songs. `Layer.legato` gives every voice its own bow:
   strokes keep their length, last across chords their note belongs to, and the next begins before the last is gone.
-  A bow never starts just before a change it can't survive (that made stubs of notes). Parts of such songs also turn
-  into each other over 9 seconds instead of 3.5. The scores fell a little in Puppet, Bless This Morning Year and
-  Sometimes; it stays because James named the fault.
+  A bow never starts just before a change it can't survive (that made stubs of notes). The scores fell a little in Puppet and Sometimes; it stays because James named the fault.
+
+- **A piano that sounded cheap.** Measured note by note (new notes only, overtones against their own fundamental), the
+  pianos in the recordings all fall by about 18 dB per octave of overtones, low notes as much as high ones, and the notes
+  around middle C are the loudest. Our upright's low notes had second and third overtones 10 to 25 dB louder than the
+  note itself, only nine notes were recorded, and a tape EQ of up to 14 dB hid it. `tools/sound/felt.py` now makes the
+  piano from 16 recorded notes of the same CC0 upright (VSCO 2 CE): each voiced overtone by overtone to that slope, its
+  ring evened most of the way (the beating of its strings stays), its own knock put back 24 dB under the note, and the
+  faint answer of the open strings added. The engine plays higher notes lighter and lets the dampers be heard when a
+  chord lets go. It is 0.9 MB, the old one was 1.7.
+- **A space that would not hold still.** `tint.py` used to match the tone and loudness of every part of a song to the same
+  part of its recording, so tone controls moved by up to 13 dB and levels by up to 15 at each change of part. James heard
+  it as the room coming and going, and as "huge volume shifts". Now one tone holds for the whole song, a part may lean
+  1.2 dB from it, the softest and loudest part lie 3.5 dB apart, and every change of part takes 9 seconds. The likeness
+  scores fall a little by this, because the recordings do change. It stays because James asked for it.
+- **They Will Shade Us and Pei, rebuilt over minutes.** The first is one low piano strike every 3.5 s stepping down a
+  scale, held strings above, a slow string line from two minutes in, and high violins at the top of the arch; the piano
+  and harp runs are gone. The second goes in rounds of half a minute that begin on a bare fifth and fill from below.
+
+- **Paris, corrected** (the composition study's version 4). Chords hold only what the low and inner notes play, a part
+  changes where its round comes home, and the tune keeps to one scale. James: "much better; some moments are quite good".
+  James asked for less reverb, so its room went from 5.7 s to 3.2 s, which is also nearer to how fast the recording fades.
+
+`nudge.py` makes small bounded corrections (room, one tone, balance) that both judges together prefer.
 
 `heard.py` scores only what James has pointed out by ear: how many notes begin, how fast and how loud, register,
 steps, swells, jumps in loudness, a low end that hits, clicks and roughness. It says in words what is furthest off,

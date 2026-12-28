@@ -44,7 +44,7 @@ const study = (id: string, song: string, title: string, artist: string, album: s
   const { tonic, scale } = s.harmony;
   return {
     id, title, artist, album, accent, about, song: s, key: keyName(tonic, scale.map((n) => (n + tonic) % 12)),
-    sections: s.scenes.map((c) => ({ name: c.name, sec: Math.max(40, Math.min(150, c.dur)) })),
+    sections: s.scenes.map((c) => ({ name: c.name, sec: c.exact ? c.dur : Math.max(40, Math.min(150, c.dur)) })),
   };
 };
 

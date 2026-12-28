@@ -31,6 +31,8 @@ export interface HandSpec {
   soft?: number;
   /** How freely time bends, 0 = strictly even. */
   free: number;
+  /** The tune by itself: below it only a low note where the harmony turns. */
+  alone?: boolean;
   /** The tune: its range, the part of the time it is heard, and how many notes an idea has. */
   tune?: { lo: number; hi: number; share: number; notes: [number, number] };
 }
@@ -188,6 +190,8 @@ export interface Scene {
   name: string;
   /** Seconds the scene lasts when a song plays through. */
   dur: number;
+  /** Keep to `dur` even when it is short, because it is one round of the harmonies. */
+  exact?: boolean;
   /** Layer ids that sound here, with a level offset in dB. */
   on: Record<string, number>;
   /** Tone of this part against the rest of the song, dB in the six tone bands. */

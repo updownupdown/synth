@@ -37,7 +37,7 @@ function cost(m: Moment): { load: number; worst: number; bytes: number } {
 const budget = (BLOCK / RATE) * 1000;
 const rows = songs.map((s) => ({ name: s.id, ...cost(momentOf(s, 1)) }));
 const three = (a: number, b: number, c: number) => ({ name: `${songs[a].id} + ${songs[b].id} + ${songs[c].id}`, ...cost(blend([momentOf(songs[a], 2), momentOf(songs[b], 2), momentOf(songs[c], 2)], [0.4, 0.3, 0.3])) });
-rows.push(three(6, 13, 28), three(3, 31, 32), three(30, 29, 9));
+rows.push(three(6, 13, 28), three(3, 30, 31), three(29, 28, 9));
 rows.sort((a, b) => b.load - a.load);
 for (const r of rows.slice(0, 8)) console.log(`${r.load.toFixed(1)}% of a core, longest block ${r.worst.toFixed(2)} of ${budget.toFixed(2)} ms, ${(r.bytes / 1e6).toFixed(0)} MB: ${r.name}`);
 console.log(`median ${rows[rows.length >> 1].load.toFixed(1)}%`);

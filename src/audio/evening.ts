@@ -15,6 +15,11 @@ export interface EveningChord extends PlannedChord {
   tag: string;
 }
 
+/** A round longer than this may be left in the middle. */
+const PATIENCE = 75;
+/** A round is a list of harmonies that always follow one another in that order and close on the last. */
+const isRound = (h: Harmony): boolean => !!h.loop && h.chords.length > 1 && h.chords.every((c, i) => (c.to?.[(i + 1) % h.chords.length] ?? 0) > 0.99);
+const roundOf = (m: Moment): number => m.harmony.chords.reduce((s, c) => s + (c.sec ?? 0), 0);
 const mod = (a: number): number => ((a % 12) + 12) % 12;
 
 function spell(m: Moment, h: Harmony, pick: number, t: number, dur: number, id: number, tag: string): EveningChord {
@@ -57,9 +62,19 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
     const next = route.stops[i + 1] ? route.span(i + 1) : null;
     const stopAt = next ? next.arrive - next.cross / 2 : end + after;
     let t = arrive;
+    let m: Moment | null = null;
+    let since = arrive;
     for (let n = 0; t < stopAt - 0.05 && n < 20000; n++) {
-      const m = at(Math.min(t, leave - 0.01));
-      const pick = pickChord(m.harmony.chords, last < m.harmony.chords.length ? last : -1, rnd);
+      // a song kept to its round changes part where the round comes home, not in the middle of it
+      const here = at(Math.min(t, leave - 0.01));
+      let want = here;
+      if (m && isRound(m.harmony) && last >= 0) {
+        if (last < m.harmony.chords.length - 1) { if (t - since <= PATIENCE) want = m; } // in the middle of it
+        else want = at(Math.min(t + 0.45 * roundOf(m), leave - 0.01)); // home: go on now if the next part is near
+      }
+      if (want !== m) { m = want; if (isRound(m.harmony)) last = -1; }
+      if (last < 0 || (last === m.harmony.chords.length - 1)) since = t;
+      const pick = last < 0 && isRound(m.harmony) ? 0 : pickChord(m.harmony.chords, last < m.harmony.chords.length ? last : -1, rnd);
       const dur = holdOf(m, pick, rnd);
       last = pick;
       let d = Math.min(dur, stopAt - t);

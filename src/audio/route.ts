@@ -4,6 +4,7 @@
  * so a session keeps travelling with the screen off. Pure and repeatable.
  */
 import { blend, momentOf, type Moment } from './core/conductor';
+import type { Scene } from './core/model';
 import { currentMix, songById } from './studies';
 import { paramsOf, reshape, type Touched } from './shape';
 import type { SynthParams } from './types';
@@ -65,7 +66,7 @@ export function tidyMix(mix: Mix): Mix {
   return Object.fromEntries(kept.map(([id, v]) => [id, v / total]));
 }
 
-const sceneSec = (dur: number): number => Math.max(40, Math.min(150, dur));
+const sceneSec = (s: Scene): number => (s.exact ? Math.max(20, s.dur) : Math.max(40, Math.min(150, s.dur)));
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 const ease = (p: number): number => p * p * (3 - 2 * p);
 
@@ -147,7 +148,7 @@ export class Route {
     const s = songById(id).scenes;
     let k = first;
     for (let guard = 0; guard < 5000 && s.length > 1; guard++) {
-      const d = sceneSec(s[k].dur);
+      const d = sceneSec(s[k]);
       if (age < d) break;
       age -= d;
       k = k + 1 < s.length ? k + 1 : 1;
@@ -207,8 +208,8 @@ export class Route {
       if (ids.length === 1) {
         const s = songById(ids[0]).scenes;
         const first = i === 0 ? this.scenes[ids[0]] ?? 0 : 0;
-        const round = s.length > 1 ? s.slice(1).reduce((n, c) => n + sceneSec(c.dur), 0) : TURN;
-        const lead = s.slice(first, Math.max(first, 1)).concat(first > 0 ? s.slice(first) : []).reduce((n, c) => n + sceneSec(c.dur), 0);
+        const round = s.length > 1 ? s.slice(1).reduce((n, c) => n + sceneSec(c), 0) : TURN;
+        const lead = s.slice(first, Math.max(first, 1)).concat(first > 0 ? s.slice(first) : []).reduce((n, c) => n + sceneSec(c), 0);
         if (!next) {
           // far enough round that the pattern has settled, then once more
           const settled = leg.arrive + (s.length > 1 ? lead : TURN);
@@ -216,15 +217,13 @@ export class Route {
           loop = { from: base, to: base + round };
           end = loop.to;
         }
-        // strings that are held should not seem to start or stop there
-        const turn = songById(ids[0]).layers.some((l) => l.legato) ? 9 : 3.5;
         let t = leg.arrive;
         let k = first;
         for (let guard = 0; guard < 5000 && s.length > 1; guard++) {
-          t += sceneSec(s[k].dur);
+          t += sceneSec(s[k]);
           k = k + 1 < s.length ? k + 1 : 1;
           if (t > end + 0.01 || (next && t >= end)) break;
-          add(t, turn); // from one part of the song to the next
+          add(t, 9); // from one part of the song to the next, too slowly to hear as a change of volume
         }
       } else {
         const start = leg.arrive;

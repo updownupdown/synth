@@ -3,7 +3,7 @@
  *
  * All 103 bundled samples are strictly permissive Public Domain / CC0-1.0,
  * 320kbps CBR 44.1kHz stereo, 28–32Hz subsonic high-passed, peak-balanced, and DFT pitch-verified:
- *  - Knight Upright Piano (Player_vl1 pianissimo + Pedal/Release foley): Versilian VCSL (CC0-1.0)
+ *  - Felt piano: the VSCO-2-CE / VCSL Knight upright (CC0-1.0), every major third, re-voiced; key and damper noises: VCSL (CC0-1.0)
  *  - Chamber Cello, Viola & High Violin Sections (susvib v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Orchestral French Horn (MOHorn sus v1): Versilian Studios VSCO-2-CE (CC0-1.0)
  *  - Quiet Pipe Organ (Pedal & Manual 3): Versilian Studios VSCO-2-CE (CC0-1.0)
@@ -25,17 +25,11 @@ export interface SampleZone {
   loopEnd?: number;
 }
 
-export const PIANO_ZONES: SampleZone[] = [
-  { id: 'piano_a1', file: 'piano_a1.mp3', midi: 33 },
-  { id: 'piano_ds2', file: 'piano_ds2.mp3', midi: 39 },
-  { id: 'piano_a2', file: 'piano_a2.mp3', midi: 45 },
-  { id: 'piano_ds3', file: 'piano_ds3.mp3', midi: 51 },
-  { id: 'piano_a3', file: 'piano_a3.mp3', midi: 57 },
-  { id: 'piano_ds4', file: 'piano_ds4.mp3', midi: 63 },
-  { id: 'piano_a4', file: 'piano_a4.mp3', midi: 69 },
-  { id: 'piano_ds5', file: 'piano_ds5.mp3', midi: 75 },
-  { id: 'piano_a5', file: 'piano_a5.mp3', midi: 81 },
-];
+/** The upright, voiced as if felt lay over its hammers: `tools/sound/felt.py` makes it from the CC0 recordings. */
+export const PIANO_ZONES: SampleZone[] = [29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73, 77, 81, 85, 89]
+  .map((midi) => ({ id: `felt_${midi}`, file: `felt_${midi}.mp3`, midi }));
+/** Dampers coming back down on the strings. */
+export const DAMPERS = ['foley_rel_1.mp3', 'foley_rel_2.mp3'];
 
 export const CELLO_ZONES: SampleZone[] = [
   { id: 'cello_c2', file: 'cello_c2.mp3', midi: 36, loopStart: 0.7, loopEnd: 4.1 },

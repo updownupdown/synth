@@ -8,7 +8,7 @@
 import {
   dbToGain, HELD, mulberry, type Instrument, type Layer, type Note, type Phrase, type Space, type Tape,
 } from './model';
-import type { HeldTable, SoundTable, StruckTable } from './tables';
+import { DAMPER, type HeldTable, type SoundTable, type StruckTable } from './tables';
 
 export const BLOCK = 128;
 export const SLOTS = 24;
@@ -123,6 +123,9 @@ class Slot {
   air = 1;
   waver = 0;
   energy = 0;
+  /** How strongly notes were ringing when the dampers came down on them, and when that last was heard. */
+  lift = 0;
+  lifted = 0;
   used = false;
 }
 
@@ -572,6 +575,21 @@ export class SynthCore {
     v.fall = Math.exp(-BLOCK / this.rate / Math.max(0.004, sec / 4.6));
   }
 
+  /** Felt settling back on the strings, far under the notes. */
+  private damp(s: Slot, slot: number): void {
+    const noises = (this.tables.get('piano') ?? []).filter((z) => z.midi === DAMPER);
+    if (!noises.length) return;
+    s.lifted = this.frame;
+    const v = this.voices.find((c) => c.kind === K.Off);
+    if (!v) return;
+    const k = noises[(this.rnd() * noises.length) | 0] as StruckTable;
+    this.start({ slot, midi: 60, vel: 0.1 * Math.min(1, 0.4 + s.lift), t: 0, dur: 0.5, attack: 0.004, release: 0.12 });
+    if (v.kind !== K.Struck) return;
+    v.data = k.left; v.dataR = k.right; v.pos = 1; v.tail = null;
+    v.inc = (k.rate / this.rate) * (0.85 + 0.3 * this.rnd());
+    v.midi = DAMPER;
+  }
+
   private start(n: Note): void {
     const s = this.slots[n.slot];
     const layer = s.layer;
@@ -640,7 +658,7 @@ export class SynthCore {
     else {
       v.env = Math.min(1, v.env + (v.rise * n) / BLOCK);
       v.hold -= n;
-      if (v.hold <= 0) v.releasing = true;
+      if (v.hold <= 0) { v.releasing = true; if (v.kind === K.Struck && s.inst === 'piano') s.lift = Math.max(s.lift, v.vel * Math.exp(-v.age * 0.35)); }
     }
     if (v.releasing && v.env < 1e-4) { v.kind = K.Off; return; }
     const shaped = v.releasing ? v.env : v.env * v.env * (3 - 2 * v.env);
@@ -879,6 +897,8 @@ export class SynthCore {
         this.render(v, s, 0, n);
       }
       if (!any) continue;
+      if (s.lift > 0.05 && this.frame - s.lifted > 0.2 * rate) this.damp(s, i);
+      s.lift = 0;
       const bow = s.bow.step();
       if (bow > 0.002) {
         const at = (this.rnd() * NOISE) | 0;
