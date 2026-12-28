@@ -51,7 +51,7 @@ export function RouteList({ onOpen, onAdd, onSaved }: { onOpen: (id: string) => 
         })}
       </ol>
       {asking ? (
-        <div className="ask" role="group" aria-label="Plan a new evening">
+        <div className="ask" ref={(el) => el?.scrollIntoView({ block: 'end' })} role="group" aria-label="Plan a new evening">
           <p>This replaces tonight’s stops. Save them first if you want them back.</p>
           <div className="row">
             <button type="button" className="btn main" onClick={() => { s.newEvening(true); setAsking(false); }}>Stay close by</button>

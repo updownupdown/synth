@@ -74,7 +74,7 @@ function Screens() {
   const s = useSession(), wide = useWide();
   const [tab, setTab] = useState<'map' | 'land'>('land'), [sound, setSound] = useState<SheetState>('closed'), [everywhere, setEverywhere] = useState(false), [section, setSection] = useState<'mix' | 'space' | 'app'>('mix');
   const [picked, setPicked] = useState<string | null>(null), [peek, setPeek] = useState<Point | null>(null), [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
-  const landBox = useRef<HTMLDivElement>(null), covered = useRef(0), [boxH, setBoxH] = useState(700);
+  const lastList = useRef<List>(null), landBox = useRef<HTMLDivElement>(null), covered = useRef(0), [boxH, setBoxH] = useState(700);
   useEffect(() => { const el = landBox.current; if (!el) return; const o = new ResizeObserver(() => setBoxH(el.clientHeight || 700)); o.observe(el); return () => o.disconnect(); }, [wide]);
 
   const half = Math.min(430, Math.round(boxH * 0.53));
@@ -144,7 +144,9 @@ function Screens() {
     </section>
   );
   const soundButton = <button type="button" className={`sound-button ${sound !== 'closed' ? 'on' : ''}`} aria-label="Sound" aria-expanded={sound !== 'closed'} onClick={() => setSound(sound !== 'closed' ? 'closed' : wide ? 'full' : 'half')}><Icon name="sliders" size={24} />{wide && <span>Sound</span>}<UpdateDot /></button>;
-  const lists = <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} half={null} title={list === 'saved' ? 'Saved evenings' : 'Add a stop'}>{list === 'saved' ? <SavedList onDone={() => setList(null)} /> : list === 'places' ? <PlaceList onAdded={added} /> : null}</Sheet>;
+  if (list) lastList.current = list; // a closing sheet keeps what it held until it is gone
+  const shown = list ?? lastList.current;
+  const lists = <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} half={null} title={shown === 'saved' ? 'Saved evenings' : 'Add a stop'}>{shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'places' ? <PlaceList onAdded={added} /> : null}</Sheet>;
 
   if (wide) {
     return (
