@@ -1,11 +1,11 @@
 /**
  * Renders music with the same core the app uses, faster than real time.
- * Reads one JSON job per line: { out, seed, warm, parts: [{ moment, sec }] } and writes raw
+ * Reads one JSON job per line: { out, seed, warm, parts: [{ moment, sec } or { blend, weights, sec }] } and writes raw
  * stereo 32-bit floats. Each part starts from silence and its first `warm` seconds are dropped.
  */
 import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
-import { Conductor, perform, type Moment } from '../../src/audio/core/conductor';
+import { blend, Conductor, perform, type Moment } from '../../src/audio/core/conductor';
 import { BLOCK, SynthCore } from '../../src/audio/core/synth';
 import { tablesFor } from './clips';
 
@@ -33,11 +33,11 @@ export function render(moment: Moment, sec: number, warm: number, seed: number, 
   return out;
 }
 
-interface Job { out: string; seed: number; warm: number; parts: Array<{ moment: Moment; sec: number }> }
+interface Job { out: string; seed: number; warm: number; parts: Array<{ moment?: Moment; blend?: Moment[]; weights?: number[]; sec: number }> }
 createInterface({ input: process.stdin }).on('line', (line) => {
   const job = JSON.parse(line) as Job;
   try {
-    const bufs = job.parts.map((p) => Buffer.from(render(p.moment, p.sec, job.warm, job.seed).buffer));
+    const bufs = job.parts.map((p) => Buffer.from(render(p.moment ?? blend(p.blend!, p.weights!), p.sec, job.warm, job.seed).buffer));
     writeFileSync(job.out, Buffer.concat(bufs));
     process.stdout.write('ok\n');
   } catch (e) { process.stdout.write(`error ${(e as Error).stack?.replace(/\n/g, ' ')}\n`); }

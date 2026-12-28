@@ -484,7 +484,7 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     const gw = group.map((g) => g.w / tot);
     const lin = (f: (l: Layer) => number) => mixLin(group.map((g) => f(g.l)), gw);
     const log = (f: (l: Layer) => number) => mixLog(group.map((g) => f(g.l)), gw);
-    const power = group.reduce((s, g) => s + Math.pow(g.w, 1.15) * Math.pow(dbToGain(g.l.level), 2), 0);
+    const power = group.reduce((s, g) => s + Math.pow(g.w, 1.6) * Math.pow(dbToGain(g.l.level), 2), 0);
     layers.push({
       ...top, level: 10 * Math.log10(power + 1e-12), lo: Math.round(lin((l) => l.lo)), hi: Math.round(lin((l) => l.hi)), voices: Math.round(lin((l) => l.voices)),
       every: top.every ? log((l) => l.every || top.every) : 0, busy: lin((l) => l.busy), attack: log((l) => l.attack), release: log((l) => l.release),
