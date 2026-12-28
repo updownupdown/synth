@@ -103,6 +103,12 @@ class Slot {
   readonly drive = new Glide(0);
   readonly colour = new Glide(0.5);
   open = 0;
+  /** Bellows: where the stroke is, how long this one takes, and the noise of the air. */
+  stroke = 0;
+  pace = 1;
+  airL = 0;
+  airR = 0;
+  hush = 0;
   /** Middle of its range as a note, and its gain from the shared breathing. */
   at = 60;
   air = 1;
@@ -554,7 +560,8 @@ export class SynthCore {
     }
     v ??= oldest;
     const inst = s.inst;
-    const hz = 440 * Math.pow(2, (n.midi - 69) / 12);
+    // the reeds of one note are never quite in tune with those of the next
+    const hz = 440 * Math.pow(2, (n.midi - 69 + (layer.pump ? (this.rnd() - 0.5) * 0.13 : 0)) / 12);
     v.slot = n.slot; v.midi = n.midi; v.vel = n.vel; v.born = this.frame; v.age = 0;
     v.env = 0; v.gain = 0; v.releasing = false; v.leaving = false;
     v.l1 = v.l2 = v.r1 = v.r2 = v.n1 = v.n2 = v.n3 = v.n4 = 0;
@@ -841,6 +848,31 @@ export class SynthCore {
         this.render(v, s, 0, n);
       }
       if (!any) continue;
+      const pump = s.layer?.pump;
+      if (pump) {
+        // in and out: the tone dips where the stroke turns, and the air is loudest between
+        const flow = (x: number) => Math.pow(Math.abs(Math.sin(TAU * x)), 0.6);
+        const f0 = flow(s.stroke);
+        s.stroke += n / rate / s.pace;
+        if (s.stroke >= 1) { s.stroke -= 1; s.pace = Math.max(0.3, pump.every * (0.96 + 0.08 * this.rnd())); }
+        const f1 = flow(s.stroke);
+        let sum = 0;
+        for (let j = 0; j < n; j++) sum += lb[j] * lb[j] + rb[j] * rb[j];
+        s.hush += (Math.sqrt(sum / (2 * n)) - s.hush) * (1 - Math.exp(-n / rate / 0.4));
+        const hiss = s.hush * dbToGain(pump.air) * 5;
+        const at = (this.rnd() * NOISE) | 0;
+        const kh = 1 - Math.exp((-TAU * 2600) / rate);
+        const kl = 1 - Math.exp((-TAU * 600) / rate);
+        for (let j = 0; j < n; j++) {
+          const f = f0 + ((f1 - f0) * j) / n;
+          const w = this.noise[(at + j) & (NOISE - 1)];
+          s.airL += kh * (w - s.airL);
+          s.airR += kl * (s.airL - s.airR);
+          const y = (s.airL - s.airR) * hiss * f;
+          const q = 1 - pump.give * (1 - f);
+          lb[j] = lb[j] * q + y; rb[j] = rb[j] * q + y * 0.8;
+        }
+      }
       const dry = Math.max(0, Math.min(1, 2 - room));
       const d = 1 + drive * 9;
       const und = 1 / (1 + drive * 4);

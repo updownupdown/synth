@@ -41,7 +41,7 @@ class Renderer:
 
 def moment(song, i):
     s = song['scenes'][i]
-    return {'harmony': {**song['harmony'], **s['harmony']}, 'space': song['space'], 'tape': song['tape'], **({'breath': song['breath']} if song.get('breath') else {}),
+    return {'harmony': {**song['harmony'], **s['harmony']}, 'space': song['space'], 'tape': {**song['tape'], 'eq': [a + b for a, b in zip((song['tape']['eq'] + [0])[:6], s['eq'])]} if s.get('eq') else song['tape'], **({'breath': song['breath']} if song.get('breath') else {}),
             'layers': [{**l, 'level': l['level'] + s['on'][l['id']]} for l in song['layers'] if s['on'].get(l['id'], -99) > -60]}
 
 
