@@ -4,6 +4,7 @@
  * strip changes, so the live app and the offline renderer perform identically.
  */
 import { Hand } from './hand';
+import type { Round } from './tune';
 import { dbToGain, mulberry, type Breath, type Chord, type Harmony, type Layer, type Note, type Phrase, type Song, type Space, type Tape } from './model';
 
 /** Everything that sounds at one place between the songs. */
@@ -29,6 +30,9 @@ export interface PlannedChord {
   tag?: string;
   /** Every pitch class that sounds while this harmony lasts, fixed layers included. */
   sounding: number[];
+  /** Where harmonies always come in the same order: all of them, a seed for what is made up over them, and which one this is. */
+  round?: Round & { seed: number };
+  pick?: number;
 }
 
 export type Command =
@@ -119,6 +123,20 @@ export function heardIn(m: Moment, c: Pick<PlannedChord, 'bass' | 'notes' | 'hom
   }
   if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(n);
   return [...out];
+}
+
+/** A round is a list of harmonies that always follow one another in that order and close on the last. */
+export const isRound = (h: Harmony): boolean => !!h.loop && h.chords.length > 1 && h.chords.every((c, i) => (c.to?.[(i + 1) % h.chords.length] ?? 0) > 0.99);
+const rounds = new WeakMap<Harmony, Round & { seed: number }>();
+/** The round a harmony belongs to, in sounding pitch classes. */
+export function roundOf(h: Harmony, seed: number): (Round & { seed: number }) | undefined {
+  if (!isRound(h)) return undefined;
+  const have = rounds.get(h);
+  if (have && have.seed === seed) return have;
+  const up = (n: number) => mod(n + h.tonic, 12);
+  const made = { seed, scale: h.scale.map(up), chords: h.chords.map((c) => ({ bass: up(c.bass), notes: c.notes.map(up), sec: c.sec ?? 6 })) };
+  rounds.set(h, made);
+  return made;
 }
 
 /** Chooses what follows harmony `last` (-1 = nothing yet): the song's usual order where it has one, else by weight. */
@@ -287,6 +305,7 @@ export class Conductor {
     const next = {
       id: ++this.chordId, t, dur, tonic: h.tonic, scale: h.scale.map((s) => mod(s + h.tonic, 12)),
       bass: mod(c.bass + h.tonic, 12), notes: c.notes.map((n) => mod(n + h.tonic, 12)), home: h.home.map((n) => mod(n + h.tonic, 12)),
+      round: roundOf(h, this.seed), pick,
     };
     this.plan.push({ ...next, sounding: heardIn(this.moment!, next) });
   }

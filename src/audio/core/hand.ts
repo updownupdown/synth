@@ -10,12 +10,14 @@
  * - near the end of a phrase both hands take a little time.
  */
 import type { HandSpec } from './model';
+import { tuneFor, type Round, type Sung } from './tune';
 
-export interface Under { t: number; dur: number; bass: number; notes: number[]; scale: number[] }
+/** `round` and `pick` are there when the harmonies always come in the same order: the whole round, and which one of it this is. */
+export interface Under { t: number; dur: number; bass: number; notes: number[]; scale: number[]; round?: Round & { seed: number }; pick?: number }
 export type Put = (t: number, midi: number, vel: number, dur: number) => void;
 export interface Reach { lo: number; hi: number }
 
-interface Finger { slot: number; band: number; at: number; bass: boolean; vel: number; twin: boolean }
+interface Finger { slot: number; band: number; at: number; bass: boolean; vel: number; twin: boolean; since?: number }
 /** A tune is stored as gaps (in units) and moves (in steps of the scale), never as pitches. */
 export interface Idea { gaps: number[]; moves: number[]; lean: number }
 interface Said { gap: number; move: number; to: 'near' | 'lean' | 'open' | 'home'; loud: number; first: number | null; last: boolean }
@@ -105,6 +107,9 @@ export class Hand {
   private turn = 0;
   private swing: number;
   private slots = 0;
+  /** How often the round has begun under this hand, and the harmony it was last counted on. */
+  private rounds = -1;
+  private counted = -1;
   constructor(private readonly rnd: () => number) { this.swing = rnd() * 6.28; }
 
   /** Seconds of one round of the figure under this chord: whole rounds always fill the chord. */
@@ -115,6 +120,7 @@ export class Hand {
 
   private figure(h: HandSpec, reach: Reach): Finger[] {
     if (h.alone) return [{ slot: 0, band: 0, at: 0, bass: true, vel: 0.4, twin: false }, { slot: 0, band: 1, at: 0.6, bass: false, vel: 0.32, twin: false }];
+    if (h.set) return h.set.map(([slot, band, at, since]) => ({ slot, band, at, bass: band === 0, vel: band === 0 ? 0.56 : slot % 4 === 0 ? 0.5 : 0.43, twin: false, since }));
     const r = this.rnd, out: Finger[] = [], octaves = reach.hi - reach.lo >= 19 && r() < 0.5;
     let way = r() < 0.5 ? 1 : -1, at = 0.2 + 0.3 * r(), lows = 0;
     for (let slot = 0; slot < h.slots; slot++) {
@@ -170,10 +176,12 @@ export class Hand {
   /** Writes one round of the figure under a chord. `from` leaves out what is already past. */
   write(h: HandSpec, reach: Reach, c: Under, t0: number, sec: number, from: number, put: Put): void {
     const r = this.rnd;
+    if (c.round && c.t !== this.counted) { if (c.pick === 0 || this.rounds < 0) this.rounds++; this.counted = c.t; }
     if (!this.fingers || this.slots !== h.slots) { this.fingers = this.figure(h, reach); this.slots = h.slots; }
     const slot = sec / h.slots, sub = h.tune ? Math.max(1, Math.round(slot / 0.3)) : 1, units = h.slots * sub, unit = sec / units;
     const speaking: Array<{ u: number; s: Said }> = [];
-    if (h.tune) {
+    const sung = h.tune?.round && c.round && c.pick !== undefined ? this.sing(h, c) : null;
+    if (h.tune && !sung) {
       if (this.next < 0) this.next = this.now + units * (1 + ((r() * 2) | 0));
       while (this.next < this.now + units) this.speak(h, unit);
       while (this.queue.length && this.queue[0].at < this.now + units) { const q = this.queue.shift()!; speaking.push({ u: q.at - this.now, s: q.s }); }
@@ -181,6 +189,7 @@ export class Hand {
     // time: even, but both hands linger where a phrase ends
     const w = Array.from({ length: units }, () => 1);
     for (const q of speaking) if (q.s.last) { w[Math.max(0, q.u - 1)] *= 1 + 0.12 * h.free; w[q.u] *= 1 + 0.27 * h.free; }
+    if (sung?.length && c.pick === c.round!.chords.length - 1 && t0 - c.t < 0.05) { w[0] *= 1 + 0.3 * h.free; if (units > 1) w[1] *= 1 + 0.15 * h.free; }
     for (let i = 0; i < units; i++) w[i] *= 1 + 0.035 * h.free * Math.sin(this.swing + (this.now + i) * 0.7);
     const sum = w.reduce((a, b) => a + b, 0), when = [0];
     for (const x of w) when.push(when[when.length - 1] + (x * sec) / sum);
@@ -188,9 +197,20 @@ export class Hand {
     const end = c.t + c.dur, tones = [c.bass, ...c.notes], third = (reach.hi - reach.lo) / 3;
     const close = reach.hi - reach.lo <= 16; // a small figure stays under one hand
     const bands: Array<[number, number]> = close ? [[reach.lo, reach.lo + 11], [reach.lo + 3, reach.hi], [reach.lo + 6, reach.hi]] : [[reach.lo, reach.lo + Math.max(11, third)], [reach.lo + Math.max(8, third * 0.9), reach.lo + Math.max(19, third * 2)], [reach.lo + Math.max(14, third * 1.8), Math.max(reach.hi, reach.lo + 24)]];
-    const arc = 0.9 + 0.1 * Math.sin(this.swing + this.turn * 0.9), quiet = speaking.length > 0, struck = new Map<number, number[]>();
-    const thin = !quiet && this.turn % 5 === 4 && r() < 0.5; // now and then only the first half is played
+    const arc = 0.9 + 0.1 * Math.sin(this.swing + this.turn * 0.9), quiet = speaking.length > 0 || !!sung?.length, struck = new Map<number, number[]>();
+    const thin = !quiet && !h.set && this.turn % 5 === 4 && r() < 0.5; // now and then only the first half is played
+    // a figure that is written out keeps its shape: every height in it gets a note of its own
+    const own = new Map<string, number>();
+    if (h.set) for (const band of [1, 2]) {
+      const lo = Math.max(48, bands[band][0]), hi = bands[band][1], pool = ladder(tones, lo, hi);
+      for (const at of [...new Set(this.fingers.filter((f) => f.band === band).map((f) => f.at))].sort((a, b) => a - b)) {
+        const left = pool.filter((q) => ![...own].some(([k, v]) => k.startsWith(`${band}:`) && v >= q));
+        if (left.length) own.set(`${band}:${at}`, near(left, lo + at * (hi - lo)));
+      }
+    }
     for (const f of this.fingers) {
+      if (f.since && f.since > Math.max(0, this.rounds)) continue; // the figure grows by a note when the round comes back
+      if (h.breathe && f.slot > 0 && c.round && c.pick === c.round.chords.length - 1 && t0 + sec > end - 0.1 && t0 - c.t > 0.05) continue; // home: the last turn is left to ring
       if (h.alone && t0 - c.t > 0.05) continue; // only where the harmony turns
       if (!f.bass && r() > h.keep - (quiet && f.band === 2 ? 0.45 : 0)) continue;
       if (thin && f.slot >= h.slots / 2) continue;
@@ -201,10 +221,10 @@ export class Hand {
         const fifth = root + (tones.some((n) => mod(n - c.bass) === 7) ? 7 : 12);
         m = f.at === 0 ? root : f.at < 1 ? fifth : root + 12;
       } else {
-        const have = struck.get(f.slot) ?? [];
+        const have = struck.get(f.slot) ?? [], mine = own.get(`${f.band}:${f.at}`);
         const pool = ladder(tones, Math.max(48, lo), hi).filter((q) => have.every((o) => Math.abs(o - q) > 2 && Math.abs(o - q) !== 13));
         if (!pool.length) continue;
-        m = near(pool, Math.max(48, lo) + f.at * (hi - Math.max(48, lo)));
+        m = mine ?? near(pool, Math.max(48, lo) + f.at * (hi - Math.max(48, lo)));
       }
       const t = t0 + when[f.slot * sub] + (f.bass ? 0 : 0.008 + 0.014 * r());
       struck.set(f.slot, [...(struck.get(f.slot) ?? []), m]);
@@ -213,7 +233,8 @@ export class Hand {
       put(t, m, m < 50 && h.soft ? vel * Math.pow(10, -h.soft / 28) : vel, dur);
       if (f.twin && m + 12 <= reach.hi + 5) put(t + 0.012, m + 12, vel * 0.8, dur);
     }
-    if (h.tune) {
+    if (h.tune && sung) this.voice(h, c, sung, t0, sec, when, from, put);
+    else if (h.tune) {
       const { lo, hi } = h.tune, all = ladder(fitted(c.scale, tones), lo - 3, hi + 3), chord = ladder(tones, lo - 3, hi + 3), rest = ladder([c.bass, ...c.notes.filter((n) => [3, 4, 7].includes(mod(n - c.bass)))], lo - 3, hi + 3);
       speaking.forEach((q, i) => {
         const s = q.s;
@@ -253,5 +274,29 @@ export class Hand {
     }
     this.now += units;
     this.turn++;
+  }
+
+  /** The part of the round's tune that lies over this harmony. The tune comes back with the round and only what is around it changes. */
+  private sing(h: HandSpec, c: Under): Sung[] {
+    const round = c.round!, pick = c.pick!;
+    const plan = h.tune!.round!, turn = this.rounds % plan.length;
+    if (plan[turn] === 0) return [];
+    const line = tuneFor(round, round.seed + 7919 * Math.floor(this.rounds / (plan.length * 2)), h.tune!, h.tune!.bar ?? 4, h.alone);
+    return line.filter((n) => n.of === pick && (plan[turn] !== 1 || n.rank === 0));
+  }
+
+  private voice(h: HandSpec, c: Under, line: Sung[], t0: number, sec: number, when: number[], from: number, put: Put): void {
+    const r = this.rnd, { lo, hi } = h.tune!, units = when.length - 1, level = h.tune!.round![this.rounds % h.tune!.round!.length];
+    const under = ladder([c.bass, ...c.notes], lo - 14, hi);
+    for (const n of line) {
+      const u = ((n.at * c.dur - (t0 - c.t)) / sec) * units;
+      if (u < -0.01 || u >= units - 0.01) continue; // another turn of the figure plays it
+      const i = Math.max(0, Math.floor(u + 0.01)), t = t0 + when[i] + (when[i + 1] - when[i]) * Math.max(0, u - i) + 0.012 + 0.012 * r();
+      if (t < from - 0.02) continue;
+      const dur = Math.max(0.35, n.len * c.dur), vel = (0.72 + 0.012 * (n.midi - (lo + hi) / 2)) * n.loud * (0.96 + 0.08 * r());
+      put(t, n.midi, vel, dur);
+      // the third time of saying, the arrivals get a second voice a third or a sixth below
+      if (level >= 3 && n.rank === 0) { const m = under.filter((q) => n.midi - q >= 3 && n.midi - q <= 9 && n.midi - q !== 6).pop(); if (m) put(t + 0.01, m, vel * 0.72, dur); }
+    }
   }
 }

@@ -31,10 +31,21 @@ export interface HandSpec {
   soft?: number;
   /** How freely time bends, 0 = strictly even. */
   free: number;
+  /**
+   * The figure written out, for music that lives by its pattern: [beat, band 0 low / 1 middle / 2 high, height in the band 0..1, joins after this many rounds].
+   * Left out, a figure is invented.
+   */
+  set?: Array<[number, number, number, number?]>;
+  /** When the round has come home, the figure stops for its last turn and lets the harmony ring. */
+  breathe?: boolean;
   /** The tune by itself: below it only a low note where the harmony turns. */
   alone?: boolean;
   /** The tune: its range, the part of the time it is heard, and how many notes an idea has. */
-  tune?: { lo: number; hi: number; share: number; notes: [number, number] };
+  /**
+   * `round`, where the harmonies come in a fixed order: one tune for the whole round, and what each time round gets of it.
+   * 0 = the figure alone, 1 = only the arrivals, 2 = all of it, 3 = all of it with a second voice. `bar` = seconds from one arrival to the next.
+   */
+  tune?: { lo: number; hi: number; share: number; notes: [number, number]; round?: number[]; bar?: number };
 }
 
 /** How a layer behaves in time. */
