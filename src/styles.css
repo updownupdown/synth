@@ -202,7 +202,7 @@ select { flex: 0 1 250px; }
 .wide .land-head h1 { font-size: 34px; }
 .wide .land-head p { justify-content: flex-start; font-size: 16px; }
 .wide .chord-card { left: 30px; top: 120px; }
-.wide .under { padding: 10px 12px; }
+.wide .under { padding: 10px 6px 10px 12px; scrollbar-gutter: stable; }
 .sound-side { overflow-y: auto; background: var(--card); border-left: 1px solid var(--line); padding: 12px 20px 24px; display: grid; gap: 10px; align-content: start; }
 .dock { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 46vw) minmax(0, 1fr); align-items: center; gap: 24px; padding: 0 28px; border-top: 1px solid var(--line); }
 .dock-go { display: flex; align-items: center; justify-content: flex-end; gap: 18px; }
