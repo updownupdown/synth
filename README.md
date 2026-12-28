@@ -9,12 +9,12 @@ the home screen, works offline and updates itself ([docs/PWA.md](docs/PWA.md)).
 ## What it does
 
 - **Map:** every studied song and world has a place on it. Set stops for an evening, drag them
-  anywhere, and the music travels between them. A spot between two songs sounds like both. The songs'
+  anywhere, and the music travels between them. A spot between two songs sounds like both. Or stay in one place for as long as you like, with a ring that says how far the music may stray. The songs'
   melodies are not in here, and neither are their recordings.
 - **Landscape:** the land you are in, drawn by the music. Its four hills are the notes of the chord,
   and each note that sounds lifts a bird or a light.
-- **Sound:** a sheet with the instruments and the room, for one stop or the whole evening.
-- **Sliders that tell the truth:** each shows how loud its instruments are in the music right now.
+- **Worlds of your own:** copy any place, set its instruments and its room, and it joins the map where it
+  sounds most at home.
 - **Harmony on screen:** chord names are built from the notes that sound, not looked up.
 
 ## How it works

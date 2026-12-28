@@ -10,7 +10,7 @@ synth is a web app that installs on Android from Chrome. After the first visit e
 | `scripts/pwa.mjs` | Runs at the end of `npm run build`. Puts the build number into `index.html`, lists every file in `dist/` with its content hash, and writes `dist/sw.js` and `dist/version.json`. |
 | `src/pwa/sw.js` | The offline worker. `pwa.mjs` fills in its two constants. |
 | `src/pwa/updates.ts` | The page's side: looks for new builds and decides when one may take over. |
-| `src/pwa/BuildLabel.tsx` | The build number and update state, shown in the Sound sheet under All settings, App. `UpdateDot` marks the Sound button and All settings when a newer build waits. |
+| `src/pwa/BuildLabel.tsx` | The build number and update state, shown at the end of the Settings sheet. `UpdateDot` marks the Settings button when a newer build waits. |
 | `scripts/pwa.check.mjs` | Tests, part of `npm test`. They run the real worker and page code against a small stand-in for the browser and GitHub Pages. |
 
 ## Rules for other work on the app

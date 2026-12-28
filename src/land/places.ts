@@ -1,28 +1,22 @@
 /**
  * Where everything lies on the map, and what any spot on it sounds and looks like.
- * World positions are the approved design's. Songs were laid out around the worlds that use them,
- * so a world's first movement, which is a blend of songs, comes out where the world's name stands.
+ * The positions are computed from what the songs are made of (tools/map/layout.ts), so that from anywhere
+ * a short way leads to many instruments. Nothing stored may rely on them: a stop keeps the name of its place.
  */
 import { keyName } from '../audio/naming';
 import { SONG_STUDIES, songById, type SongStudyDef } from '../audio/studies';
 import type { RecipeDef, SynthParams, WorldDef } from '../audio/types';
 import { WORLDS } from '../audio/worlds';
+import layout from './layout.json';
+import before from './layout-1.json';
 
 export type Point = [number, number];
 
-const HOME: Record<string, Point> = {
-  'cathedral-strings': [503, 411], 'orbital-steelpan': [514, 135], 'midnight-felt': [110, 417], 'tape-clarinet': [351, 272],
-  'sunlit-memory': [153, 209], 'shadowed-vault': [716, 408], 'minimalist-organ': [607, 589], 'dusty-salon': [307, 486],
-};
-const SONG_AT: Record<string, Point> = {
-  'first-sleep': [482, 104], 'dont-blow-it': [569, 158], 'wear-seatbelt': [431, 168], puppet: [580, 222], 'death-dominion': [415, 366],
-  'proton-accel': [500, 229], atomos: [462, 380], 'atomos-v': [447, 480], 'all-farewells': [410, 422], 'lord-debussy': [556, 440],
-  'symphonie-pathetique': [606, 494], 'dont-bother': [404, 292], 'broken-harbors': [768, 378], impermanence: [214, 384], midwayer: [178, 344],
-  paris: [320, 380], noumenon: [548, 584], dervish: [70, 446], 'for-steven': [300, 240], catherine: [668, 446], 'atrus-theme': [738, 470],
-  gateroom: [646, 344], 'moiety-caves': [708, 304], 'gehn-speaks': [668, 388], 'taco-de-macque': [348, 514], 'aegina-airlines': [252, 454],
-  'ballade-alain': [326, 434], sometimes: [168, 408], 'caden-cotard': [565, 646], 'bridgets-theme': [488, 454], 'shade-wings': [664, 564],
-  pei: [216, 186], 'bless-morning': [106, 180],
-};
+/** The part of the map everything lies in. */
+export const BOX = { x0: 28, x1: 812, y0: 70, y1: 676 };
+const HOME = layout.worlds as unknown as Record<string, Point>, SONG_AT = layout.songs as unknown as Record<string, Point>;
+/** World positions in the order of WORLDS. */
+export const HOMES: Point[] = WORLDS.map((w) => HOME[w.id]);
 
 export interface SongSpot { study: SongStudyDef; x: number; y: number }
 export interface MoveSpot { world: WorldDef; recipe: RecipeDef; index: number; x: number; y: number }
@@ -43,21 +37,60 @@ export const MOVE_SPOTS: MoveSpot[] = WORLDS.flatMap((world) => world.recipes.ma
   return { world, recipe, index, x: Math.round((x / s) * 0.45 + hx * 0.55), y: Math.round((y / s) * 0.45 + hy * 0.55) };
 }));
 
+// ---- places with a name
+
+/** A world of the listener's own: songs that give it its harmonies and character, and the sliders set by hand. */
+export interface OwnWorld { id: string; name: string; mix: Record<string, number>; set: Partial<SynthParams>; x: number; y: number }
+/** The listener's own worlds, kept by the session. They lie on the map like everything else. */
+export let OWN_SPOTS: readonly OwnWorld[] = [];
+export function setOwn(list: readonly OwnWorld[]): void { OWN_SPOTS = list; }
+
+const EXACT = 9;
+interface Named { at: string; x: number; y: number }
+const named = (songs: Array<{ id: string; x: number; y: number }>, moves: Array<{ world: string; id: string; x: number; y: number }>): Named[] => [...songs.map((q) => ({ at: `song:${q.id}`, x: q.x, y: q.y })), ...moves.map((m) => ({ at: `move:${m.world}/${m.id}`, x: m.x, y: m.y }))];
+const NAMED = named(SONG_SPOTS.map((q) => ({ id: q.study.song.id, x: q.x, y: q.y })), MOVE_SPOTS.map((m) => ({ world: m.world.id, id: m.recipe.id, x: m.x, y: m.y })));
+/** What lies exactly here, by a name that outlasts a new layout of the map. */
+export function nameAt(x: number, y: number): string | undefined {
+  const own = OWN_SPOTS.find((q) => dist(x, y, q) < EXACT);
+  return own ? `own:${own.id}` : NAMED.find((q) => dist(x, y, q) < EXACT)?.at;
+}
+export function spotOf(at: string): Point | null {
+  const q = at.startsWith('own:') ? OWN_SPOTS.find((o) => `own:${o.id}` === at) : NAMED.find((n) => n.at === at);
+  return q ? [q.x, q.y] : null;
+}
+/** Where a spot of the first layout of the map is now. */
+export function movedSpot(x: number, y: number): Point {
+  const songs = before.songs as unknown as Record<string, Point>, homes = before.worlds as unknown as Record<string, Point>;
+  const old = named(Object.entries(songs).map(([id, p]) => ({ id, x: p[0], y: p[1] })), WORLDS.flatMap((w) => w.recipes.map((q, i) => {
+    const parts = Object.entries(q.blend), s = parts.reduce((a, [, v]) => a + v, 0), mean = (k: 0 | 1) => parts.reduce((a, [id, v]) => a + v * (songs[id]?.[k] ?? homes[w.id][k]), 0) / s;
+    return { world: w.id, id: q.id, x: i ? Math.round(mean(0) * 0.45 + homes[w.id][0] * 0.55) : homes[w.id][0], y: i ? Math.round(mean(1) * 0.45 + homes[w.id][1] * 0.55) : homes[w.id][1] };
+  }))).sort((a, b) => dist(x, y, a) - dist(x, y, b));
+  const on = dist(x, y, old[0]) < EXACT ? spotOf(old[0].at) : null;
+  if (on) return on;
+  // between the same places as before
+  let X = 0, Y = 0, W = 0;
+  for (const q of old.slice(0, 3)) { const p = spotOf(q.at), w = 1 / (dist(x, y, q) ** 2 + 60); if (p) { X += w * p[0]; Y += w * p[1]; W += w; } }
+  return W ? [Math.round(X / W), Math.round(Y / W)] : [x, y];
+}
+
 const dist = (x: number, y: number, p: { x: number; y: number }): number => Math.hypot(p.x - x, p.y - y);
 
 // ---- what it sounds like
 
 export interface Blend { mix: Record<string, number>; with: Partial<SynthParams> }
-const EXACT = 9;
+/** How strongly a place reaches over a distance, given squared. Wide enough that neighbours mix. */
+export const pull = (d2: number): number => 1 / Math.pow(d2 + 80, 1.6);
 
 /** The songs a spot lies between and their weights, plus the sliders that belong to it. */
 export function blendAt(x: number, y: number): Blend {
+  const mine = OWN_SPOTS.find((q) => dist(x, y, q) < EXACT);
+  if (mine) return { mix: mine.mix, with: mine.set };
   const on = SONG_SPOTS.find((s) => dist(x, y, s) < EXACT);
   if (on) return { mix: { [on.study.song.id]: 1 }, with: {} };
   const pts = [
     ...SONG_SPOTS.map((s) => ({ d: dist(x, y, s), blend: { [s.study.song.id]: 1 } as Record<string, number>, extra: undefined as Partial<SynthParams> | undefined })),
     ...MOVE_SPOTS.map((m) => ({ d: dist(x, y, m), blend: m.recipe.blend, extra: m.recipe.with })),
-  ].map((p) => ({ ...p, w: 1 / Math.pow(p.d * p.d + 80, 1.6) }));
+  ].map((p) => ({ ...p, w: pull(p.d * p.d) }));
   const total = pts.reduce((s, p) => s + p.w, 0);
   const all: Record<string, number> = {};
   const extra: Partial<SynthParams> = {};
@@ -91,12 +124,14 @@ export function biomeAt(x: number, y: number): number[] {
   return f.map((v) => v / s);
 }
 
-export interface Place { title: string; sub: string; kind: 'song' | 'movement' | 'world' | 'between'; world: WorldDef; study?: SongStudyDef; move?: MoveSpot }
+export interface Place { title: string; sub: string; kind: 'song' | 'movement' | 'world' | 'between' | 'own'; world: WorldDef; study?: SongStudyDef; move?: MoveSpot; own?: OwnWorld }
 
 /** What to call a spot. */
 export function placeAt(x: number, y: number): Place {
   const rank = biomeAt(x, y).map((v, i) => ({ v, world: WORLDS[i] })).sort((a, b) => b.v - a.v);
   const world = rank[0].world;
+  const own = OWN_SPOTS.find((q) => dist(x, y, q) < EXACT);
+  if (own) return { title: own.name, sub: 'Your own world', kind: 'own', world, own };
   const song = SONG_SPOTS.find((s) => dist(x, y, s) < EXACT);
   if (song) return { title: song.study.title, sub: song.study.artist, kind: 'song', world, study: song.study };
   const move = MOVE_SPOTS.find((m) => dist(x, y, m) < EXACT);

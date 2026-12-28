@@ -2,7 +2,7 @@
  * The ground of the map. Every world is a hill. The colour of a world begins at a contour line and
  * lightens at each line above it, so the colours and the lines always agree. Low ground is neutral.
  */
-import { biomeAt, css, mixRgb, paletteOf, SONG_SPOTS, WORLD_SPOTS, type Rgb } from './places';
+import { BOX, biomeAt, css, mixRgb, paletteOf, SONG_SPOTS, WORLD_SPOTS, type Rgb } from './places';
 
 const X0 = -330, Y0 = -330, X1 = 1130, Y1 = 1100, NX = 147, NY = 144;
 const LEVELS = [0.13, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.94];
@@ -85,7 +85,7 @@ export const mapY = (b: MapBox, y: number): number => b.h / 2 + (y - b.cy) * b.k
 export const mapInv = (b: MapBox, px: number, py: number): [number, number] => [(px - b.w / 2) / b.k + b.cx, (py - b.h / 2) / b.k + b.cy];
 /** Fits every song and world into a box, leaving `top` pixels for the title. */
 export function fitMap(w: number, h: number, top = 0): MapBox {
-  const x0 = 28, x1 = 812, y0 = 70, y1 = 676, k = Math.min(w / (x1 - x0), (h - top) / (y1 - y0));
+  const { x0, x1, y0, y1 } = BOX, k = Math.min(w / (x1 - x0), (h - top) / (y1 - y0));
   return { w, h, k, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - top / 2 / k };
 }
 
