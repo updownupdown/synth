@@ -80,11 +80,15 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
   const reach = (e: React.PointerEvent) => { const q = stops.find((k) => k.id === pull.current!.id)!, b = box.current!.getBoundingClientRect(); return Math.min(MAX_STRAY, Math.hypot(e.clientX - b.left - X(q.x), e.clientY - b.top - Y(q.y)) / m.k); };
   const moving = drag && stops.find((q) => q.id === drag);
   // names that would sit under a stop move to the other side of it
-  const label = (w: { x: number; y: number }) => { const y = Y(w.y); return y + (stops.some((q) => Math.abs(Y(q.y) - (y + 27)) < 24 && Math.abs(X(q.x) - X(w.x)) < 46 && Math.hypot(q.x - w.x, q.y - w.y) > 9) ? -27 : 27); };
+  const names = WORLD_SPOTS.reduce<{ x: number; y: number; half: number }[]>((l, w) => {
+    const half = w.world.name.length * 3.6, x = clamp(X(w.x), 62, size.w - 62);
+    const free = (dy: number) => { const y = Y(w.y) + dy; return !stops.some((q) => Math.abs(Y(q.y) - y) < 22 && Math.abs(X(q.x) - x) < half + 14) && !l.some((n) => Math.abs(n.y - y) < 16 && Math.abs(n.x - x) < half + n.half); };
+    return [...l, { x, y: Y(w.y) + ([27, -27, 42, -42, 6].find(free) ?? 27), half }];
+  }, []);
   // one of the listener's own worlds is named above its dot, or below where another name or stop is in the way
   const ownLabel = (o: { x: number; y: number }) => {
     const on = stops.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 9), spots = on ? [-23, 31] : [-9, 19];
-    const taken = (dy: number) => WORLD_SPOTS.some((w) => Math.abs(label(w) + 4 - (Y(o.y) + dy)) < 15 && Math.abs(X(w.x) - X(o.x)) < 96) || stops.some((q) => Math.abs(Y(q.y) - (Y(o.y) + dy - 4)) < 20 && Math.abs(X(q.x) - X(o.x)) < 60 && Math.hypot(q.x - o.x, q.y - o.y) >= 9);
+    const taken = (dy: number) => names.some((n) => Math.abs(n.y + 4 - (Y(o.y) + dy)) < 15 && Math.abs(n.x - X(o.x)) < n.half + 58) || stops.some((q) => Math.abs(Y(q.y) - (Y(o.y) + dy - 4)) < 20 && Math.abs(X(q.x) - X(o.x)) < 60 && Math.hypot(q.x - o.x, q.y - o.y) >= 9);
     return spots.find((dy) => !taken(dy)) ?? spots[0];
   };
 
@@ -99,7 +103,7 @@ export function MapView({ picked, onPick, peek, onPeek }: { picked: string | nul
             <path d={way} className="way-under" />
             <path d={way} className="way" />
           </g>
-          <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w) => <text key={w.world.id} x={clamp(X(w.x), 62, size.w - 62)} y={label(w) + 4}>{w.world.name}</text>)}</g>
+          <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
           {s.own.map((o) => <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} /><text y={ownLabel(o)}>{o.name.length > 18 ? `${o.name.slice(0, 17)}…` : o.name}</text></g>)}
           {ringed && ringed.stray > 0 && <circle className="stray" cx={X(ringed.x)} cy={Y(ringed.y)} r={ringed.stray * m.k} pointerEvents="none" />}
           {peek && <circle className="peek" cx={X(peek[0])} cy={Y(peek[1])} r={11} pointerEvents="none" />}

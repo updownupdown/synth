@@ -4,7 +4,7 @@ import { DEFAULT_PARAMS } from '../audio/params';
 import { paramsOf, VOICE_KEYS } from '../audio/shape';
 import { songById } from '../audio/studies';
 import type { SynthParams } from '../audio/types';
-import { blendAt, BOX, MOVE_SPOTS, OWN_SPOTS, SONG_SPOTS, type Point } from '../land/places';
+import { blendAt, BOX, MOVE_SPOTS, OWN_SPOTS, setOwn, SONG_SPOTS, type Point } from '../land/places';
 
 /** The sliders of a mix of songs as it is by itself. */
 export function soundOf(mix: Record<string, number>): SynthParams {
@@ -28,11 +28,15 @@ let grid: Array<{ p: Point; v: SynthParams }> | null = null;
 /** The free spot whose own sound is closest to these sliders. `keep` is the world that is being placed. */
 export function spotFor(want: SynthParams, keep?: string): Point {
   if (!grid) {
+    // measured without the listener's worlds, or each would only find itself
+    const own = OWN_SPOTS;
+    setOwn([]);
     grid = [];
     for (let x = BOX.x0 + 14; x < BOX.x1; x += 18) for (let y = BOX.y0 + 22; y < BOX.y1; y += 18) {
       const near = Math.min(...[...SONG_SPOTS, ...MOVE_SPOTS].map((q) => Math.hypot(q.x - x, q.y - y)));
       if (near > 20 && near < 66) { const b = blendAt(x, y); grid.push({ p: [x, y], v: { ...soundOf(b.mix), ...b.with } }); }
     }
+    setOwn(own);
   }
   let best: Point = [420, 370], low = Infinity;
   for (const { p, v } of grid) {

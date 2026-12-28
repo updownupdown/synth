@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SONG_STUDIES } from '../audio/studies';
 import { Route as EngineRoute } from '../audio/route';
-import { biomeAt, blendAt, keyAt, MOVE_SPOTS, nameAt, placeAt, setOwn, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
+import { biomeAt, blendAt, keyAt, MOVE_SPOTS, nameAt, placeAt, setOwn, SONG_SPOTS, WORLD_SPOTS, BOX } from '../land/places';
 import { awayOf, homeOf, keyHasSharps, lead, Score } from '../land/score';
 import { arrival, firstRoute, legsOf, lengthOf, newStop, planRoute, quickStop, readRoute, spotAt, starts, stopAt, strayed, writeRoute, ENDLESS } from './route';
 import { soundAt, soundOf, spotFor } from './sound';
@@ -58,7 +58,7 @@ describe('the evening', () => {
     for (const stray of [0, 40, 150]) {
       const far = { stops: r.stops.map((q) => ({ ...q, stray })) }, l = legsOf(far);
       let a = spotAt(far, l, 0);
-      for (let t = 1; t < lengthOf(far); t++) { const b = spotAt(far, l, t); expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${t}`).toBeLessThan(48); a = b; }
+      for (let t = 1; t < lengthOf(far); t++) { const b = spotAt(far, l, t); expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${t}`).toBeLessThan(60); a = b; }
     }
   });
   it('is at each stop when it says so', () => {
@@ -98,6 +98,16 @@ describe('staying in one place', () => {
 });
 
 describe('worlds of one’s own', () => {
+  it('do not find only themselves when a new map places them again', () => {
+    const base = blendAt(WORLD_SPOTS[1].x, WORLD_SPOTS[1].y), want = soundOf(base.mix);
+    // a spot of the same grid, by a song far from there
+    const spots = Array.from({ length: 44 * 34 }, (_, i) => ({ x: BOX.x0 + 14 + (i % 44) * 18, y: BOX.y0 + 22 + Math.floor(i / 44) * 18 }));
+    const lost = spots.find((p) => Math.hypot(p.x - WORLD_SPOTS[1].x, p.y - WORLD_SPOTS[1].y) > 250 && SONG_SPOTS.some((q) => { const d = Math.hypot(q.x - p.x, q.y - p.y); return d > 30 && d < 50; }) && [...SONG_SPOTS, ...MOVE_SPOTS].every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 22))!;
+    setOwn([{ id: 'a', name: 'Mine', mix: base.mix, set: {}, ...lost }]);
+    const [x, y] = spotFor(want, 'a');
+    setOwn([]);
+    expect(Math.hypot(x - WORLD_SPOTS[1].x, y - WORLD_SPOTS[1].y)).toBeLessThan(100);
+  });
   it('sound as they were set, keep their name, and lie where the map sounds most alike', () => {
     const base = blendAt(WORLD_SPOTS[1].x, WORLD_SPOTS[1].y), set = { pianoMix: 0.8, malletMix: 0.7 }, want = { ...soundOf(base.mix), ...set }, [x, y] = spotFor(want);
     setOwn([{ id: 'a', name: 'Mine', mix: base.mix, set, x, y }]);

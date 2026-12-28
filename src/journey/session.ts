@@ -29,7 +29,7 @@ const clean = (p: Settings): Settings => Object.fromEntries(Object.entries(p).fi
 const STRUCK = new Set<Role>(['pulse', 'line', 'chords']);
 export const MAX_OWN = 30;
 /** Changes when the map is laid out anew, so the listener's worlds find their places again. */
-const LAYOUT = JSON.stringify(layout).length + Object.values(layout.songs).reduce((a, p, i) => a + p[0] * (i + 1) + p[1] * (i + 3), 0);
+const LAYOUT = 1 + JSON.stringify(layout).length + Object.values(layout.songs).reduce((a, p, i) => a + p[0] * (i + 1) + p[1] * (i + 3), 0);
 
 /** The seed of the k-th place of a stop. */
 const seedOf = (q: Stop, k: number): number => q.seed * 37 + k;
