@@ -15,7 +15,8 @@ export function ChordCard({ onClose }: { onClose: () => void }) {
       <div className="card-head"><h2>{now.symbol}</h2><button type="button" className="btn round" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button></div>
       <p>{t.qualityName} in {now.key}. Notes: {now.notes.map((n) => pitchName(n, sharps)).join(', ')}.</p>
       <p>{t.whyItSounds}</p>
-      <p>The small worlds around the moon are its notes. Those on the circle belong to the home chord, and the others are as far out as they are from home. The moon itself is full on the home chord.</p>
+      <p>The twelve notes circle the moon, and the ones in this chord come close and light up. Golden notes are the home chord, with the home note on top. The moon is full at home and thins as the music moves away.</p>
+      <p>Each hill is a group of instruments, from the bass in front to the high sounds at the back. It is as high as they are loud, and flat where they are silent.</p>
       <h3>Coming up</h3>
       <div className="chips">
         {next.map((c) => <button key={c.uid} type="button" className="chip" onClick={() => s.visit(c.at + 0.05)} aria-label={`Go to ${c.symbol} now`}>{c.step.short ?? c.symbol}</button>)}

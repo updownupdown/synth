@@ -1,29 +1,10 @@
 import { useEffect, useRef } from 'react';
+import { paintBar } from '../land/bar';
 import { Cut, Morph, still, type Land } from '../land/land';
 import { Orbit } from '../land/orbit';
 import type { ScoredChord } from '../land/score';
-import { edgeOf, heightOf, moonAt, paintScene, type SceneView } from '../land/scene';
+import { heightOf, moonAt, paintScene, type SceneView } from '../land/scene';
 import { useQuietSession } from './useSession';
-
-const VOICES = ['#d3e4dc', '#f6f0e4', '#f6f0e4', '#ffd88f'];
-const DARK = 'rgba(18,16,26,.86)';
-/** A line across the hills at one moment, with the letters of its notes pushed apart where two are close. */
-function paintBar(c: CanvasRenderingContext2D, v: SceneView, land: Land, x: number, bright: (voice: number) => number, strong: number, letters = true): void {
-  const t = v.t + (x - v.now) / v.speed, r = v.h < 420 ? 10 : 12.5, gap = r * 2 + 1, at = [0, 1, 2, 3].map((k) => edgeOf(v, k, t));
-  c.globalAlpha = strong; c.strokeStyle = 'rgba(255,250,240,.8)'; c.lineWidth = strong < 1 ? 1.2 : 1.8;
-  c.beginPath(); c.moveTo(x, heightOf(v, 72) - v.px * 3); c.lineTo(x, v.floor + v.px); c.stroke();
-  c.globalAlpha = 1;
-  if (!letters) return;
-  for (let n = 0; n < 6; n++) for (let k = 0; k < 3; k++) { const over = gap - (at[k] - at[k + 1]); if (over > 0) { at[k] += over / 2; at[k + 1] -= over / 2; } }
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `600 ${r * 1.18}px "Outfit Variable", system-ui, sans-serif`;
-  at.forEach((y, k) => {
-    const a = strong * bright(k);
-    c.globalAlpha = strong; c.fillStyle = DARK; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-    c.globalAlpha = a; c.strokeStyle = VOICES[k]; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = VOICES[k]; c.fillText(land.score.letter(k, t), x, y + r * 0.08);
-  });
-  c.globalAlpha = 1;
-}
 
 /** Where the bar stands, and how the pitches are laid out in a view of some height. */
 const barAt = (w: number): number => (w < 640 ? Math.round(w * 0.3) : Math.round(Math.min(w * 0.28, 330)));
@@ -67,7 +48,7 @@ export function LandView(props: LandProps) {
     const orbit = new Orbit();
     orbit.step(land.score.at(view), 9);
     let aim: number | null = null, held = false;
-    const shine = [1, 1, 1, 1], calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     const size = () => {
       const b = el.getBoundingClientRect();
       if (!b.width || !b.height) return;
@@ -154,16 +135,11 @@ export function LandView(props: LandProps) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintScene(c, v);
       if (free < h) c.drawImage(el, 0, Math.round((free - 2) * dpr), el.width, 1, 0, free - 1, w, h - free + 1); // the ground runs on under the controls, which fade away
-      if (live.current.notes) {
-        // a letter is bright while its note rings and steps back while it rests
-        const ring = new Set(s.engine.getSounding().map((n) => n.midi % 12));
-        shine.forEach((q, i) => { shine[i] = q + ((!s.playing || ring.has(land.score.class(i, v.t)) ? 1 : 0.5) - q) * 0.12; });
-        paintBar(c, v, land, bar, (i) => shine[i], 1, !cut);
-      }
+      if (live.current.notes) paintBar(c, v, land.players, bar, 1, !cut);
       const tip = live.current.look.current, moon = live.current.moon.current;
       if (aim !== null && !trip && Math.abs(aim - bar) > 9) {
         const t = v.t + (aim - bar) / speed, q = land.score.at(t);
-        paintBar(c, v, land, aim, () => 1, 0.72);
+        paintBar(c, v, land.players, aim, 0.72);
         if (q && q.uid !== looked) { looked = q.uid; live.current.onLook({ chord: q, ahead: q.at - v.t }); }
         if (tip) tip.style.transform = `translate(${Math.max(70, Math.min(w - 70, aim))}px, ${heightOf(v, 72) - px * 3 - 8}px) translate(-50%, -100%)`;
       } else if (cut && looked === 'trip') { if (tip) tip.style.transform = `translate(${Math.max(80, bar)}px, ${heightOf(v, 72) - px * 3 - 8}px) translate(-50%, -100%)`; } else if (looked) { looked = ''; live.current.onLook(null); }

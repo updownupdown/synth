@@ -1,5 +1,7 @@
 /** The whole land of an evening: its hills, what stands on them and whose country it is, at any moment. */
 import { Score, type EveningChord } from './score';
+import type { Moment } from '../audio/core/conductor';
+import { Players } from './players';
 import { sow, type Thing } from './sow';
 
 const STEP = 0.25, BEFORE = 120;
@@ -11,16 +13,19 @@ export class Land {
   readonly score: Score;
   private readonly things: Thing[];
   private readonly near = new Map<number, number[]>();
-  constructor(parts: Part[], private readonly country: (t: number) => number[], chords: EveningChord[], like?: Land) {
+  readonly players: Players;
+  /** `moment` is the music as it is written at a time: which instruments play, and how loud. */
+  constructor(parts: Part[], private readonly country: (t: number) => number[], moment: (t: number) => Moment, chords: EveningChord[], like?: Land) {
     this.score = new Score(chords);
+    this.players = like ? like.players.over(this.score) : new Players(moment, this.score);
     if (like) { this.things = like.things; return; }
     this.things = parts.flatMap((p, i) => {
       const next = parts[i + 1], from = p.at - p.cross / 2 - (i ? 0 : 60), to = next ? next.at - next.cross / 2 : p.leave + 150;
-      return sow(p.group, p.seed, from, to, (t) => this.biome(t), (v, t) => this.score.pitch(v, t));
+      return sow(p.group, p.seed, from, to, (t) => this.biome(t), (v, t) => this.players.height(v, t));
     }).sort((a, b) => a.t - b.t);
   }
   /** The same land over other harmonies: everything stays where it stands. */
-  over(chords: EveningChord[]): Land { return new Land([], this.country, chords, this); }
+  over(chords: EveningChord[]): Land { return new Land([], this.country, () => { throw new Error('not asked'); }, chords, this); }
   /** Whose country it is at a time, to the nearest two seconds. */
   biome(t: number): number[] {
     const k = Math.round(t / 2);
@@ -28,7 +33,7 @@ export class Land {
     if (!b) { b = this.country(k * 2); this.near.set(k, b); }
     return b;
   }
-  /** The height of a hill, in pitch. Rounded a little, so no slope ends in a corner. */
+  /** The height of a hill, 34 at the bottom of the picture and 72 at the horizon. Rounded a little, so no slope ends in a corner. */
   pitch = (v: number, t: number): number => {
     const q = Math.max(0, (t + BEFORE) / STEP), i = Math.floor(q), f = q - i;
     return this.height(v, i) * (1 - f) + this.height(v, i + 1) * f;
@@ -37,7 +42,7 @@ export class Land {
   private height(v: number, i: number): number {
     let h = this.heights[v].get(i);
     if (h === undefined) {
-      const t = i * STEP - BEFORE, p = (d: number) => this.score.pitch(v, t + d);
+      const t = i * STEP - BEFORE, p = (d: number) => this.players.height(v, t + d);
       h = (p(-1.6) + 2 * p(-0.8) + 3 * p(0) + 2 * p(0.8) + p(1.6)) / 9;
       this.heights[v].set(i, h);
     }

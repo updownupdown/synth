@@ -168,7 +168,7 @@ function Screens() {
       {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'own' ? <OwnPanel key={own} id={own} onGone={() => setList(null)} /> : shown === 'places' ? <PlaceList onAdded={added} onStay={() => { setList(null); setPicked(null); }} onOwn={openOwn} /> : null}
     </Sheet>
   );
-  const panel = <SettingsPanel onSaved={() => { setList('saved'); if (!wide) setSettings(false); }} />;
+  const panel = <SettingsPanel volume={!wide} onSaved={() => { setList('saved'); if (!wide) setSettings(false); }} />;
 
   if (wide) {
     return (

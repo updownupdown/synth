@@ -4,7 +4,7 @@
  */
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
-import { INNER, type Star } from './orbit';
+import type { Star } from './orbit';
 import { css, mixRgb, paletteOf, type Palette, type Rgb } from './places';
 import { hash, sow, type Kind } from './sow';
 
@@ -105,16 +105,17 @@ function planet(c: CanvasRenderingContext2D, x: number, y: number, r: number, mu
   c.restore();
 }
 
-/** The notes that sound, around the moon: on the thin circle those of the home chord, further out the others. */
+/** The twelve notes around the moon: those of the harmony close by with their letters, the others small and further out. */
 function notes(c: CanvasRenderingContext2D, stars: Star[], x: number, y: number, r: number, p: Palette): void {
-  c.strokeStyle = css(p[6], 0.17); c.lineWidth = 1; c.beginPath(); c.arc(x, y, r * INNER, 0, TAU); c.stroke();
+  const gold: Rgb = [255, 216, 143], pale = mixRgb(p[6], [255, 255, 255], 0.3), big = Math.max(8.5, r * 0.4);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const s of stars) {
-    const sx = x + Math.cos(s.angle) * s.far * r, sy = y + Math.sin(s.angle) * s.far * r, z = Math.max(1.6, r * (s.bass ? 0.19 : 0.145));
-    if (s.seat > 0.02 && s.on < 0.98) { c.strokeStyle = css(p[6], 0.5 * s.seat * (1 - s.on)); c.lineWidth = 1; c.beginPath(); c.arc(sx, sy, z * 0.75, 0, TAU); c.stroke(); }
-    if (s.on < 0.02) continue;
-    if (s.home) halo(c, sx, sy, z * 4, p[6], 0.3 * s.on);
-    c.fillStyle = s.home ? css(mixRgb(p[6], [255, 255, 255], 0.35), s.on) : css(mixRgb(p[1], p[6], 0.62), 0.85 * s.on);
-    disc(c, sx, sy, z);
+    const sx = x + Math.cos(s.angle) * s.far * r, sy = y + Math.sin(s.angle) * s.far * r, col = mixRgb(pale, gold, s.home), z = 1.5 + 0.5 * s.home + (big - 1.5) * s.on;
+    if (s.on > 0.05) halo(c, sx, sy, z * 2.2, col, 0.16 * s.on);
+    c.fillStyle = css(mixRgb(col, p[1], 0.12 * (1 - s.on)), 0.3 + 0.2 * s.home * (1 - s.on) + 0.62 * s.on); disc(c, sx, sy, z);
+    if (s.on < 0.4) continue;
+    c.globalAlpha = (s.on - 0.4) / 0.6; c.fillStyle = 'rgba(24,20,34,.95)'; c.font = `600 ${z * (s.letter.length > 1 ? 1.16 : 1.3)}px "Outfit Variable", system-ui, sans-serif`;
+    c.fillText(s.letter, sx, sy + z * 0.08); c.globalAlpha = 1;
   }
 }
 
