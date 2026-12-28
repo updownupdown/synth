@@ -20,7 +20,7 @@ export function describeChord(c: PlannedChord, before: PlannedChord | null): Pla
     midi.push(last);
   }
   return {
-    uid: `c${c.id}`, key: keyName(c.tonic, c.scale), roman: numeral(root, c.tonic, c.sounding), symbol, notes: [bass, ...c.sounding.filter((n) => n !== bass)], bass,
+    uid: `c${c.id}`, key: keyName(c.tonic, c.scale), roman: numeral(root, c.tonic, c.sounding), symbol, short: symbol.replace(/\((?!no3|maj)[^)]*\)/g, ''), notes: [bass, ...c.sounding.filter((n) => n !== bass)], bass,
     elevation: Math.round(Math.max(4, Math.min(96, 50 + bright * 11))), midi, seconds: c.dur,
     isModulation: before !== null && (before.tonic !== c.tonic || before.scale.join() !== c.scale.join()),
   };

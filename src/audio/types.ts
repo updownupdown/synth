@@ -148,6 +148,8 @@ export interface PlannedChordStep {
   roman: string;
   /** Built from the notes that sound (naming.ts). */
   symbol: string;
+  /** The same without the added colours, for small labels: Fmaj7(♯11,13) becomes Fmaj7. */
+  short: string;
   /** Pitch classes that sound, bass first, 0 = C. */
   notes: number[];
   bass: number;

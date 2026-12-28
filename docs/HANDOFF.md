@@ -29,7 +29,7 @@ All of it is on `SynthEngine` (`src/audio/engine.ts`).
 | `onNotes(notes)` | Each pitched note or drum hit up to half a second before it sounds: `at` (performance.now), `midi`, `sec`, `vel`, `inst`, `role`, `id` of its layer, `loud`. Nothing while the page is hidden. |
 | `getSounding()` | The notes held or ringing now, lowest first. For the bar at "now". |
 | `getLayers()` | Each strand, loudest first: `id`, `inst`, `role`, `voice` (its slider), range, `loud` in the mix, live `level`. |
-| `progression` | The current chord and the next seven. Names come from the notes the audible layers can play. |
+| `progression` | The current chord and the next seven. Names come from the notes the audible layers can play. `short` leaves out the added colours, for small labels. |
 
 Crossings glide in steps of about six seconds. The key changes half-way, through a chord that shares
 notes with the last one. Coming chords stay as shown while only the balance of songs moves.

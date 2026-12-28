@@ -53,7 +53,7 @@ function read(root: number, bass: number, pcs: number[], sharps: boolean): Readi
     cost += has(7) ? 1.2 : 3.2;
     if (four) { s = 'sus4'; four = false; } else if (nine) { s = 'sus2'; nine = false; } else if (!seventh && !six && !extra.length) {
       return { symbol: `${pitchName(root, sharps)}5${root === bass ? '' : `/${pitchName(bass, sharps)}`}`, cost: cost + (has(7) ? 0 : 1), root };
-    } else { s = 'no3'; cost += 1.5; }
+    } else { s = 'no3'; cost += 4; }
     const core = seventh === 'maj7' ? 'maj7' : seventh;
     s = s === 'no3' ? `${core || (six ? '6' : '')}(no3)` : `${core || (six ? '6' : '')}${s}`;
     if (six) cost += 1.2;
