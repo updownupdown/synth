@@ -31,6 +31,8 @@ import type {
 } from './audio/types';
 import { getWorldById, TONE_MOODS, VOICE_CREDITS, WORLDS } from './audio/worlds';
 import { LivingStage } from './components/LivingStage';
+import { BuildLabel, UpdateDot } from './pwa/BuildLabel';
+import { setPlaying } from './pwa/updates';
 
 const STORAGE_KEY = 'synth.patches.v3';
 const LEGACY_STORAGE_KEY = 'synth.patches.v2';
@@ -238,6 +240,8 @@ export default function App() {
     const baseUrl = import.meta.env.BASE_URL || './';
     const engine = new SynthEngine(initialParams, baseUrl, initialWorld.id);
     engine.onStateChange = (info) => {
+      // an app update waits while anything sounds (docs/PWA.md)
+      setPlaying(info.autoComposing || info.frozen || info.recording || info.activeNotes.length > 0);
       setActiveScaleKey(info.activeScaleKey);
       setAutoComposing(info.autoComposing);
       setSampleState(info.sampleState);
@@ -882,10 +886,11 @@ export default function App() {
             type="button"
             className="btn btn-sm"
             onClick={() => setCreditsOpen(true)}
-            title="100% CC0 & Public Domain studio sample credits"
+            title="Sample credits and app version"
           >
             <Info size={14} />
             <span className="c2-bar-label">Credits</span>
+            <UpdateDot />
           </button>
         </div>
 
@@ -998,10 +1003,7 @@ export default function App() {
             </div>
 
             <div className="c2-credits-foot">
-              <span>Runs 100% locally in Web Audio · Zero external trackers</span>
-              <span className="mono" style={{ color: 'var(--accent)' }}>
-                synth v10
-              </span>
+              <BuildLabel />
             </div>
           </div>
         </div>

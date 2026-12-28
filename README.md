@@ -23,5 +23,5 @@ Zero copyrighted recordings are bundled. All 114 audio samples are strictly perm
 npm install
 npm run dev     # local dev server
 npm test        # unit tests (32 multi-section studies, 114 sample zones, human rubato, chord visual specs, anti-crackle DSP)
-npm run build   # type-check and production build to dist/
+npm run build   # type-check, production build to dist/, then the offline worker and build number (docs/PWA.md)
 ```

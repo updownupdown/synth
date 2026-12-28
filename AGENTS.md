@@ -18,6 +18,8 @@ Read `docs/HANDOFF.md` and `README.md` first for the full architecture and v2 ro
 - `src/styles.css` — CSS custom properties, calm nocturnal Erased-Tapes / Dieter Rams palette, self-hosted variable fonts (**Newsreader** serif for artist/chord names, **Outfit** UI, **JetBrains Mono** telemetry).
 - Served under `/synth/` on GitHub Pages (`base: '/synth/'` in `vite.config.ts`).
 
+- `src/pwa/` + `scripts/pwa.mjs` — offline use, updates and the build number. See `docs/PWA.md`. `App.tsx` must keep telling `setPlaying()` whether anything sounds, or an update can cut off the music.
+
 ## Workflow & Quality Bar
 
 - Commands: `npm test`, `npm run typecheck`, `npm run build` (CI runs `npm ci`, `npm test`, `npm run build` on every push to `main` and deploys `dist/` to GitHub Pages).

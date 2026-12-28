@@ -6,6 +6,8 @@ Live URL: https://updownupdown.github.io/synth/
 
 > Start with [`docs/SONIC_NOTES.md`](SONIC_NOTES.md) for the complete history of experiments (v1–v11), honest failure autopsies per reference track, and next sonic frontiers.
 
+> The app installs, works offline and updates itself. Read [`docs/PWA.md`](PWA.md) before touching the build, `index.html`, `src/pwa/` or how playback starts and stops. Adding, changing or removing files in `public/` needs no extra step.
+
 ## What's Built (v11)
 
 - `src/audio/` (framework-free, unit-tested in `src/audio/audio.test.ts` — 26/26 passing tests):
@@ -23,5 +25,4 @@ Live URL: https://updownupdown.github.io/synth/
 
 1. **Continuous Morph Between Song Studies:** Pick any 2–3 studies (e.g. *First Sleep* ↔ *Atomos I* ↔ *Midwayer* ↔ *Moiety Caves*) and continuously interpolate their exact DSP/instrument/rubato DNA across the spaces in between.
 2. **Deep Ear-Audited Polish Pass on Remaining Studies:** Apply our exact v11 offline live-study renderer (`audition_v11_r2.ts`) + direct ear comparison to *Paris s'enflamme*, *Dervish*, *Caden Cotard*, *Bridget's Theme*, and *They Will Shade Us With Their Wings*.
-3. **Offline PWA Service Worker Pre-Cache:** Pre-cache all 114 `public/samples/*.mp3` files for instant offline listening.
 

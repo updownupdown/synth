@@ -3301,3 +3301,32 @@ input[type='range'].ensemble-range {
     font-size: 14px;
   }
 }
+
+/* ==================== BUILD NUMBER & UPDATES (src/pwa) ==================== */
+.build-label {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.build-number {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.build-status.ready {
+  color: var(--accent);
+}
+
+.build-label .btn {
+  margin-left: auto;
+}
+
+.update-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+}
