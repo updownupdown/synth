@@ -775,7 +775,7 @@ export function momentOf(song: Song, scene: number): Moment {
     harmony: { ...song.harmony, ...s?.harmony },
     layers: song.layers.filter((l) => !s || (s.on[l.id] ?? -99) > -60).map((l) => ({ ...l, level: l.level + (s?.on[l.id] ?? 0) })),
     space: song.space,
-    tape: song.tape,
+    tape: s?.eq ? { ...song.tape, eq: song.tape.eq.map((v, i) => v + (s.eq![i] ?? 0)) } : song.tape,
     ...(song.breath ? { breath: song.breath } : {}),
   };
 }

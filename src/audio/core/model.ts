@@ -75,6 +75,8 @@ export interface Layer {
   tone?: number[];
   /** For the synth: how far its oscillators are spread, in cents. The slow beating is their doing. */
   beat?: number;
+  /** Pumped by hand: seconds for one stroke in and out, how much the tone gives with it (0..1), and how much of the air itself is heard (dB under the notes). */
+  pump?: { every: number; give: number; air: number };
 }
 
 export interface Space {
@@ -160,6 +162,8 @@ export interface Scene {
   dur: number;
   /** Layer ids that sound here, with a level offset in dB. */
   on: Record<string, number>;
+  /** Tone of this part against the rest of the song, dB in the six tone bands. */
+  eq?: number[];
   harmony?: Partial<Harmony>;
 }
 

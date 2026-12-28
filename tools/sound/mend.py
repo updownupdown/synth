@@ -33,7 +33,7 @@ def floor(x, lo, hi, loud, sr=44100):
     w = np.hanning(n)
     F = np.lib.stride_tricks.sliding_window_view(m, n)[::n]
     e = (F ** 2).mean(1)
-    F = F[e > loud * 1e-3]
+    F = F[e > min(loud, np.median(e) * 2) * 1e-3]
     P = np.abs(np.fft.rfft(F * w, axis=1)) ** 2 / (w ** 2).sum() / n
     f = np.fft.rfftfreq(n, 1 / sr)
     k = (f >= lo) & (f < hi)
