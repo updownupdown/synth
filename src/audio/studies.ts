@@ -25,8 +25,16 @@ export interface SongStudyDef {
 }
 
 const SONGS = new Map((data as unknown as Song[]).map((s) => [s.id, s]));
+/** Songs that were taken out, and the one that stands in for each in what people saved earlier. */
+const RETIRED: Record<string, string> = {};
+/** A mix from an earlier version, with only songs that are still here. */
+export function currentMix(mix: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, w] of Object.entries(mix)) { const now = RETIRED[id.replace(/^study-/, '')] ?? id; out[now] = (out[now] ?? 0) + w; }
+  return out;
+}
 export const songById = (id: string): Song => {
-  const s = SONGS.get(id);
+  const s = SONGS.get(RETIRED[id] ?? id);
   if (!s) throw new Error(`no song ${id}`);
   return s;
 };
