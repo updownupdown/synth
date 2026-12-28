@@ -1,9 +1,8 @@
 import '@fontsource-variable/outfit';
-import '@fontsource-variable/jetbrains-mono';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import './styles.css';
 import App from './App';
+import './styles.css';
 import { startUpdates } from './pwa/updates';
 
 createRoot(document.getElementById('root')!).render(
@@ -12,4 +11,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>
 );
 
-if (import.meta.env.PROD) window.addEventListener('load', () => void startUpdates(import.meta.env.BASE_URL));
+const go = () => void startUpdates(import.meta.env.BASE_URL);
+if (import.meta.env.PROD) { if (document.readyState === 'complete') go(); else window.addEventListener('load', go); }
