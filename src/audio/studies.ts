@@ -112,3 +112,6 @@ export const SONG_STUDIES: SongStudyDef[] = [
 export function getSongStudyById(id: string): SongStudyDef | null {
   return SONG_STUDIES.find((s) => s.id === id) ?? null;
 }
+
+/** The study made from a song, by song id. */
+export const studyOf = (song: string): SongStudyDef => SONG_STUDIES.find((s) => s.song.id === song) ?? SONG_STUDIES[0];

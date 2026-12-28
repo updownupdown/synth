@@ -93,6 +93,9 @@ export function spread(classes: number[], lo: number, hi: number): number[] {
   return out;
 }
 
+/** What a harmony is made of. How often each chord comes and how long it stays may drift freely. */
+const gist = (h: Harmony): string => JSON.stringify([h.tonic, h.scale, h.home, h.chords.map((c) => [c.bass, c.notes])]);
+
 /** Smallest interval that still sounds clear at a pitch. */
 const room = (m: number): number => (m < 43 ? 12 : m < 52 ? 7 : m < 60 ? 3 : 2);
 
@@ -116,8 +119,10 @@ export class Conductor {
   /** Moves to a new moment over `sec` seconds. Layers present in both glide, others fade. */
   aim(m: Moment, now: number, sec: number): void {
     const first = this.moment === null;
-    if (!first && JSON.stringify(m.harmony) !== JSON.stringify(this.moment!.harmony)) this.rethink(now + 1);
+    if (!first && gist(m.harmony) !== gist(this.moment!.harmony)) this.rethink(now + 1);
     this.moment = m;
+    // what is already planned will be played by these layers, so its names follow them
+    this.plan = this.plan.map((c) => (c.t > now ? { ...c, sounding: this.heard(c) } : c));
     const seen = new Set<string>();
     for (const layer of m.layers) {
       seen.add(layer.id);
@@ -210,14 +215,35 @@ export class Conductor {
     const beat = this.moment!.layers.find((l) => l.role === 'pulse' && l.step > 0);
     if (beat) dur = Math.max(4, Math.round(dur / beat.step / 4) * 4) * beat.step;
     const c = list[pick] ?? { bass: 0, notes: [0, 7] };
-    const loud = Math.max(...this.moment!.layers.map((l) => l.level));
-    const fixed = this.moment!.layers.some((l) => !l.follow && l.role !== 'hits' && l.role !== 'air' && l.level > loud - 22);
-    const all = [c.bass, ...c.notes, ...(fixed ? h.home : [])].map((n) => mod(n + h.tonic, 12));
-    this.plan.push({
-      sounding: [...new Set(all)],
+    const next = {
       id: ++this.chordId, t, dur: Math.max(0.8, dur), tonic: h.tonic, scale: h.scale.map((s) => mod(s + h.tonic, 12)),
       bass: mod(c.bass + h.tonic, 12), notes: c.notes.map((n) => mod(n + h.tonic, 12)), home: h.home.map((n) => mod(n + h.tonic, 12)),
-    });
+    };
+    this.plan.push({ ...next, sounding: this.heard(next) });
+  }
+
+  /** The pitch classes the audible layers can actually play over a harmony. */
+  private heard(c: Pick<PlannedChord, 'bass' | 'notes' | 'home'>): number[] {
+    const layers = this.moment!.layers.filter((l) => l.role !== 'hits' && l.role !== 'air');
+    const loud = Math.max(...layers.map((l) => l.level));
+    const out = new Set<number>();
+    for (const l of layers) {
+      if (l.level < loud - 26) continue;
+      if (l.role === 'bass') { out.add(l.follow ? c.bass : c.home[0]); continue; }
+      if (l.role === 'chords') out.add(c.bass);
+      for (const m of spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo + (l.role === 'chords' ? 9 : 0), l.hi)) out.add(m % 12);
+    }
+    if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(n);
+    return [...out];
+  }
+
+  /** Level of the loudest layer, noise left out. */
+  loudest(): number { return Math.max(-60, ...(this.moment?.layers ?? []).filter((l) => l.role !== 'air').map((l) => l.level)); }
+
+  /** The layer playing on a strip. */
+  layerOn(slot: number): Layer | null {
+    for (const p of this.parts.values()) if (p.slot === slot) return p.layer;
+    return null;
   }
 
   /** Writes everything that starts before `until` and returns it. */
@@ -470,7 +496,7 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     const gw = group.map((g) => g.w / tot);
     const lin = (f: (l: Layer) => number) => mixLin(group.map((g) => f(g.l)), gw);
     const log = (f: (l: Layer) => number) => mixLog(group.map((g) => f(g.l)), gw);
-    const power = group.reduce((s, g) => s + Math.pow(g.w, 1.15) * Math.pow(dbToGain(g.l.level), 2), 0);
+    const power = group.reduce((s, g) => s + Math.pow(g.w, 1.6) * Math.pow(dbToGain(g.l.level), 2), 0);
     layers.push({
       ...top, level: 10 * Math.log10(power + 1e-12), lo: Math.round(lin((l) => l.lo)), hi: Math.round(lin((l) => l.hi)), voices: Math.round(lin((l) => l.voices)),
       every: top.every ? log((l) => l.every || top.every) : 0, busy: lin((l) => l.busy), attack: log((l) => l.attack), release: log((l) => l.release),

@@ -4,19 +4,46 @@
  */
 import type { Moment, PlannedChord } from './core/conductor';
 import { Conductor } from './core/conductor';
-import { FAMILY, type Instrument } from './core/model';
+import { FAMILY, type Instrument, type Role } from './core/model';
 import { Director } from './director';
 import { describeChord } from './engine-view';
 import { SCALES } from './harmony';
+import { Background } from './live/background';
 import { Loader } from './live/loader';
 import type { FromAudio, ToAudio } from './live/processor';
 import processorUrl from './live/processor.ts?worker&url';
 import { DEFAULT_PARAMS } from './params';
+import { finishAt, Route, type Mix, type RoutePlace, type RouteStop } from './route';
 import type { SampleBankState } from './samples';
 import { MOOD_SCALE, paramsOf, rekey, reshape, VOICE_KEYS, type Touched } from './shape';
+import { songById, studyOf } from './studies';
 import type { PlannedChordStep, SessionArcChapter, SessionScope, SynthParams, VoiceKey } from './types';
 
+export type { Mix, RoutePlace, RouteStop } from './route';
+
+/** A note, told a moment before it sounds. */
+export interface SoundingNote {
+  /** When it sounds, on the performance.now() clock. */
+  at: number;
+  midi: number;
+  /** How long it is held, its fade-out not included. */
+  sec: number;
+  /** How hard it is played, 0..1. */
+  vel: number;
+  inst: Instrument;
+  role: Role;
+  /** Its layer, as in getLayers(). */
+  id: string;
+  /** How loud its layer is beside the loudest one, 0..1. */
+  loud: number;
+}
+
+/** One strand of the music. */
+export interface LayerInfo { id: string; inst: Instrument; role: Role; voice: VoiceKey; lo: number; hi: number; loud: number; level: number }
+
 export interface EngineStateInfo {
+  /** Where a journey is, or null when none is followed. */
+  place: RoutePlace | null;
   autoComposing: boolean;
   /** The key that sounds now, such as "A minor". */
   keyLabel: string;
@@ -47,6 +74,8 @@ const SEED = 20261228;
 export class SynthEngine {
   onStateChange?: (info: EngineStateInfo) => void;
   onParamsDrift?: (params: SynthParams) => void;
+  /** Notes as they are written, up to half a second before they sound. Silent while the page is hidden. */
+  onNotes?: (notes: SoundingNote[]) => void;
 
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
@@ -59,8 +88,13 @@ export class SynthEngine {
   private lastTick = 0;
 
   private readonly director: Director;
+  private readonly background: Background;
+  /** What the listener changed everywhere. */
   private touched: Touched = {};
+  /** What is changed here and now, a stop's own settings included. */
+  private inForce: Touched = {};
   private natural: SynthParams;
+  private current!: Moment;
   private params: SynthParams;
   private keyLock: { tonic: number; scale: number[] } | null = null;
   private plan: PlannedChord[] = [];
@@ -68,8 +102,21 @@ export class SynthEngine {
   private zero = 0;
   private levels = new Map<Instrument, number>();
   private shown = '';
+  private route: Route | null = null;
+  /** Route time `t` was at audio time `core`. */
+  private mark = { t: 0, core: 0 };
+  /** Audio time in the last message. */
+  private lastCore = 0;
+  private sounding: SoundingNote[] = [];
+  private resend = 0;
+  private crossed = false;
+  private readonly onVisible = () => this.send({ k: 'quiet', on: document.hidden });
 
   constructor(master: number, private readonly baseUrl: string, worldId: string) {
+    this.background = new Background(`${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}icons/icon-512.png`, {
+      play: () => { void this.toggleAutoCompose(true); }, pause: () => { void this.toggleAutoCompose(false); },
+      next: () => this.hop(1), previous: () => this.hop(-1),
+    });
     this.director = new Director(worldId);
     this.natural = this.params = { ...DEFAULT_PARAMS, master };
     this.settle();
@@ -80,26 +127,41 @@ export class SynthEngine {
 
   /** The current place with everything the listener asked for. */
   private target(): Moment {
-    let m = this.director.moment();
-    const mood = MOOD_SCALE[this.params.toneMood];
-    if (this.keyLock) m = rekey(m, { tonic: this.keyLock.tonic, scale: this.keyLock.scale.map((n) => (n - this.keyLock!.tonic + 12) % 12) });
-    if (mood && !this.director.study) m = rekey(m, { scale: mood });
+    if (this.route) {
+      const t = this.routeTime();
+      const f = this.finish(this.route.moment(t), t);
+      this.natural = f.natural;
+      this.inForce = f.touched;
+      return f.moment;
+    }
+    const m = this.recast(this.director.moment());
     this.natural = paramsOf(m, this.params);
+    this.inForce = this.touched;
     return reshape(m, this.natural, this.touched);
   }
+  /** Applies the key or mood the listener asked for. */
+  private readonly recast = (m: Moment): Moment => {
+    const mood = MOOD_SCALE[this.params.toneMood];
+    if (this.keyLock) m = rekey(m, { tonic: this.keyLock.tonic, scale: this.keyLock.scale.map((n) => (n - this.keyLock!.tonic + 12) % 12) });
+    return mood && !this.director.study ? rekey(m, { scale: mood }) : m;
+  };
+  private finish(m: Moment, t: number) { return finishAt(this.route!, m, t, this.touched, this.params, this.recast); }
 
   /** Recomputes what the sliders show. */
   private settle(): Moment {
     const m = this.target();
-    this.params = { ...this.natural, ...this.touched };
+    this.params = { ...this.natural, ...this.inForce };
+    this.current = m;
     return m;
   }
 
   private aim(sec: number, fresh = false): void {
     const m = this.settle();
     this.loader?.want([...new Set(m.layers.map((l) => l.inst))], true);
-    if (this.node) this.send({ k: 'aim', moment: m, sec, fresh });
-    else this.preview();
+    if (this.node) {
+      this.send({ k: 'aim', moment: m, sec, fresh });
+      this.sendRoute(sec < 1);
+    } else this.preview();
     this.onParamsDrift?.(this.getParams());
     this.emit();
   }
@@ -112,19 +174,97 @@ export class SynthEngine {
     this.zero = 0;
   }
 
+  // ---- journeys
+
+  /**
+   * Follows a route. The audio thread holds all of it, so it goes on with the screen off.
+   * Call it again with changed stops at any time; `from` says where to carry on, for
+   * instance `getPlace()` for the same spot or `{ stop: 2 }` to jump. Without it the route
+   * begins at the first stop. `sec` is the glide to whatever that changes now.
+   */
+  travel(stops: RouteStop[], opts: { from?: { stop: number; sec?: number }; sec?: number; fresh?: boolean } = {}): SynthParams {
+    const old = this.route;
+    const at = old ? this.routeTime() : 0;
+    const plain = new Route(stops);
+    const begin = opts.from ? plain.timeOf(opts.from.stop, opts.from.sec ?? 0) : 0;
+    // a song that is already sounding carries on in the part it is in
+    const parts = opts.fresh || !old ? {} : begin < 1 ? old.scenesAt(at) : old.scenes;
+    this.route = new Route(stops, Object.fromEntries(Object.entries(parts).filter(([id]) => id in plain.stops[0].mix)));
+    this.director.selectStudy(null);
+    this.mark = { t: begin, core: this.coreNow() };
+    this.loader?.want(this.routeInstruments(), false);
+    this.aim(opts.sec ?? (opts.fresh ? 3 : 6), opts.fresh ?? false);
+    return this.getParams();
+  }
+
+  /** Goes to one place between the songs and stays. `with` replaces what the listener changed. */
+  goTo(mix: Mix, opts: { sec: number; fresh?: boolean; with?: Partial<SynthParams> }): SynthParams {
+    if (opts.with) this.touched = { ...opts.with };
+    return this.travel([{ mix, minutes: 1 }], { sec: opts.sec, fresh: opts.fresh });
+  }
+
+  /** Where the journey is, to the second. Null when none is followed. */
+  getPlace(): RoutePlace | null { return this.route?.place(this.routeTime()) ?? null; }
+  /** The stops as they stand, with what the listener changed at each. */
+  getRoute(): RouteStop[] { return this.route?.stops.map((s) => ({ ...s, mix: { ...s.mix }, ...(s.with ? { with: { ...s.with } } : {}) })) ?? []; }
+
+  private coreNow(): number { return this.playing && this.zero ? (performance.now() - this.zero) / 1000 : this.lastCore; }
+  private routeTime(): number { return Math.max(0, this.mark.t + (this.node ? this.coreNow() - this.mark.core : 0)); }
+  private sendRoute(soon = false): void {
+    if (!this.node) return;
+    window.clearTimeout(this.resend);
+    const go = () => {
+      const t = this.routeTime();
+      this.send({ k: 'route', t, sheet: this.route?.sheet(t, (m, at) => this.finish(m, at).moment) ?? null });
+    };
+    // a slider being dragged asks many times a second, and the whole route has to follow it once
+    if (soon && this.route) this.resend = window.setTimeout(() => { this.send({ k: 'aim', moment: this.settle(), sec: 0.3, fresh: false }); go(); }, 220);
+    else go();
+  }
+  private routeInstruments(): Instrument[] {
+    const out = new Set<Instrument>();
+    for (const s of this.route?.stops ?? []) for (const id of Object.keys(s.mix)) for (const l of songById(id).layers) out.add(l.inst);
+    return [...out];
+  }
+  private leave(): void { this.route = null; }
+  /** The lock screen's next and previous: a stop of the journey, a part of a study, a movement of a world. */
+  private hop(by: number): void {
+    const d = this.director;
+    const p = this.getPlace();
+    if (p) {
+      const to = p.stop + by;
+      if (to >= 0 && to < this.route!.stops.length) this.travel(this.getRoute(), { from: { stop: to }, sec: 8 });
+    } else if (d.study) this.jumpToStudySection((d.scene + by + d.study.sections.length) % d.study.sections.length);
+    else this.selectRecipe((d.recipe + by + d.world.recipes.length) % d.world.recipes.length);
+  }
+  /** What the lock screen says is playing. */
+  private caption(): [string, string] {
+    const d = this.director;
+    if (this.route) {
+      const near = Object.entries(this.getPlace()!.mix).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => studyOf(id).title);
+      return [near.length > 1 ? `Between ${near[0]} and ${near[1]}` : `Near ${near[0]}`, this.getProgression()[0]?.key ?? ''];
+    }
+    return d.study ? [`Near ${d.study.title}`, d.study.sections[d.scene]?.name ?? ''] : [d.world.recipes[d.recipe].name, d.world.name];
+  }
+
+  // ---- worlds and studies
+
   selectWorld(worldId: string, recipe = 0): SynthParams {
+    this.leave();
     this.director.selectWorld(worldId, recipe);
     this.touched = { ...this.director.world.recipes[this.director.recipe].with };
     this.aim(4, true);
     return this.getParams();
   }
   selectRecipe(recipe: number): SynthParams {
+    this.leave();
     this.director.selectWorld(this.director.world.id, recipe);
     this.touched = { ...this.director.world.recipes[this.director.recipe].with };
     this.aim(10);
     return this.getParams();
   }
   selectSongStudy(id: string | null): SynthParams {
+    this.leave();
     this.director.selectStudy(id);
     this.touched = id ? {} : { ...this.director.world.recipes[this.director.recipe].with };
     this.aim(3, true);
@@ -132,13 +272,15 @@ export class SynthEngine {
   }
   /** Leans the current song toward another one: 0 = this song, 1 = the other. */
   leanToward(id: string | null, amount: number): void {
+    this.leave();
     const had = this.director.toward?.study.id;
     this.director.lean(id, amount);
     this.aim(had === id ? 1.5 : 5);
   }
-  jumpToStudySection(i: number): void { this.director.jumpScene(i); this.aim(5); this.send({ k: 'replan' }); }
+  jumpToStudySection(i: number): void { this.leave(); this.director.jumpScene(i); this.aim(5); this.send({ k: 'replan' }); }
   jumpToSessionChapter(i: number): SynthParams | null {
     if (!this.director.jumpChapter(i)) return null;
+    this.leave();
     this.touched = {};
     this.aim(8);
     return this.getParams();
@@ -158,16 +300,20 @@ export class SynthEngine {
 
   // ---- the listener's sliders
 
-  setParams(next: SynthParams): void {
+  /** On a journey, `where` says whether a change holds at every stop or only at this one. */
+  setParams(next: SynthParams, where: 'everywhere' | 'here' = 'everywhere'): void {
     const prev = this.params;
-    const t: Touched = { ...this.touched };
+    const stop = this.route && this.stopInCharge();
+    const t: Touched = { ...(stop && where === 'here' ? stop.with : this.touched) };
     let moved = false;
     for (const k of Object.keys(next) as Array<keyof SynthParams>) {
       if (GLOBAL.has(k) || next[k] === prev[k]) continue;
       Object.assign(t, { [k]: next[k] });
+      if (this.route && where === 'everywhere') for (const s of this.route.stops) if (s.with) delete s.with[k];
       moved = true;
     }
-    this.touched = t;
+    if (stop && where === 'here') stop.with = t;
+    else this.touched = t;
     const lock = next.evolveKeys !== prev.evolveKeys || next.scaleKey !== prev.scaleKey;
     const mood = next.toneMood !== prev.toneMood;
     this.params = { ...next };
@@ -182,6 +328,18 @@ export class SynthEngine {
     }
     if (moved || mood || lock) this.aim(moved ? 0.15 : 6);
   }
+  /** Forgets changes: the ones made here, or all of them. */
+  resetParams(where: 'everywhere' | 'here' = 'everywhere'): SynthParams {
+    if (this.route) for (const s of where === 'here' ? [this.stopInCharge()] : this.route.stops) delete s.with;
+    if (where === 'everywhere' || !this.route) this.touched = {};
+    this.aim(1.5);
+    return this.getParams();
+  }
+  /** The stop a change made now belongs to: the nearer one while crossing. */
+  private stopInCharge(): RouteStop {
+    const p = this.route!.place(this.routeTime());
+    return this.route!.stops[p.crossing > 0.5 ? p.stop + 1 : p.stop];
+  }
   getParams(): SynthParams { return { ...this.params }; }
   private volume(): number { return Math.pow(this.params.master, 1.6) * 2.4; }
 
@@ -189,6 +347,7 @@ export class SynthEngine {
 
   async toggleAutoCompose(on = !this.playing): Promise<boolean> {
     if (on) {
+      this.background.start();
       await this.ensureStarted();
       window.clearTimeout(this.sleep);
       await this.ctx!.resume();
@@ -199,6 +358,7 @@ export class SynthEngine {
       this.timer = window.setInterval(() => this.tick(), 500);
     } else {
       this.playing = false;
+      this.background.stop();
       window.clearInterval(this.timer);
       this.send({ k: 'gate', open: false, sec: 0.9 });
       this.sleep = window.setTimeout(() => { if (!this.playing) void this.ctx?.suspend(); }, 1300);
@@ -235,28 +395,59 @@ export class SynthEngine {
     const until = performance.now() + 9000;
     while (performance.now() < until && need.filter((i) => this.loader!.has(i)).length < Math.max(1, need.length * 0.6)) await new Promise((ok) => setTimeout(ok, 60));
     this.send({ k: 'aim', moment: m, sec: 0, fresh: false });
+    if (this.route) { this.mark.core = this.coreNow(); this.loader.want(this.routeInstruments(), false); this.sendRoute(); }
+    document.addEventListener('visibilitychange', this.onVisible);
+    this.onVisible();
   }
 
   private send(m: ToAudio): void { this.node?.port.postMessage(m); }
 
   private hear(m: FromAudio): void {
-    if (m.k === 'levels') {
-      for (const [i, v] of this.levels) this.levels.set(i, v * 0.8);
-      for (const [i, v] of Object.entries(m.levels) as Array<[Instrument, number]>) this.levels.set(i, Math.max(v, this.levels.get(i) ?? 0));
-      return;
+    if (m.k !== 'notes') this.sync(m.now);
+    switch (m.k) {
+      case 'levels':
+        for (const [i, v] of this.levels) this.levels.set(i, v * 0.8);
+        for (const [i, v] of Object.entries(m.levels) as Array<[Instrument, number]>) this.levels.set(i, Math.max(v, this.levels.get(i) ?? 0));
+        break;
+      case 'notes': {
+        const list = m.notes.map(({ t, ...n }) => ({ ...n, at: this.zero + t * 1000 }));
+        const now = performance.now();
+        this.sounding = (m.all ? [] : this.sounding.filter((n) => n.at + n.sec * 1000 > now)).concat(list);
+        if (list.length) this.onNotes?.(list);
+        break;
+      }
+      case 'place':
+        this.mark = { t: m.t, core: m.now };
+        if (!this.route) break;
+        this.settle();
+        this.loader?.want(this.routeInstruments(), false);
+        this.onParamsDrift?.(this.getParams());
+        this.emit();
+        break;
+      case 'plan':
+        this.plan = m.plan;
+        this.emit();
+        break;
     }
-    this.plan = m.plan;
-    this.zero = performance.now() - m.now * 1000;
-    this.emit();
+  }
+  /** Keeps the page's idea of audio time steady: messages arrive with a little jitter. */
+  private sync(core: number): void {
+    this.lastCore = core;
+    const heard = (this.ctx?.outputLatency || this.ctx?.baseLatency || 0) * 1000;
+    const zero = performance.now() - core * 1000 + heard;
+    this.zero = !this.zero || Math.abs(zero - this.zero) > 120 ? zero : this.zero + (zero - this.zero) * 0.04;
   }
 
   private tick(): void {
     const now = performance.now();
     const sec = Math.min(5, (now - this.lastTick) / 1000);
     this.lastTick = now;
-    const glide = this.director.tick(sec);
+    const glide = this.route ? 0 : this.director.tick(sec);
+    const crossing = (this.getPlace()?.crossing ?? 0) > 0;
     if (glide > 0) this.aim(glide);
+    else if (crossing || this.crossed) { this.settle(); this.onParamsDrift?.(this.getParams()); this.emit(); }
     else if (this.visible()[0]?.id.toString() !== this.shown) this.emit();
+    this.crossed = crossing;
   }
 
   /** Harmonies from the current one on. */
@@ -274,6 +465,23 @@ export class SynthEngine {
     const v = this.visible();
     return v.map((c, i) => describeChord(c, i ? v[i - 1] : null));
   }
+  /** The pitched notes held or ringing at this instant, lowest first, each once per layer. */
+  getSounding(): SoundingNote[] {
+    if (!this.playing) return [];
+    const now = performance.now();
+    const out = new Map<string, SoundingNote>();
+    for (const n of this.sounding) if (n.role !== 'hits' && n.at <= now && n.at + n.sec * 1000 > now) out.set(`${n.id}:${n.midi}`, n);
+    return [...out.values()].sort((a, b) => a.midi - b.midi);
+  }
+  /** Every strand of the music, loudest first. `level` moves with the sound, `loud` is where it sits in the mix. */
+  getLayers(): LayerInfo[] {
+    const layers = this.current.layers.filter((l) => l.role !== 'air');
+    const top = Math.max(-60, ...layers.map((l) => l.level));
+    return layers.map((l) => ({
+      id: l.id, inst: l.inst, role: l.role, voice: FAMILY[l.inst], lo: l.lo, hi: l.hi, loud: Math.min(1, Math.pow(10, (l.level - top) / 20)),
+      level: this.playing ? Math.min(1, Math.sqrt((this.levels.get(l.inst) ?? 0) * 7)) : 0,
+    })).sort((a, b) => b.loud - a.loud);
+  }
   getSessionArc(): SessionArcChapter[] { return this.director.arc; }
   getSampleState(): SampleBankState { return this.loader?.report() ?? { status: 'idle', loaded: 0, total: 0 }; }
   getAnalyser(): AnalyserNode | null { return this.analyser; }
@@ -289,19 +497,23 @@ export class SynthEngine {
     const steps = this.getProgression();
     const head = this.visible()[0];
     this.shown = String(head?.id);
+    this.background.show(...this.caption());
     this.onStateChange?.({
       autoComposing: this.playing, keyLabel: steps[0]?.key ?? '', sampleState: this.getSampleState(), progression: steps,
       stepStartedAt: this.zero && head ? this.zero + head.t * 1000 : 0, stepDurationMs: (head?.dur ?? 8) * 1000,
       activeWorldId: d.world.id, activeRecipeIdx: d.recipe, targetRecipeIdx: d.nextRecipe, recipeProgress: d.progress, chapterElapsedSec: d.chapterAge,
       sessionScope: d.scope, instrumentDrift: d.drift, driftSpeed: d.speed, sessionArc: d.arc, activeStudyId: d.study?.id ?? null, activeSectionIdx: d.scene,
       activeSectionName: d.study?.sections[d.scene]?.name ?? '', toward: d.toward ? { studyId: d.toward.study.id, amount: d.toward.amount } : null,
-      manualOverrides: Object.keys(this.touched),
+      manualOverrides: Object.keys(this.inForce), place: this.getPlace(),
     });
   }
 
   dispose(): void {
     window.clearInterval(this.timer);
     window.clearTimeout(this.sleep);
+    window.clearTimeout(this.resend);
+    document.removeEventListener('visibilitychange', this.onVisible);
+    this.background.dispose();
     this.loader?.dispose();
     this.node?.disconnect();
     void this.ctx?.close();

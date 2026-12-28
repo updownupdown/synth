@@ -15,6 +15,28 @@ Where things stand, for whoever picks this up next. Sound is explained in
 - **Not verified:** nobody but James has judged how it sounds, and it has not been run on a real Pixel 7
   by the person who built it.
 
+## What the screens can draw
+
+All of it is on `SynthEngine` (`src/audio/engine.ts`).
+
+| Call | What it gives |
+| --- | --- |
+| `travel(stops, { from?, sec?, fresh? })` | Follows a route. A stop is `{ mix, minutes, cross?, with? }`. `mix` is song ids and weights, `cross` the seconds of travel from the previous stop (90 if left out), `with` the sliders that differ there. The audio thread holds the whole route, so it needs no page timers. Call it again to edit while playing: `from: getPlace()` carries on at the same spot, `from: { stop: 2 }` jumps. The last stop goes on for good. |
+| `goTo(mix, { sec, fresh?, with? })` | One place, now. |
+| `getPlace()` | `{ stop, sec, crossing, mix }` at this instant, cheap enough for every frame. `EngineStateInfo.place` has it at each change. |
+| `getRoute()` | The stops, with slider changes made there. |
+| `setParams(p, 'everywhere' or 'here')` | A slider move for the whole journey (default) or for the stop we are at. `resetParams` undoes either. |
+| `onNotes(notes)` | Each pitched note or drum hit up to half a second before it sounds: `at` (performance.now), `midi`, `sec`, `vel`, `inst`, `role`, `id` of its layer, `loud`. Nothing while the page is hidden. |
+| `getSounding()` | The notes held or ringing now, lowest first. For the bar at "now". |
+| `getLayers()` | Each strand, loudest first: `id`, `inst`, `role`, `voice` (its slider), range, `loud` in the mix, live `level`. |
+| `progression` | The current chord and the next seven. Names come from the notes the audible layers can play. |
+
+Crossings glide in steps of about six seconds. The key changes half-way, through a chord that shares
+notes with the last one. Coming chords stay as shown while only the balance of songs moves.
+
+`live/background.ts` plays a silent loop beside the music, so Android should show a media
+notification with play, pause, next and previous. That has not been tried on a phone.
+
 ## Rules that are easy to break
 
 - `core/` has no browser calls and allocates nothing per block. Keep it that way: it runs on the
@@ -30,4 +52,4 @@ Where things stand, for whoever picks this up next. Sound is explained in
 
 1. James's ears on the studies, worst scores first.
 2. The songs with the lowest scores in SOUND_PLAN.md.
-3. The new interface. Everything it can draw is in `EngineStateInfo` and `PlannedChordStep`.
+3. The new interface.
