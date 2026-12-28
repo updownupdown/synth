@@ -183,7 +183,7 @@ export class SynthEngine {
     if (moved || mood || lock) this.aim(moved ? 0.15 : 6);
   }
   getParams(): SynthParams { return { ...this.params }; }
-  private volume(): number { return Math.pow(this.params.master, 1.6) * 1.55; }
+  private volume(): number { return Math.pow(this.params.master, 1.6) * 2.4; }
 
   // ---- playing
 

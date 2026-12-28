@@ -30,11 +30,14 @@ def names(song):
         elif len(gone) >= 1 and n == len(lev) - 1:
             name = 'Thins out'
         elif len(here) >= len(prev):
-            name = 'Fuller' if 'Fuller' not in out else 'Full'
+            name = 'Fuller'
         else:
             name = 'Thinner'
-        if name in out:
-            name += f' {sum(o.startswith(name) for o in out) + 1}'
+        more = {'Fuller': ['Full', 'Dense', 'Wide'], 'Thinner': ['Sparse', 'Quieter', 'Bare'], 'Thins out': ['Last light']}
+        for alt in [name.replace('enters', 'returns').replace('enter', 'return')] + more.get(name, []) + [f'Part {n + 1}']:
+            if name not in out:
+                break
+            name = alt
         out.append(name)
         prev = here
     return out

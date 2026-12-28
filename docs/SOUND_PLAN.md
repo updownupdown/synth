@@ -20,14 +20,9 @@ outcome. The repo held no script, no score and no reference data, so no change c
 help. Notes that say "ear-audited" were not backed by anything that can be repeated.
 
 Measured now with `tools/sound` (100 = another passage of the same recording, 0 = a typical
-*different* song in the set):
-
-| v11 | total | timbre | movement | attack | space | harmony |
-|---|---|---|---|---|---|---|
-| mean of the first 14 studies scored | **-19** | 10 | -68 | -17 | -64 | -20 |
-
-On average a v11 study was further from its song than an unrelated song was. For 3 of 14 the
-right song was the nearest one.
+*different* song in the set), v11 averaged **-7** over its 32 studies: a study was on average a
+little further from its song than an unrelated song was. For 4 of 32 the right song was the
+nearest one.
 
 **2. The model of a song was wrong.** Every v11 study is one chord loop, and every instrument
 starts and stops with the chord. The songs are not built like that. They are a few independent
@@ -62,6 +57,37 @@ nodes per chord on the phone.
    movement are then tuned by a search against the score.
 6. **In between is the same thing.** Every setting is a number, so a place between two songs is a
    blend of their layers, rooms and harmonies, reached by gliding.
+
+## Where it stands
+
+Each song is rendered by the shipped code from settings in `songs.json`, on performances the
+tuning never saw. Totals weigh the five groups 32/18/18/14/18, each held between -150 and 100.
+
+<!-- scores -->
+<!-- /scores -->
+
+Cost of the heaviest place in the app (three dense songs blended): 7.5% of one server core, 80 MB
+of instrument tables. Not measured on a phone.
+
+## Running it
+
+The recordings and their measurements stay outside the repo. With `REF` holding one WAV or MP3 per
+song id:
+
+```sh
+cd tools/sound
+python3 features.py REF/song.mp3 FEATURES/song.npz        # measure a recording
+python3 analyse.py REF/song.mp3 ANALYSIS/song.json        # sections, width, harmonies as sets
+npx esbuild build.ts --bundle --platform=node --format=esm --outfile=build.mjs
+npx esbuild render.ts --bundle --platform=node --format=esm --outfile=render.mjs
+node build.mjs ANALYSIS base.json                         # layers from author.ts + harmonies
+python3 fit.py base.json FEATURES render.mjs OUT song --evals 80 [--from OUT0/song.json]
+python3 why.py FEATURES render.mjs OUT/song.json          # what still differs
+python3 pack.py OUT base.json ../../src/audio/songs.json  # what the app ships
+python3 report.py ../../src/audio/songs.json FEATURES render.mjs v11.json ../../docs/SOUND_PLAN.md
+```
+
+Set `SYNTH_ROOT` to the repo so the renderer finds `public/samples`. Needs ffmpeg, numpy and scipy.
 
 ## What the score cannot say
 
