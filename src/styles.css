@@ -3330,3 +3330,12 @@ input[type='range'].ensemble-range {
   border-radius: 999px;
   background: var(--accent);
 }
+
+/* Leaning one song toward another */
+.lean-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--text-dim); }
+.lean-pick, .lean-slide { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lean-pick { flex: 0 1 300px; white-space: nowrap; }
+.lean-pick select { flex: 1; min-width: 0; min-height: 40px; }
+.lean-slide { flex: 1 1 260px; }
+.lean-slide input { flex: 1; min-width: 90px; min-height: 40px; }
+.lean-slide span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34%; }

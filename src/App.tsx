@@ -14,11 +14,11 @@ import {
   X,
 } from 'lucide-react';
 import { SynthEngine } from './audio/engine';
-import { SCALE_LIST, SCALES } from './audio/harmony';
+import { DEFAULT_PARAMS } from './audio/params';
+import { SCALE_LIST } from './audio/harmony';
 import type { SampleBankState } from './audio/samples';
 import { getSongStudyById } from './audio/studies';
 import type {
-  EngineSource,
   PlannedChordStep,
   ReverbSpace,
   SavedPatch,
@@ -85,22 +85,9 @@ const ACOUSTICS_PRESETS: Record<
 };
 
 function hydrateParams(raw: Partial<SynthParams>, fallback: SynthParams): SynthParams {
-  return {
-    ...fallback,
-    ...raw,
-    source: raw.source === 'synth' ? 'synth' : 'hybrid',
-    malletMix: typeof raw.malletMix === 'number' ? raw.malletMix : fallback.malletMix,
-    xyloMix: typeof raw.xyloMix === 'number' ? raw.xyloMix : fallback.xyloMix,
-    bellMix: typeof raw.bellMix === 'number' ? raw.bellMix : fallback.bellMix,
-    choirMix: typeof raw.choirMix === 'number' ? raw.choirMix : fallback.choirMix,
-    clarinetMix: typeof raw.clarinetMix === 'number' ? raw.clarinetMix : fallback.clarinetMix,
-    pluckMix: typeof raw.pluckMix === 'number' ? raw.pluckMix : fallback.pluckMix,
-    percMix: typeof raw.percMix === 'number' ? raw.percMix : fallback.percMix,
-    foley: typeof raw.foley === 'number' ? raw.foley : fallback.foley,
-    toneMood: raw.toneMood ?? 'auto',
-    evolveKeys: typeof raw.evolveKeys === 'boolean' ? raw.evolveKeys : true,
-    allowedChords: Array.isArray(raw.allowedChords) ? raw.allowedChords : [],
-  };
+  const out = { ...fallback };
+  for (const k of Object.keys(fallback) as Array<keyof SynthParams>) if (typeof raw[k] === typeof fallback[k]) Object.assign(out, { [k]: raw[k] });
+  return out;
 }
 
 function loadPatches(fallback: SynthParams): SavedPatch[] {
@@ -180,15 +167,11 @@ const ZERO_VOICE_LEVELS: Record<VoiceKey, number> = {
 
 export default function App() {
   const initialWorld = WORLDS[0]; // Cathedral Strings
-  const initialParams = initialWorld.recipes[0].params;
+  const initialParams = DEFAULT_PARAMS;
 
-  const [params, setParams] = useState<SynthParams>(() => ({
-    ...initialParams,
-    allowedChords: [...initialParams.allowedChords],
-  }));
+  const [params, setParams] = useState<SynthParams>(initialParams);
   const [acousticsPreset, setAcousticsPreset] = useState<AcousticsPresetKey>(initialParams.reverbSpace);
   const [fineTuningOpen, setFineTuningOpen] = useState(false);
-  const [restrictOpen, setRestrictOpen] = useState(false);
   const [savePopoverOpen, setSavePopoverOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
 
@@ -212,14 +195,15 @@ export default function App() {
   const [manualOverrides, setManualOverrides] = useState<string[]>([]);
 
   const [autoComposing, setAutoComposing] = useState(false);
-  const [activeScaleKey, setActiveScaleKey] = useState<ScaleKey>(initialParams.scaleKey);
+  const [keyLabel, setKeyLabel] = useState('');
+  const [toward, setToward] = useState<{ studyId: string; amount: number } | null>(null);
   const [progression, setProgression] = useState<PlannedChordStep[]>([]);
   const [stepStartedAt, setStepStartedAt] = useState(0);
   const [stepDurationMs, setStepDurationMs] = useState(8000);
   const [sampleState, setSampleState] = useState<SampleBankState>({
     status: 'idle',
     loaded: 0,
-    total: 114,
+    total: 0,
   });
 
   const [savedPatches, setSavedPatches] = useState<SavedPatch[]>(() => loadPatches(initialParams));
@@ -238,11 +222,12 @@ export default function App() {
 
   useEffect(() => {
     const baseUrl = import.meta.env.BASE_URL || './';
-    const engine = new SynthEngine(initialParams, baseUrl, initialWorld.id);
+    const engine = new SynthEngine(initialParams.master, baseUrl, initialWorld.id);
     engine.onStateChange = (info) => {
       // an app update waits while anything sounds (docs/PWA.md)
-      setPlaying(info.autoComposing || info.frozen || info.recording || info.activeNotes.length > 0);
-      setActiveScaleKey(info.activeScaleKey);
+      setPlaying(info.autoComposing);
+      setKeyLabel(info.keyLabel);
+      setToward(info.toward);
       setAutoComposing(info.autoComposing);
       setSampleState(info.sampleState);
       setProgression(info.progression);
@@ -267,6 +252,8 @@ export default function App() {
       setParams(drifted);
     };
     engineRef.current = engine;
+    suppressNextSyncRef.current = true;
+    setParams(engine.getParams());
     setProgression(engine.getProgression());
     setSessionArc(engine.getSessionArc());
     setSampleState(engine.getSampleState());
@@ -282,12 +269,11 @@ export default function App() {
       suppressNextSyncRef.current = false;
       return;
     }
-    engineRef.current?.setParams(params, true);
+    engineRef.current?.setParams(params);
   }, [params]);
 
   const activeWorld = getWorldById(activeWorldId);
   const activeStudy = activeStudyId ? getSongStudyById(activeStudyId) : null;
-  const scale = SCALES[activeScaleKey] ?? SCALES[params.scaleKey];
 
   const getVoiceLevels = useCallback(
     () => engineRef.current?.getVoiceLevels() ?? ZERO_VOICE_LEVELS,
@@ -417,29 +403,8 @@ export default function App() {
 
   const handleSelectTone = (tone: ToneMood) => {
     const spec = TONE_MOODS.find((t) => t.id === tone);
-    setParams((prev) => {
-      const nextScale =
-        tone !== 'auto' && spec && !spec.preferredScales.includes(prev.scaleKey)
-          ? spec.preferredScales[0]
-          : prev.scaleKey;
-      return { ...prev, toneMood: tone, scaleKey: nextScale };
-    });
+    setParams((prev) => ({ ...prev, toneMood: tone }));
     if (spec) notify(`Tone: ${spec.label}`);
-  };
-
-  const handleToggleAllowedChord = (idx: number) => {
-    setParams((prev) => {
-      const cur = prev.allowedChords.length === 0 ? [0, 1, 2, 3, 4, 5, 6, 7] : prev.allowedChords;
-      const exists = cur.includes(idx);
-      let next: number[];
-      if (exists) {
-        if (cur.length <= 1) return prev;
-        next = cur.filter((c) => c !== idx);
-      } else {
-        next = [...cur, idx].sort((a, b) => a - b);
-      }
-      return { ...prev, allowedChords: next.length === 8 ? [] : next };
-    });
   };
 
   const handleToggleAuto = async () => {
@@ -456,7 +421,7 @@ export default function App() {
       id: `${Date.now()}`,
       name,
       worldId: activeWorld.id,
-      params: { ...params, allowedChords: [...params.allowedChords] },
+      params: { ...params },
       savedAt: Date.now(),
     };
     const next = [entry, ...savedPatches];
@@ -488,16 +453,14 @@ export default function App() {
   }, [savePopoverOpen, creditsOpen, activeStudy]);
 
   const sampleStatusText =
-    params.source === 'synth'
-      ? 'Pure Web Audio synthesis'
-      : sampleState.status === 'ready'
-        ? `320kbps studio pack ready (${sampleState.loaded}/${sampleState.total})`
-        : sampleState.status === 'loading'
-          ? `Loading 320kbps pack (${sampleState.loaded}/${sampleState.total})…`
-          : `114 CC0 / Public Domain samples load on play`;
-
-  const sampleDotClass =
-    params.source === 'synth' ? 'synth' : sampleState.status === 'ready' ? 'ready' : 'loading';
+    sampleState.status === 'idle'
+      ? 'Instruments load when you press play'
+      : sampleState.status === 'loading'
+        ? `Loading instruments (${sampleState.loaded}/${sampleState.total})`
+        : sampleState.status === 'error'
+          ? 'Some instruments could not load'
+          : `${sampleState.loaded} instruments ready`;
+  const sampleDotClass = sampleState.status === 'ready' ? 'ready' : 'loading';
 
   /** Inline Acoustics card (zero drawer/modal!) rendered inside Concept 2 workspace & mobile Acoustics tab. */
   const acousticsPanel = (
@@ -574,7 +537,7 @@ export default function App() {
                 onClick={() => {
                   const next = !params.evolveKeys;
                   patchParam('evolveKeys', next);
-                  notify(next ? 'Auto key evolution on' : `Locked to ${scale.label}`);
+                  notify(next ? 'Auto key evolution on' : `Key stays in ${keyLabel}`);
                 }}
               >
                 {params.evolveKeys ? <Unlock size={12} /> : <Lock size={12} />}
@@ -612,21 +575,6 @@ export default function App() {
 
           {fineTuningOpen && (
             <div className="fine-tuning-body">
-              <div className="seg-row-2" role="group" aria-label="Voice source">
-                {(['hybrid', 'synth'] as EngineSource[]).map((src) => (
-                  <button
-                    key={src}
-                    type="button"
-                    className={`seg-btn ${params.source === src ? 'active' : ''}`}
-                    onClick={() => {
-                      patchParam('source', src);
-                      notify(src === 'hybrid' ? 'Hybrid 320kbps Samples' : 'Pure Web Audio Synthesis');
-                    }}
-                  >
-                    {src === 'hybrid' ? 'Hybrid Samples' : 'Pure Synth'}
-                  </button>
-                ))}
-              </div>
               <div className="source-status">
                 <span>
                   <span className={`source-dot ${sampleDotClass}`} />
@@ -636,66 +584,20 @@ export default function App() {
 
               <select
                 className="select-input"
-                value={activeScaleKey}
+                value={params.evolveKeys ? 'auto' : params.scaleKey}
                 onChange={(e) => {
-                  const nextKey = e.target.value as ScaleKey;
-                  setActiveScaleKey(nextKey);
-                  patchParam('scaleKey', nextKey);
+                  const v = e.target.value;
+                  setParams((prev) => (v === 'auto' ? { ...prev, evolveKeys: true } : { ...prev, scaleKey: v as ScaleKey, evolveKeys: false }));
                 }}
                 aria-label="Musical key"
               >
+                <option value="auto">Follow the music{keyLabel ? ` (${keyLabel})` : ''}</option>
                 {SCALE_LIST.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.label}
                   </option>
                 ))}
               </select>
-
-              <button
-                type="button"
-                className="accordion-trigger"
-                onClick={() => setRestrictOpen((v) => !v)}
-                aria-expanded={restrictOpen}
-              >
-                <span>
-                  Restrict Chords{' '}
-                  <span className="mono" style={{ color: 'var(--text-dim)', fontSize: 12 }}>
-                    ({params.allowedChords.length === 0 ? 'all 8' : `${params.allowedChords.length}/8`})
-                  </span>
-                </span>
-                {restrictOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              </button>
-
-              {restrictOpen && (
-                <div className="restrict-box">
-                  <div className="restrict-grid">
-                    {scale.chords.map((ch, idx) => {
-                      const enabled =
-                        params.allowedChords.length === 0 || params.allowedChords.includes(idx);
-                      return (
-                        <button
-                          key={ch.id}
-                          type="button"
-                          className={`seg-btn ${enabled ? 'active' : ''}`}
-                          onClick={() => handleToggleAllowedChord(idx)}
-                          title={ch.feeling}
-                        >
-                          {ch.symbol}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {params.allowedChords.length > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => patchParam('allowedChords', [])}
-                    >
-                      Allow all chords
-                    </button>
-                  )}
-                </div>
-              )}
 
               <Fader
                 label="Tape Warmth"
@@ -710,22 +612,10 @@ export default function App() {
                 onChange={(v) => patchAcousticSlider('echoMix', v)}
               />
               <Fader
-                label="String Register"
-                value={params.formant}
-                display={params.formant < 0.36 ? 'Cello' : params.formant > 0.66 ? 'Violin' : 'Chamber'}
-                onChange={(v) => patchParam('formant', v)}
-              />
-              <Fader
-                label="Felt Damping"
+                label="Piano softness"
                 value={params.felt}
                 display={`${Math.round(params.felt * 100)}%`}
                 onChange={(v) => patchParam('felt', v)}
-              />
-              <Fader
-                label="Key-Bed Foley"
-                value={params.foley}
-                display={`${Math.round(params.foley * 100)}%`}
-                onChange={(v) => patchParam('foley', v)}
               />
             </div>
           )}
@@ -754,7 +644,9 @@ export default function App() {
           manualOverrides={manualOverrides}
           params={params}
           progression={progression}
-          activeScaleLabel={scale.label}
+          activeScaleLabel={keyLabel}
+          toward={toward}
+          onLean={(id, amount) => engineRef.current?.leanToward(id, amount)}
           autoComposing={autoComposing}
           stepStartedAt={stepStartedAt}
           stepDurationMs={stepDurationMs}
@@ -784,7 +676,7 @@ export default function App() {
             engineRef.current?.refreshSessionArc();
             notify('Planned fresh session');
           }}
-          onJumpStep={(idx) => void engineRef.current?.jumpToPlannedStep(idx)}
+          onJumpStep={(idx) => engineRef.current?.jumpToPlannedStep(idx)}
           onRegenerateArc={() => {
             engineRef.current?.regenerateProgression();
             notify('Generated fresh upcoming chords');
@@ -853,14 +745,14 @@ export default function App() {
                           type="button"
                           className="patch-load"
                           onClick={() => {
-                            setParams({ ...pt.params, allowedChords: [...pt.params.allowedChords] });
+                            setParams({ ...pt.params });
                             setAcousticsPreset('custom');
                             notify(`Loaded "${pt.name}"`);
                             setSavePopoverOpen(false);
                           }}
                         >
                           <span className="patch-name">{pt.name}</span>
-                          <span className="patch-meta mono">{SCALES[pt.params.scaleKey]?.label ?? ''}</span>
+                          <span className="patch-meta mono">{new Date(pt.savedAt).toLocaleDateString()}</span>
                         </button>
                         <button
                           type="button"

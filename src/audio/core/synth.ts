@@ -1,0 +1,753 @@
+/**
+ * The whole instrument as plain arithmetic: voices, layer strips, room, tape and limiter.
+ *
+ * It has no browser dependencies, so the audio thread on a phone and the offline renderer
+ * that scores it against recordings run exactly the same code. Nothing is allocated while
+ * it plays.
+ */
+import {
+  dbToGain, HELD, mulberry, type Instrument, type Layer, type Note, type Space, type Tape,
+} from './model';
+import type { HeldTable, SoundTable, StruckTable } from './tables';
+
+export const BLOCK = 128;
+export const SLOTS = 24;
+const VOICES = 72;
+const LINES = 16;
+const NOISE = 1 << 16;
+const TAU = Math.PI * 2;
+
+const enum K { Off, Held, Struck, Sub, Drum, Air }
+
+/** A number that glides to its target. */
+class Glide {
+  v: number;
+  private to: number;
+  private left = 0;
+  constructor(v: number) { this.v = v; this.to = v; }
+  set(to: number, blocks: number): void {
+    this.to = to;
+    this.left = Math.max(1, Math.round(blocks));
+  }
+  step(): number {
+    if (this.left > 0) {
+      this.v += (this.to - this.v) / this.left;
+      this.left--;
+    }
+    return this.v;
+  }
+}
+
+class Voice {
+  kind: K = K.Off;
+  slot = 0;
+  midi = 0;
+  born = 0;
+  vel = 0;
+  /** Samples until the release begins. */
+  hold = 0;
+  env = 0;
+  rise = 0;
+  fall = 1;
+  releasing = false;
+  gain = 0;
+  data: Float32Array = EMPTY;
+  dataR: Float32Array = EMPTY;
+  tail: Float32Array | null = null;
+  tailGain = 0;
+  tailFade = 0;
+  tailPos = 0;
+  tailR = 0;
+  mask = 0;
+  pos = 0;
+  posR = 0;
+  inc = 0;
+  panL = 1;
+  panR = 1;
+  lfo = 0;
+  lfoRate = 1;
+  drift = 0;
+  driftRate = 0;
+  age = 0;
+  l1 = 0; l2 = 0; r1 = 0; r2 = 0;
+  n1 = 0; n2 = 0; n3 = 0; n4 = 0;
+  f0 = 0;
+}
+const EMPTY = new Float32Array(2);
+
+class Slot {
+  inst: Instrument = 'warm';
+  layer: Layer | null = null;
+  readonly level = new Glide(0);
+  readonly trim = new Glide(1);
+  readonly cut = new Glide(2000);
+  readonly depth = new Glide(0);
+  readonly width = new Glide(0.7);
+  readonly room = new Glide(0.5);
+  readonly echo = new Glide(0);
+  readonly drive = new Glide(0);
+  readonly colour = new Glide(0.5);
+  open = 0;
+  waver = 0;
+  energy = 0;
+  used = false;
+}
+
+class Biquad {
+  b0 = 1; b1 = 0; b2 = 0; a1 = 0; a2 = 0;
+  xl1 = 0; xl2 = 0; yl1 = 0; yl2 = 0; xr1 = 0; xr2 = 0; yr1 = 0; yr2 = 0;
+  shape(type: 'low' | 'bell' | 'high', hz: number, db: number, rate: number): void {
+    const A = Math.pow(10, db / 40);
+    const w = (TAU * hz) / rate;
+    const c = Math.cos(w);
+    const s = Math.sin(w);
+    if (type === 'bell') {
+      const al = s / (2 * 0.8);
+      const n = 1 + al / A;
+      this.b0 = (1 + al * A) / n; this.b1 = (-2 * c) / n; this.b2 = (1 - al * A) / n;
+      this.a1 = (-2 * c) / n; this.a2 = (1 - al / A) / n;
+      return;
+    }
+    const q = 2 * Math.sqrt(A) * (s / 2) * Math.SQRT2;
+    const d = type === 'low' ? 1 : -1;
+    const n = A + 1 + d * (A - 1) * c + q;
+    this.b0 = (A * (A + 1 - d * (A - 1) * c + q)) / n;
+    this.b1 = (d * 2 * A * (A - 1 - d * (A + 1) * c)) / n;
+    this.b2 = (A * (A + 1 - d * (A - 1) * c - q)) / n;
+    this.a1 = (d * -2 * (A - 1 + d * (A + 1) * c)) / n;
+    this.a2 = (A + 1 + d * (A - 1) * c - q) / n;
+  }
+  run(L: Float32Array, R: Float32Array, n: number): void {
+    const { b0, b1, b2, a1, a2 } = this;
+    let { xl1, xl2, yl1, yl2, xr1, xr2, yr1, yr2 } = this;
+    for (let i = 0; i < n; i++) {
+      const x = L[i];
+      const y = b0 * x + b1 * xl1 + b2 * xl2 - a1 * yl1 - a2 * yl2;
+      xl2 = xl1; xl1 = x; yl2 = yl1; yl1 = y; L[i] = y;
+      const u = R[i];
+      const v = b0 * u + b1 * xr1 + b2 * xr2 - a1 * yr1 - a2 * yr2;
+      xr2 = xr1; xr1 = u; yr2 = yr1; yr1 = v; R[i] = v;
+    }
+    const z = 1e-18;
+    this.xl1 = xl1; this.xl2 = xl2; this.yl1 = yl1 + z; this.yl2 = yl2; this.xr1 = xr1; this.xr2 = xr2; this.yr1 = yr1 + z; this.yr2 = yr2;
+  }
+}
+
+/** Sixteen cross-fed delays with separate decay for lows, mids and highs. */
+class Room {
+  private readonly buf: Float32Array[] = [];
+  private readonly mask: number[] = [];
+  private readonly len = new Float64Array(LINES);
+  private readonly hi = new Float64Array(LINES);
+  private readonly lo = new Float64Array(LINES);
+  private readonly gm = new Float64Array(LINES);
+  private readonly gh = new Float64Array(LINES);
+  private readonly gl = new Float64Array(LINES);
+  private readonly s = new Float64Array(LINES);
+  private readonly ap: Float32Array[] = [];
+  private readonly apLen: number[] = [];
+  private w = 0;
+  private kh = 0.3;
+  private kl = 0.02;
+  private phase = 0;
+  private norm = 1;
+  private pre: Float32Array;
+  private preR: Float32Array;
+  private preLen = 1000;
+  private last = '';
+  // octave-up glow
+  private glow: Float32Array;
+  private gp = 0;
+  constructor(private readonly rate: number) {
+    for (let i = 0; i < LINES; i++) {
+      const n = 1 << 15;
+      this.buf.push(new Float32Array(n));
+      this.mask.push(n - 1);
+    }
+    [0.0047, 0.0036, 0.0127, 0.0093, 0.0051, 0.0039, 0.0119, 0.0101].forEach((t) => {
+      this.apLen.push(Math.round(t * rate));
+      this.ap.push(new Float32Array(2048));
+    });
+    this.pre = new Float32Array(1 << 14);
+    this.preR = new Float32Array(1 << 14);
+    this.glow = new Float32Array(1 << 14);
+  }
+  set(decay: number, size: number, damp: number, low: number): void {
+    const key = `${decay.toFixed(3)}|${size.toFixed(3)}|${damp.toFixed(0)}|${low.toFixed(2)}`;
+    if (key === this.last) return;
+    this.last = key;
+    const base = [31.7, 37.1, 41.9, 43.3, 47.9, 53.3, 59.1, 61.7, 67.3, 71.9, 73.7, 79.3, 83.9, 89.1, 97.3, 101.9];
+    for (let i = 0; i < LINES; i++) {
+      const sec = (base[i] / 1000) * size * 1.35;
+      this.len[i] = Math.min((1 << 15) - 64, sec * this.rate);
+      const t = this.len[i] / this.rate;
+      this.gm[i] = Math.pow(10, (-3 * t) / decay);
+      this.gh[i] = Math.pow(10, (-3 * t) / Math.max(0.15, decay * 0.22));
+      this.gl[i] = Math.pow(10, (-3 * t) / Math.max(0.2, decay * low));
+    }
+    this.kh = 1 - Math.exp((-TAU * Math.min(damp, this.rate * 0.4)) / this.rate);
+    this.kl = 1 - Math.exp((-TAU * 170) / this.rate);
+    this.preLen = Math.round((0.008 + 0.03 * size) * this.rate);
+    this.norm = 0.62 / Math.sqrt(Math.max(0.3, decay));
+  }
+  clear(): void {
+    for (const b of this.buf) b.fill(0);
+    for (const b of this.ap) b.fill(0);
+    this.pre.fill(0); this.preR.fill(0); this.glow.fill(0); this.hi.fill(0); this.lo.fill(0); this.s.fill(0);
+  }
+  run(inL: Float32Array, inR: Float32Array, outL: Float32Array, outR: Float32Array, n: number, shimmer: number): void {
+    const { buf, len, hi, lo, gm, gh, gl, s, ap, apLen, kh, kl, norm, rate } = this;
+    const m = (1 << 15) - 1;
+    const pm = (1 << 14) - 1;
+    this.phase += (n / rate) * TAU;
+    const ph = this.phase;
+    const off = this.modA;
+    for (let j = 0; j < LINES; j++) off[j] = len[j] + (j & 1 ? 0 : 7 * Math.sin(ph * (0.21 + 0.043 * j) + j));
+    const prev = this.modB;
+    for (let i = 0; i < n; i++) {
+      const w = this.w;
+      this.pre[w & pm] = inL[i];
+      this.preR[w & pm] = inR[i];
+      let a = this.pre[(w - this.preLen) & pm];
+      let b = this.preR[(w - Math.round(this.preLen * 1.07)) & pm];
+      if (shimmer > 0.001) {
+        // two overlapping read heads at double speed raise the tail by an octave
+        const win = 8192;
+        this.gp = (this.gp + 1) % win;
+        const q = (this.gp + win / 2) % win;
+        const g1 = this.glow[(w - win + this.gp) & pm] * Math.sin((Math.PI * this.gp) / win);
+        const g2 = this.glow[(w - win + q) & pm] * Math.sin((Math.PI * q) / win);
+        a += (g1 + g2) * shimmer * 0.6;
+        b += (g1 - g2) * shimmer * 0.6;
+      }
+      for (let k = 0; k < 4; k++) {
+        const A = ap[k];
+        const B = ap[k + 4];
+        const da = A[(w - apLen[k]) & 2047];
+        const db = B[(w - apLen[k + 4]) & 2047];
+        const va = a - 0.62 * da;
+        const vb = b - 0.62 * db;
+        A[w & 2047] = va; B[w & 2047] = vb;
+        a = da + 0.62 * va; b = db + 0.62 * vb;
+      }
+      const f = i / n;
+      for (let j = 0; j < LINES; j++) {
+        const d = prev[j] + (off[j] - prev[j]) * f;
+        const di = d | 0;
+        const fr = d - di;
+        const B = buf[j];
+        const x = B[(w - di) & m] * (1 - fr) + B[(w - di - 1) & m] * fr;
+        hi[j] += kh * (x - hi[j]);
+        lo[j] += kl * (hi[j] - lo[j]);
+        s[j] = gl[j] * lo[j] + gm[j] * (hi[j] - lo[j]) + gh[j] * (x - hi[j]);
+      }
+      outL[i] = (s[0] - s[2] + s[4] - s[6] + s[8] - s[10] + s[12] - s[14] + 0.35 * (s[1] + s[5] - s[9] - s[13])) * norm;
+      outR[i] = (s[1] - s[3] + s[5] - s[7] + s[9] - s[11] + s[13] - s[15] + 0.35 * (s[2] + s[6] - s[10] - s[14])) * norm;
+      this.glow[w & pm] = (outL[i] + outR[i]) * 0.5;
+      for (let h = 1; h < LINES; h <<= 1) {
+        for (let j = 0; j < LINES; j += h << 1) {
+          for (let k = j; k < j + h; k++) {
+            const x = s[k];
+            const y = s[k + h];
+            s[k] = x + y; s[k + h] = x - y;
+          }
+        }
+      }
+      for (let j = 0; j < LINES; j++) buf[j][w & m] = s[j] * 0.25 + (j & 1 ? b : a) * (j & 2 ? -0.5 : 0.5) + 1e-18;
+      this.w = (w + 1) & 0x3fffffff;
+    }
+    prev.set(off);
+  }
+  private readonly modA = new Float64Array(LINES).fill(1000);
+  private readonly modB = new Float64Array(LINES).fill(1000);
+}
+
+export class SynthCore {
+  readonly rate: number;
+  frame = 0;
+  private readonly slots: Slot[] = [];
+  private readonly voices: Voice[] = [];
+  private readonly tables = new Map<Instrument, SoundTable[]>();
+  private queue: Note[] = [];
+  private readonly rnd = mulberry(20261228);
+  private readonly noise = new Float32Array(NOISE);
+  private readonly lb = new Float32Array(BLOCK);
+  private readonly rb = new Float32Array(BLOCK);
+  private readonly dl = new Float32Array(BLOCK);
+  private readonly dr = new Float32Array(BLOCK);
+  private readonly sl = new Float32Array(BLOCK);
+  private readonly sr = new Float32Array(BLOCK);
+  private readonly el = new Float32Array(BLOCK);
+  private readonly er = new Float32Array(BLOCK);
+  private readonly wl = new Float32Array(BLOCK);
+  private readonly wr = new Float32Array(BLOCK);
+  private readonly room: Room;
+  private readonly eq = [new Biquad(), new Biquad(), new Biquad(), new Biquad(), new Biquad()];
+  private readonly eqDb = [0, 0, 0, 0, 0].map((v) => new Glide(v));
+  private eqDirty = 2;
+  private readonly g = {
+    decay: new Glide(4), size: new Glide(1), damp: new Glide(4000), low: new Glide(1), level: new Glide(0.5), shimmer: new Glide(0), roomWidth: new Glide(1),
+    echoTime: new Glide(0.5), echoBack: new Glide(0.3), wow: new Glide(0), drive: new Glide(0), hiss: new Glide(0), master: new Glide(0.8), gate: new Glide(0),
+  };
+  private readonly echoL: Float32Array;
+  private readonly echoR: Float32Array;
+  private echoLpL = 0;
+  private echoLpR = 0;
+  private readonly tapeL = new Float32Array(8192);
+  private readonly tapeR = new Float32Array(8192);
+  private wowPhase = 0;
+  private wowLast = 200;
+  private readonly laL = new Float32Array(256);
+  private readonly laR = new Float32Array(256);
+  private limit = 1;
+  private hissL = 0;
+  private hissR = 0;
+  /** Loudness of each layer since the last read, for the display. */
+  readonly meters = new Float32Array(SLOTS);
+
+  constructor(rate: number) {
+    this.rate = rate;
+    for (let i = 0; i < SLOTS; i++) this.slots.push(new Slot());
+    for (let i = 0; i < VOICES; i++) this.voices.push(new Voice());
+    for (let i = 0; i < NOISE; i++) this.noise[i] = (this.rnd() + this.rnd() + this.rnd() - 1.5) * 0.7;
+    this.room = new Room(rate);
+    this.echoL = new Float32Array(1 << 17);
+    this.echoR = new Float32Array(1 << 17);
+  }
+
+  /** Times the safety reset had to act. Should stay 0. */
+  resets = 0;
+
+  get now(): number { return this.frame / this.rate; }
+
+  setInstrument(inst: Instrument, tables: SoundTable[]): void {
+    this.tables.set(inst, [...tables].sort((a, b) => a.midi - b.midi));
+  }
+  hasInstrument(inst: Instrument): boolean { return this.tables.has(inst); }
+
+  private blocks(sec: number): number { return (sec * this.rate) / BLOCK; }
+
+  /** Puts a layer in a strip, or glides the strip to new settings. */
+  setLayer(index: number, layer: Layer, sec = 0.1): void {
+    const s = this.slots[index];
+    const b = s.used ? this.blocks(sec) : 1;
+    s.used = true;
+    s.layer = layer;
+    s.inst = layer.inst;
+    s.level.set(dbToGain(layer.level), b);
+    s.cut.set(layer.cut, b);
+    s.depth.set(layer.depth, b);
+    s.width.set(layer.width, b);
+    s.room.set(layer.room, b);
+    s.echo.set(layer.echo, b);
+    s.drive.set(layer.drive, b);
+    s.colour.set(layer.colour, b);
+    s.open = layer.open;
+    s.waver = layer.waver;
+  }
+  /** Fades a strip without touching its own settings. */
+  setTrim(index: number, gain: number, sec: number): void { this.slots[index].trim.set(gain, this.blocks(sec)); }
+  clearLayer(index: number): void {
+    this.slots[index].used = false;
+    this.slots[index].trim.set(1, 1);
+    for (const v of this.voices) if (v.slot === index) v.kind = K.Off;
+  }
+
+  setSpace(p: Space, sec = 0.3): void {
+    const b = this.blocks(sec);
+    this.g.decay.set(p.decay, b); this.g.size.set(p.size, b); this.g.damp.set(p.damp, b); this.g.low.set(p.low, b);
+    this.g.level.set(dbToGain(p.level), b); this.g.shimmer.set(p.shimmer, b); this.g.roomWidth.set(p.width, b);
+    this.g.echoTime.set(p.echoTime, b); this.g.echoBack.set(p.echoBack, b);
+  }
+  setTape(p: Tape, sec = 0.3): void {
+    const b = this.blocks(sec);
+    p.eq.forEach((db, i) => this.eqDb[i].set(db, b));
+    this.eqDirty = Math.ceil(b) + 2;
+    this.g.wow.set(p.wow, b); this.g.drive.set(p.drive, b); this.g.hiss.set(p.hiss <= -89 ? 0 : dbToGain(p.hiss), b);
+  }
+  /** Loudness of each instrument since the last read. */
+  readLevels(): Partial<Record<Instrument, number>> {
+    const out: Partial<Record<Instrument, number>> = {};
+    for (let i = 0; i < SLOTS; i++) {
+      const s = this.slots[i];
+      if (s.used && this.meters[i] > 1e-4) out[s.inst] = Math.max(out[s.inst] ?? 0, this.meters[i]);
+      this.meters[i] = 0;
+    }
+    return out;
+  }
+  setMaster(gain: number, sec = 0.05): void { this.g.master.set(gain, this.blocks(sec)); }
+  /** Opens or closes the output, for play and pause. */
+  setGate(open: boolean, sec = 0.8): void { this.g.gate.set(open ? 1 : 0, this.blocks(sec)); }
+
+  play(notes: Note[]): void {
+    for (const n of notes) this.queue.push(n);
+    this.queue.sort((a, b) => a.t - b.t);
+  }
+  /** Drops notes that have not started; with `slot`, only that strip's. */
+  forget(slot = -1): void { this.queue = slot < 0 ? [] : this.queue.filter((n) => n.slot !== slot); }
+  release(slot: number, sec: number): void {
+    for (const v of this.voices) if (v.kind !== K.Off && (slot < 0 || v.slot === slot)) this.let(v, sec);
+  }
+
+  private let(v: Voice, sec: number): void {
+    v.releasing = true;
+    v.fall = Math.exp(-BLOCK / this.rate / Math.max(0.004, sec / 4.6));
+  }
+
+  private start(n: Note): void {
+    const s = this.slots[n.slot];
+    const layer = s.layer;
+    if (!s.used || !layer) return;
+    let v: Voice | null = null;
+    let oldest: Voice = this.voices[0];
+    let score = Infinity;
+    for (const c of this.voices) {
+      if (c.kind === K.Off) { v = c; break; }
+      const q = c.env * c.vel * (c.releasing ? 0.2 : 1) + c.born / (this.frame + 1) * 0.3;
+      if (q < score) { score = q; oldest = c; }
+    }
+    v ??= oldest;
+    const inst = s.inst;
+    const hz = 440 * Math.pow(2, (n.midi - 69) / 12);
+    v.slot = n.slot; v.midi = n.midi; v.vel = n.vel; v.born = this.frame; v.age = 0;
+    v.env = 0; v.gain = 0; v.releasing = false;
+    v.l1 = v.l2 = v.r1 = v.r2 = v.n1 = v.n2 = v.n3 = v.n4 = 0;
+    v.lfo = this.rnd() * TAU;
+    v.lfoRate = 0.86 + this.rnd() * 0.28;
+    v.drift = this.rnd() * TAU;
+    v.driftRate = 0.4 + this.rnd() * 0.9;
+    v.hold = n.dur * this.rate;
+    v.rise = BLOCK / this.rate / Math.max(0.0015, n.attack ?? layer.attack);
+    v.fall = Math.exp(-BLOCK / this.rate / Math.max(0.004, (n.release ?? layer.release) / 4.6));
+    v.f0 = hz;
+    v.tail = null;
+    const pan = (this.rnd() * 2 - 1) * 0.75;
+    v.panL = pan;
+    if (inst === 'sub') { v.kind = K.Sub; v.pos = 0; return; }
+    if (inst === 'drum') { v.kind = K.Drum; v.pos = 0; v.posR = (this.rnd() * NOISE) | 0; return; }
+    if (inst === 'air') { v.kind = K.Air; v.pos = (this.rnd() * NOISE) | 0; v.posR = (this.rnd() * NOISE) | 0; return; }
+    const zones = this.tables.get(inst);
+    if (!zones || zones.length === 0) { v.kind = K.Off; return; }
+    let z = zones[0];
+    let second = zones[0];
+    for (const c of zones) {
+      if (Math.abs(c.midi - n.midi) <= Math.abs(z.midi - n.midi)) { second = z; z = c; }
+    }
+    // Now and then a neighbouring recording is used, so repeats are never identical.
+    if (!HELD.has(inst) && Math.abs(second.midi - n.midi) < 5 && this.rnd() < 0.3) z = second;
+    v.inc = (hz / (440 * Math.pow(2, (z.midi - 69) / 12))) * (z.rate / this.rate);
+    if (z.kind === 'held') {
+      const h = z as HeldTable;
+      v.kind = K.Held; v.data = h.data; v.mask = h.data.length - 1;
+      v.pos = this.rnd() * h.data.length; v.posR = this.rnd() * h.data.length;
+    } else {
+      const k = z as StruckTable;
+      v.kind = K.Struck; v.data = k.left; v.dataR = k.right; v.pos = 1;
+      v.tail = k.tail; v.tailGain = k.tailGain; v.tailFade = k.tailFade;
+      v.tailPos = this.rnd() * 30000; v.tailR = this.rnd() * 30000;
+      v.inc *= 1 + (this.rnd() - 0.5) * 0.0016;
+    }
+  }
+
+  /** Adds one voice to the layer buffer for `n` samples. */
+  private render(v: Voice, s: Slot, from: number, n: number): void {
+    const { rate, lb, rb } = this;
+    const sec = n / rate;
+    v.age += sec;
+    if (v.releasing) v.env *= Math.pow(v.fall, n / BLOCK);
+    else {
+      v.env = Math.min(1, v.env + (v.rise * n) / BLOCK);
+      v.hold -= n;
+      if (v.hold <= 0) v.releasing = true;
+    }
+    if (v.releasing && v.env < 1e-4) { v.kind = K.Off; return; }
+    const shaped = v.releasing ? v.env : v.env * v.env * (3 - 2 * v.env);
+    if (v.releasing && v.env > 0.999) v.env = 0.999;
+    v.lfo += TAU * s.waver * v.lfoRate * sec;
+    const depth = s.depth.v;
+    const wob = 1 - depth * (0.5 + 0.5 * Math.sin(v.lfo + 0.6 * Math.sin(v.lfo * 0.37)));
+    const loud = Math.pow(v.vel, 1.4);
+    const target = shaped * wob * loud;
+    const g0 = v.gain;
+    const dg = (target - g0) / n;
+    v.gain = target;
+    const bright = Math.pow(2, s.open * (v.vel * (v.kind === K.Struck ? 1 : 0.4 + 0.6 * shaped) * wob - 0.6));
+    const fc = Math.min(rate * 0.42, s.cut.v * bright);
+    const k = 1 - Math.exp((-TAU * fc) / rate);
+    const width = s.width.v;
+    let { l1, l2, r1, r2 } = v;
+    if (v.kind === K.Held) {
+      v.drift += TAU * v.driftRate * sec;
+      const inc = v.inc * (1 + 0.0011 * Math.sin(v.drift));
+      const d = v.data;
+      const m = v.mask;
+      const size = m + 1;
+      let p = v.pos;
+      let q = v.posR;
+      const wa = Math.sqrt(1 - width);
+      const wb = Math.sqrt(width);
+      const bal = v.panL * width * 0.5;
+      const gl = 1 - bal;
+      const gr = 1 + bal;
+      let g = g0;
+      for (let i = from; i < from + n; i++) {
+        const pi = p | 0;
+        const qi = q | 0;
+        const a = d[pi] + (d[(pi + 1) & m] - d[pi]) * (p - pi);
+        const b = d[qi] + (d[(qi + 1) & m] - d[qi]) * (q - qi);
+        p += inc; if (p >= size) p -= size;
+        q += inc; if (q >= size) q -= size;
+        l1 += k * (a - l1); l2 += k * (l1 - l2);
+        const y = a * wa + b * wb;
+        r1 += k * (y - r1); r2 += k * (r1 - r2);
+        g += dg;
+        lb[i] += l2 * g * gl; rb[i] += r2 * g * gr;
+      }
+      v.pos = p; v.posR = q;
+    } else if (v.kind === K.Struck) {
+      const L = v.data;
+      const R = v.dataR;
+      const inc = v.inc;
+      const last = L.length - 3;
+      const fade = 0.28 * rate * inc;
+      const t = v.tail;
+      const tm = t ? t.length - 1 : 0;
+      let p = v.pos;
+      let g = g0;
+      const bal = v.panL * width * 0.8;
+      const gl = Math.min(1, 1 - bal);
+      const gr = Math.min(1, 1 + bal);
+      const mono = (1 - width) * 0.5;
+      const stay = 1 - mono;
+      // the string or bar loses its top as it rings
+      const kk = 1 - Math.exp((-TAU * Math.max(180, fc * (0.45 + 0.55 * Math.exp(-v.age * 1.1)))) / rate);
+      let tg = v.tailGain * Math.exp(-v.tailFade * Math.max(0, (p - last) / inc / rate));
+      const tk = Math.exp(-v.tailFade / rate);
+      let tp = v.tailPos;
+      let tq = v.tailR;
+      for (let i = from; i < from + n; i++) {
+        let a = 0;
+        let b = 0;
+        let mix = 0;
+        if (p < last) {
+          const pi = p | 0;
+          const f = p - pi;
+          const a0 = L[pi - 1], a1 = L[pi], a2 = L[pi + 1], a3 = L[pi + 2];
+          a = a1 + 0.5 * f * (a2 - a0 + f * (2 * a0 - 5 * a1 + 4 * a2 - a3 + f * (3 * (a1 - a2) + a3 - a0)));
+          const b0 = R[pi - 1], b1 = R[pi], b2 = R[pi + 1], b3 = R[pi + 2];
+          b = b1 + 0.5 * f * (b2 - b0 + f * (2 * b0 - 5 * b1 + 4 * b2 - b3 + f * (3 * (b1 - b2) + b3 - b0)));
+          const rest = last - p;
+          if (rest < fade) { mix = 1 - rest / fade; a *= 1 - mix; b *= 1 - mix; }
+        } else mix = 1;
+        if (mix > 0 && t) {
+          const x = tp | 0;
+          const y = tq | 0;
+          a += t[x & tm] * mix * tg; b += t[y & tm] * mix * tg;
+          tp += inc; tq += inc; tg *= tk;
+        }
+        p += inc;
+        const x = a * stay + b * mono;
+        const y = b * stay + a * mono;
+        l1 += kk * (x - l1); l2 += kk * (l1 - l2);
+        r1 += kk * (y - r1); r2 += kk * (r1 - r2);
+        g += dg;
+        lb[i] += l2 * g * gl; rb[i] += r2 * g * gr;
+      }
+      v.pos = p; v.tailPos = tp % 32768; v.tailR = tq % 32768;
+      if (p >= last && (!t || tg < 2e-4)) v.kind = K.Off;
+    } else if (v.kind === K.Sub) {
+      const w = (TAU * v.f0) / rate;
+      const h2 = s.colour.v * 1.3;
+      const h3 = s.colour.v * 0.22;
+      const nrm = 0.2 / Math.sqrt(1 + h2 * h2 * 0.8);
+      let p = v.pos;
+      let g = g0;
+      for (let i = from; i < from + n; i++) {
+        const y = (Math.sin(p) + h2 * Math.sin(2 * p + 0.7) + h3 * Math.sin(3 * p)) * nrm;
+        p += w;
+        g += dg;
+        l1 += k * (y - l1);
+        lb[i] += l1 * g; rb[i] += l1 * g;
+      }
+      v.pos = p % (TAU * 1000);
+      r1 = l1;
+    } else if (v.kind === K.Drum) {
+      const dec = Math.exp(-1 / (rate * Math.max(0.05, (s.layer?.release ?? 1) / 4.6)));
+      const nd = Math.exp(-1 / (rate * 0.12));
+      const kn = 1 - Math.exp((-TAU * Math.min(fc, 6000)) / rate);
+      let a = Math.exp(-v.age / Math.max(0.05, (s.layer?.release ?? 1) / 4.6));
+      let na = Math.exp(-v.age / 0.12);
+      let p = v.pos;
+      const c = s.colour.v;
+      let q = v.posR;
+      for (let i = from; i < from + n; i++) {
+        const bend = 1 + 1.5 * na * na;
+        p += (TAU * v.f0 * bend) / rate;
+        const x = this.noise[q & (NOISE - 1)];
+        const y = this.noise[(q + 9001) & (NOISE - 1)];
+        q++;
+        l1 += kn * (x - l1); r1 += kn * (y - r1);
+        l2 += kn * (l1 - l2); r2 += kn * (r1 - r2);
+        const body = Math.sin(p) * 0.34 * a;
+        const nz = c * (na * 0.6 + a * 0.35);
+        lb[i] += (body + l2 * nz) * loud; rb[i] += (body + r2 * nz) * loud;
+        a *= dec; na *= nd;
+      }
+      v.pos = p % (TAU * 1000); v.posR = q;
+      if (a < 1e-4) v.kind = K.Off;
+    } else {
+      // band of noise that can fall or rise through the register while it sounds
+      const life = Math.min(1, v.age / Math.max(0.2, v.age + v.hold / rate));
+      const glide = Math.pow(2, (0.5 - life) * 4 * (s.colour.v - 0.5) * 2);
+      const hz = Math.min(rate * 0.14, v.f0 * glide);
+      const f = 2 * Math.sin((Math.PI * hz) / rate);
+      const damp = 0.75;
+      let { n1, n2, n3, n4 } = v;
+      let p = v.pos;
+      let q = v.posR;
+      let g = g0;
+      for (let i = from; i < from + n; i++) {
+        const x = this.noise[p++ & (NOISE - 1)];
+        const y = this.noise[q++ & (NOISE - 1)] * width + x * (1 - width);
+        n2 += f * n1; n1 += f * (x - n2 - damp * n1);
+        n4 += f * n3; n3 += f * (y - n4 - damp * n3);
+        l1 += k * (n1 - l1); r1 += k * (n3 - r1);
+        g += dg;
+        lb[i] += l1 * g; rb[i] += r1 * g;
+      }
+      v.pos = p; v.posR = q; v.n1 = n1; v.n2 = n2; v.n3 = n3; v.n4 = n4;
+    }
+    v.l1 = l1; v.l2 = l2; v.r1 = r1; v.r2 = r2;
+  }
+
+  /** Fills one block. */
+  process(outL: Float32Array, outR: Float32Array): void {
+    const n = BLOCK;
+    const { rate, lb, rb, dl, dr, sl, sr, el, er, wl, wr, g } = this;
+    dl.fill(0); dr.fill(0); sl.fill(0); sr.fill(0); el.fill(0); er.fill(0);
+    const end = (this.frame + n) / rate;
+    while (this.queue.length && this.queue[0].t < end) this.start(this.queue.shift() as Note);
+
+    for (let i = 0; i < SLOTS; i++) {
+      const s = this.slots[i];
+      if (!s.used) continue;
+      const gain0 = s.level.v * s.trim.v;
+      const gain1 = s.level.step() * s.trim.step();
+      s.cut.step(); s.depth.step(); s.width.step(); s.colour.step();
+      const room = s.room.step();
+      const echo = s.echo.step();
+      const drive = s.drive.step();
+      let any = false;
+      for (const v of this.voices) {
+        if (v.kind === K.Off || v.slot !== i) continue;
+        if (!any) { lb.fill(0); rb.fill(0); any = true; }
+        this.render(v, s, 0, n);
+      }
+      if (!any) continue;
+      const dry = Math.max(0, Math.min(1, 2 - room));
+      const d = 1 + drive * 9;
+      const und = 1 / (1 + drive * 4);
+      let e = 0;
+      for (let j = 0; j < n; j++) {
+        const q = gain0 + ((gain1 - gain0) * j) / n;
+        let a = lb[j];
+        let b = rb[j];
+        if (drive > 0.01) {
+          a = Math.tanh(a * d * 1.6) * und * 0.7; b = Math.tanh(b * d * 1.6) * und * 0.7;
+        }
+        a *= q; b *= q;
+        e += a * a + b * b;
+        dl[j] += a * dry; dr[j] += b * dry;
+        sl[j] += a * room; sr[j] += b * room;
+        el[j] += a * echo; er[j] += b * echo;
+      }
+      this.meters[i] = Math.max(this.meters[i], Math.sqrt(e / (2 * n)));
+    }
+
+    // Echo: two crossed delays that lose their top each time round.
+    const eT = Math.min((1 << 17) - 200, g.echoTime.step() * rate) | 0;
+    const eB = g.echoBack.step();
+    const em = (1 << 17) - 1;
+    const ek = 1 - Math.exp((-TAU * 2300) / rate);
+    for (let j = 0; j < n; j++) {
+      const w = this.frame + j;
+      const a = this.echoL[(w - eT) & em];
+      const b = this.echoR[(w - eT) & em];
+      this.echoLpL += ek * (b - this.echoLpL);
+      this.echoLpR += ek * (a - this.echoLpR);
+      this.echoL[w & em] = el[j] + this.echoLpL * eB + 1e-18;
+      this.echoR[w & em] = er[j] * 0.4 + this.echoLpR * eB + 1e-18;
+      dl[j] += a * 0.8; dr[j] += b * 0.8;
+      sl[j] += a * 0.4; sr[j] += b * 0.4;
+    }
+
+    this.room.set(g.decay.step(), g.size.step(), g.damp.step(), g.low.step());
+    this.room.run(sl, sr, wl, wr, n, g.shimmer.step());
+    const wet = g.level.step();
+    const near = (1 + g.roomWidth.step()) * 0.5 * wet;
+    const far = wet - near;
+    for (let j = 0; j < n; j++) { dl[j] += wl[j] * near + wr[j] * far; dr[j] += wr[j] * near + wl[j] * far; }
+
+    // A filter that ran away would silence everything for good, so start clean instead.
+    if (!(Math.abs(dl[n - 1]) + Math.abs(dr[n - 1]) < 1e4)) {
+      for (const v of this.voices) v.kind = K.Off;
+      this.room.clear();
+      this.echoL.fill(0); this.echoR.fill(0); this.tapeL.fill(0); this.tapeR.fill(0);
+      this.echoLpL = this.echoLpR = 0;
+      dl.fill(0); dr.fill(0);
+      this.resets++;
+    }
+
+    // Tape: hiss, drift, tone, saturation.
+    const hiss = g.hiss.step();
+    const wow = g.wow.step();
+    this.wowPhase += (TAU * n) / rate;
+    const ph = this.wowPhase;
+    const off = 200 + wow * rate * 0.0016 * (Math.sin(ph * 0.43) + 0.5 * Math.sin(ph * 0.171 + 2) + 0.05 * Math.sin(ph * 5.3)) + wow * rate * 0.0028;
+    const off0 = this.wowLast;
+    this.wowLast = off;
+    for (let j = 0; j < n; j++) {
+      const w = this.frame + j;
+      if (hiss > 0) {
+        this.hissL += 0.25 * (this.noise[(w * 7 + 11) & (NOISE - 1)] - this.hissL);
+        this.hissR += 0.25 * (this.noise[(w * 5 + 30011) & (NOISE - 1)] - this.hissR);
+        dl[j] += this.hissL * hiss; dr[j] += this.hissR * hiss;
+      }
+      this.tapeL[w & 8191] = dl[j]; this.tapeR[w & 8191] = dr[j];
+      const d = off0 + ((off - off0) * j) / n;
+      const di = d | 0;
+      const f = d - di;
+      dl[j] = this.tapeL[(w - di) & 8191] * (1 - f) + this.tapeL[(w - di - 1) & 8191] * f;
+      dr[j] = this.tapeR[(w - di) & 8191] * (1 - f) + this.tapeR[(w - di - 1) & 8191] * f;
+    }
+    if (this.eqDirty > 0) {
+      this.eqDirty--;
+      const at: Array<['low' | 'bell' | 'high', number]> = [['low', 95], ['bell', 240], ['bell', 700], ['bell', 2200], ['high', 5200]];
+      for (let i = 0; i < 5; i++) this.eq[i].shape(at[i][0], at[i][1], this.eqDb[i].step(), rate);
+    }
+    for (const q of this.eq) q.run(dl, dr, n);
+
+    const dv = g.drive.step();
+    const pre = 1 + dv * 5;
+    const post = 1 / (1 + dv * 2.2);
+    const m0 = g.master.v * g.gate.v;
+    const m1 = g.master.step() * g.gate.step();
+    const look = 96;
+    const rel = 1 - Math.exp(-1 / (rate * 0.22));
+    for (let j = 0; j < n; j++) {
+      let a = dl[j];
+      let b = dr[j];
+      if (dv > 0.01) { a = Math.tanh(a * pre) * post; b = Math.tanh(b * pre) * post; }
+      const w = (this.frame + j) & 255;
+      this.laL[w] = a; this.laR[w] = b;
+      const pk = Math.max(Math.abs(a), Math.abs(b));
+      const want = pk > 0.86 ? 0.86 / pk : 1;
+      this.limit = want < this.limit ? this.limit + (want - this.limit) * 0.06 : this.limit + (want - this.limit) * rel;
+      const q = (this.frame + j - look) & 255;
+      const m = this.limit * (m0 + ((m1 - m0) * j) / n);
+      outL[j] = Math.max(-0.98, Math.min(0.98, this.laL[q] * m));
+      outR[j] = Math.max(-0.98, Math.min(0.98, this.laR[q] * m));
+    }
+    this.frame += n;
+  }
+}

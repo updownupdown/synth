@@ -1,0 +1,260 @@
+/**
+ * Turns short recordings into sounds that can be held for ever.
+ *
+ * A held note used to be a 1 to 2 second loop that restarted audibly. Here the spectrum of
+ * the recording is kept and its phases are redrawn, which gives a loop with no seam and no
+ * repeating shape: the same instrument, played by a section that never needs to breathe.
+ * Struck recordings keep their attack and get a tail that rings past the end of the file.
+ */
+import { mulberry, type HeldInstrument, type Instrument, type StruckInstrument } from './model';
+import {
+  BOWED_VIBE_ZONES, CELLO_ZONES, CHIME_ZONES, CLARINET_ZONES, EGUITAR_ZONES, GLASS_ZONES, GLOCK_ZONES,
+  HARMONIUM_ZONES, HARP_ZONES, HORN_ZONES, MARIMBA_ZONES, PIANO_ZONES, REED_ZONES, type SampleZone,
+  STEELPAN_ZONES, VIBE_ZONES, VIOLA_ZONES, VIOLIN_ZONES, XYLO_ZONES,
+} from '../samples';
+
+export const TABLE_BITS = 17;
+export const TABLE_SIZE = 1 << TABLE_BITS;
+const TAIL_SIZE = 1 << 15;
+
+export interface HeldTable {
+  kind: 'held';
+  midi: number;
+  rate: number;
+  data: Float32Array;
+}
+
+export interface StruckTable {
+  kind: 'struck';
+  midi: number;
+  rate: number;
+  left: Float32Array;
+  right: Float32Array;
+  /** Seamless continuation, its level where it takes over, and how fast it fades (per second, natural log). */
+  tail: Float32Array | null;
+  tailGain: number;
+  tailFade: number;
+}
+
+export type SoundTable = HeldTable | StruckTable;
+
+/** What the loader hands over: decoded audio for a file name. */
+export interface Clip {
+  rate: number;
+  left: Float32Array;
+  right: Float32Array;
+}
+
+const pick = (zones: SampleZone[], ...midis: number[]) => zones.filter((z) => midis.includes(z.midi));
+
+export const HELD_ZONES: Partial<Record<HeldInstrument, SampleZone[]>> = {
+  strings: [...pick(CELLO_ZONES, 36, 43, 50, 57), ...pick(VIOLA_ZONES, 62, 69), ...pick(VIOLIN_ZONES, 76, 83, 86)],
+  violins: [...pick(VIOLA_ZONES, 48), ...VIOLIN_ZONES],
+  horn: HORN_ZONES,
+  organ: HARMONIUM_ZONES,
+  reed: [...pick(HARMONIUM_ZONES, 42, 48, 54), ...REED_ZONES],
+  clarinet: CLARINET_ZONES,
+  glass: [...pick(BOWED_VIBE_ZONES, 57, 64), ...GLASS_ZONES],
+  bowed: BOWED_VIBE_ZONES,
+};
+
+export const STRUCK_ZONES: Record<StruckInstrument, SampleZone[]> = {
+  piano: PIANO_ZONES, pan: STEELPAN_ZONES, marimba: MARIMBA_ZONES, wood: XYLO_ZONES, bar: VIBE_ZONES,
+  glock: GLOCK_ZONES, chime: CHIME_ZONES, guitar: EGUITAR_ZONES, harp: HARP_ZONES,
+};
+
+const MADE_HELD: HeldInstrument[] = ['choir', 'saw', 'hollow', 'warm'];
+const MADE_NOTES = [24, 29, 34, 39, 44, 49, 54, 59, 64, 69, 74, 79, 84, 90];
+
+/** Recordings an instrument needs before it can play. */
+export function filesFor(inst: Instrument): string[] {
+  const zones = (HELD_ZONES as Record<string, SampleZone[]>)[inst] ?? (STRUCK_ZONES as Record<string, SampleZone[]>)[inst];
+  return zones ? zones.map((z) => z.file) : [];
+}
+
+const TURNS = new Map<number, { cos: Float64Array; sin: Float64Array }>();
+
+/** In-place radix-2 FFT. */
+export function fft(re: Float64Array, im: Float64Array, inverse: boolean): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
+    }
+  }
+  let turn = TURNS.get(n);
+  if (!turn) {
+    turn = { cos: Float64Array.from({ length: n >> 1 }, (_, i) => Math.cos((2 * Math.PI * i) / n)), sin: Float64Array.from({ length: n >> 1 }, (_, i) => Math.sin((2 * Math.PI * i) / n)) };
+    TURNS.set(n, turn);
+  }
+  const { cos, sin } = turn;
+  const sg = inverse ? 1 : -1;
+  for (let len = 2; len <= n; len <<= 1) {
+    const h = len >> 1;
+    const step = n / len;
+    for (let i = 0; i < n; i += len) {
+      for (let k = 0, w = 0; k < h; k++, w += step) {
+        const a = i + k;
+        const b = a + h;
+        const xr = re[b] * cos[w] - im[b] * sg * sin[w];
+        const xi = re[b] * sg * sin[w] + im[b] * cos[w];
+        re[b] = re[a] - xr; im[b] = im[a] - xi;
+        re[a] += xr; im[a] += xi;
+      }
+    }
+  }
+}
+
+/** Builds a seamless loop whose spectrum has the given magnitudes. Level is set to a fixed RMS. */
+function fromMagnitudes(mag: Float64Array, seed: number, rms = 0.12): Float32Array {
+  const n = (mag.length - 1) * 2;
+  const re = new Float64Array(n);
+  const im = new Float64Array(n);
+  const rnd = mulberry(seed);
+  for (let k = 1; k < mag.length - 1; k++) {
+    const p = rnd() * 2 * Math.PI;
+    re[k] = mag[k] * Math.cos(p); im[k] = mag[k] * Math.sin(p);
+    re[n - k] = re[k]; im[n - k] = -im[k];
+  }
+  fft(re, im, true);
+  let e = 0;
+  for (let i = 0; i < n; i++) e += re[i] * re[i];
+  const g = rms / Math.sqrt(e / n + 1e-20);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = re[i] * g;
+  return out;
+}
+
+function magnitudes(x: Float32Array, from: number, size: number): Float64Array {
+  const re = new Float64Array(size);
+  const im = new Float64Array(size);
+  const len = Math.min(size, x.length - from);
+  for (let i = 0; i < len; i++) re[i] = x[from + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / len));
+  fft(re, im, false);
+  const mag = new Float64Array(size / 2 + 1);
+  for (let k = 0; k < mag.length; k++) mag[k] = Math.hypot(re[k], im[k]);
+  return mag;
+}
+
+/** How far a recording is from its nominal pitch, in semitones, read from its first two partials. */
+function offPitch(mag: Float64Array, binHz: number, midi: number): number {
+  const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+  let best = 0;
+  let top = -1;
+  for (let c = -70; c <= 70; c++) {
+    const r = Math.pow(2, c / 1200);
+    let s = 0;
+    for (const h of [1, 2]) {
+      const at = (f0 * h * r) / binHz;
+      const half = Math.max(1, (at * 0.0035) | 0); // about 6 cents either way
+      for (let k = Math.round(at) - half; k <= Math.round(at) + half; k++) s += (mag[k] ?? 0) ** 2 / (h * (2 * half + 1));
+    }
+    if (s > top) { top = s; best = c; }
+  }
+  return best / 100;
+}
+
+export function heldFromClip(clip: Clip, midi: number, seed: number): HeldTable {
+  const from = Math.min(Math.floor(0.55 * clip.rate), Math.max(0, clip.left.length - TABLE_SIZE));
+  const mag = magnitudes(clip.left, from, TABLE_SIZE);
+  // Everything well below the note is rumble from the recording.
+  const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+  const cut = Math.floor((f0 * 0.55 * TABLE_SIZE) / clip.rate);
+  for (let k = 0; k < cut; k++) mag[k] = 0;
+  return { kind: 'held', midi: midi + offPitch(mag, clip.rate / TABLE_SIZE, midi), rate: clip.rate, data: fromMagnitudes(mag, seed) };
+}
+
+/** Harmonic loudness of the sounds that no recording covers. */
+function madeSpectrum(inst: HeldInstrument, midi: number): (h: number, hz: number) => number {
+  const peak = (hz: number, at: number, wide: number) => Math.exp(-Math.pow(Math.log2(hz / at) / wide, 2));
+  switch (inst) {
+    case 'choir':
+      return (h, hz) =>
+        (0.12 / h + (peak(hz, 330, 0.75) + 0.5 * peak(hz, 760, 0.42) + 0.1 * peak(hz, 2500, 0.3) + 0.05 * peak(hz, 3300, 0.25)) / Math.pow(h, 0.35));
+    case 'hollow':
+      return (h) => (h % 2 ? 1 : 0.16) / Math.pow(h, 1.7);
+    case 'warm':
+      return (h) => 1 / Math.pow(h, 2.3 + Math.max(0, midi - 60) * 0.02);
+    default:
+      return (h) => 1 / h;
+  }
+}
+
+export function madeHeld(inst: HeldInstrument, midi: number, rate: number, seed: number): HeldTable {
+  const mag = new Float64Array(TABLE_SIZE / 2 + 1);
+  const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+  const loud = madeSpectrum(inst, midi);
+  const cents = inst === 'choir' ? 26 : inst === 'saw' ? 9 : 6;
+  const hzPerBin = rate / TABLE_SIZE;
+  for (let h = 1; h * f0 < Math.min(rate * 0.42, 12000); h++) {
+    const hz = h * f0;
+    const a = loud(h, hz);
+    const sd = Math.max(0.28, hz * (Math.pow(2, cents / 1200) - 1)) / hzPerBin;
+    const c = hz / hzPerBin;
+    const lo = Math.max(1, Math.floor(c - 4 * sd));
+    const hi = Math.min(mag.length - 2, Math.ceil(c + 4 * sd));
+    const norm = a / Math.sqrt(sd);
+    for (let k = lo; k <= hi; k++) mag[k] += norm * Math.exp(-0.5 * Math.pow((k - c) / sd, 2));
+  }
+  return { kind: 'held', midi, rate, data: fromMagnitudes(mag, seed) };
+}
+
+function rmsOf(x: Float32Array, a: number, b: number): number {
+  let e = 0;
+  const lo = Math.max(0, Math.floor(a));
+  const hi = Math.min(x.length, Math.floor(b));
+  for (let i = lo; i < hi; i++) e += x[i] * x[i];
+  return Math.sqrt(e / Math.max(1, hi - lo));
+}
+
+export function struckFromClip(clip: Clip, midi: number, seed: number): StruckTable {
+  const r = clip.rate;
+  // Find the strike so every note starts on time, and even out the level between recordings.
+  let peak = 0;
+  for (let i = 0; i < clip.left.length; i++) peak = Math.max(peak, Math.abs(clip.left[i]), Math.abs(clip.right[i]));
+  let on = 0;
+  while (on < clip.left.length && Math.abs(clip.left[on]) + Math.abs(clip.right[on]) < peak * 0.03) on++;
+  on = Math.max(0, on - Math.floor(0.002 * r));
+  const L = clip.left.slice(on);
+  const R = clip.right.slice(on);
+  const e = Math.hypot(rmsOf(L, 0, 0.5 * r), rmsOf(R, 0, 0.5 * r)) / Math.SQRT2;
+  const g = 0.12 / Math.max(e, 1e-6);
+  for (let i = 0; i < L.length; i++) { L[i] *= g; R[i] *= g; }
+  const dur = L.length / r;
+  let tail: Float32Array | null = null;
+  let tailGain = 0;
+  let tailFade = 6;
+  if (dur > 2.4) {
+    const end = L.length - 0.35 * r;
+    const early = rmsOf(L, 1.2 * r, 1.7 * r);
+    const late = rmsOf(L, end - 0.5 * r, end);
+    if (late > 1e-5 && early > late) {
+      tailFade = Math.min(8, Math.max(0.12, Math.log(early / late) / ((end - 0.25 * r) / r - 1.45)));
+      tail = fromMagnitudes(magnitudes(L, Math.floor(end - 0.74 * r), TAIL_SIZE), seed, 0.12);
+      tailGain = late / 0.12;
+    }
+  }
+  const tuned = midi + offPitch(magnitudes(L, Math.floor(0.05 * r), 1 << 16), r / (1 << 16), midi);
+  return { kind: 'struck', midi: tuned, rate: r, left: L, right: R, tail, tailGain, tailFade };
+}
+
+/** Every table an instrument needs, built from its recordings (or from nothing, for made sounds). */
+export function buildInstrument(inst: Instrument, clips: Map<string, Clip>, rate = 44100): SoundTable[] {
+  const out: SoundTable[] = [];
+  if (MADE_HELD.includes(inst as HeldInstrument)) {
+    MADE_NOTES.forEach((m, i) => out.push(madeHeld(inst as HeldInstrument, m, rate, 900 + i)));
+    return out;
+  }
+  const held = HELD_ZONES[inst as HeldInstrument];
+  const struck = STRUCK_ZONES[inst as StruckInstrument];
+  (held ?? struck ?? []).forEach((z, i) => {
+    const clip = clips.get(z.file);
+    if (!clip) return;
+    out.push(held ? heldFromClip(clip, z.midi, 100 + i) : struckFromClip(clip, z.midi, 500 + i));
+  });
+  return out;
+}

@@ -46,6 +46,8 @@ interface LivingStageProps {
   params: SynthParams;
   progression: PlannedChordStep[];
   activeScaleLabel: string;
+  toward: { studyId: string; amount: number } | null;
+  onLean: (studyId: string | null, amount: number) => void;
   autoComposing: boolean;
   stepStartedAt: number;
   stepDurationMs: number;
@@ -296,6 +298,8 @@ export function LivingStage({
   params,
   progression,
   activeScaleLabel,
+  toward,
+  onLean,
   autoComposing,
   stepStartedAt,
   stepDurationMs,
@@ -439,7 +443,7 @@ export function LivingStage({
         st.title.toLowerCase().includes(q) ||
         st.artist.toLowerCase().includes(q) ||
         st.album.toLowerCase().includes(q) ||
-        st.summary.toLowerCase().includes(q)
+        st.about.toLowerCase().includes(q)
     );
   }, [libraryQuery]);
 
@@ -793,7 +797,7 @@ export function LivingStage({
               <input
                 type="text"
                 className="c2-search-input"
-                placeholder={libraryTab === 'studies' ? 'Filter 32 studies…' : 'Filter 8 worlds…'}
+                placeholder={libraryTab === 'studies' ? 'Filter studies…' : 'Filter worlds…'}
                 value={libraryQuery}
                 onChange={(e) => setLibraryQuery(e.target.value)}
                 aria-label="Filter library"
@@ -822,7 +826,7 @@ export function LivingStage({
                     className={`c2-study-item ${isActive ? 'active' : ''}`}
                     style={isActive ? { borderColor: st.accent } : undefined}
                     onClick={() => onSelectStudy(st.id)}
-                    title={st.summary}
+                    title={st.about}
                   >
                     <div className="c2-study-item-top">
                       <span className="world-dot" style={{ background: st.accent }} />
@@ -831,7 +835,7 @@ export function LivingStage({
                     </div>
                     <div className="c2-study-sub">
                       <span>{st.artist}</span>
-                      <span className="mono">{st.bpm} BPM</span>
+                      <span className="mono">{st.key}</span>
                     </div>
                   </button>
                 );
@@ -983,7 +987,42 @@ export function LivingStage({
                 ))}
               </div>
             ) : (
-              <p className="study-banner-note">{activeStudy.howItWorks}</p>
+              <>
+                <p className="study-banner-note">{activeStudy.about}</p>
+                <div className="lean-row">
+                  <label className="lean-pick">
+                    <span>Lean toward</span>
+                    <select
+                      className="select-input"
+                      value={toward?.studyId ?? ''}
+                      onChange={(e) => onLean(e.target.value || null, toward?.amount || 0.5)}
+                    >
+                      <option value="">Nothing, stay in this song</option>
+                      {SONG_STUDIES.filter((s) => s.id !== activeStudy.id).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {toward && (
+                    <label className="lean-slide">
+                      <span>{activeStudy.title}</span>
+                      <input
+                        type="range"
+                        className="fader"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={toward.amount}
+                        aria-label={`Between ${activeStudy.title} and ${getSongStudyById(toward.studyId)?.title ?? ''}`}
+                        onChange={(e) => onLean(toward.studyId, Number(e.target.value))}
+                      />
+                      <span>{getSongStudyById(toward.studyId)?.title}</span>
+                    </label>
+                  )}
+                </div>
+              </>
             )}
           </section>
 
@@ -1235,7 +1274,7 @@ export function LivingStage({
                       </text>
                       {st.isModulation && (
                         <text x={0} y={18} textAnchor="middle" className="arc-label-sub mod">
-                          → {st.scaleLabel}
+                          → {st.key}
                         </text>
                       )}
                     </g>

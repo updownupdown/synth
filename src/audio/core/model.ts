@@ -1,0 +1,174 @@
+/**
+ * The vocabulary of the sound engine: what a piece of music is made of.
+ *
+ * A song is not a chord loop. It is a handful of independent layers (a pulse, a stepping
+ * bass, a held string bed, a sweep of air) that share a room and a tonal centre and move
+ * at their own speeds. Everything here is plain numbers, so two songs can be blended and
+ * a search can tune them against measurements.
+ */
+import type { VoiceKey } from '../types';
+
+/** Held sounds, played from seamless spectral loops. */
+export type HeldInstrument =
+  | 'strings' | 'violins' | 'horn' | 'organ' | 'reed' | 'clarinet' | 'glass' | 'bowed'
+  | 'choir' | 'saw' | 'hollow' | 'warm';
+/** Struck and plucked sounds, played from recordings. */
+export type StruckInstrument =
+  | 'piano' | 'pan' | 'marimba' | 'wood' | 'bar' | 'glock' | 'chime' | 'guitar' | 'harp';
+/** Sounds made from scratch. */
+export type MadeInstrument = 'sub' | 'drum' | 'air';
+export type Instrument = HeldInstrument | StruckInstrument | MadeInstrument;
+
+/** How a layer behaves in time. */
+export type Role =
+  | 'drone' // a few held notes that change one at a time
+  | 'swell' // the whole layer breathes in and out together
+  | 'bass' // one low note per harmony, optionally re-struck
+  | 'pulse' // short notes on a steady grid; each pitch keeps its own cycle
+  | 'chords' // struck chords with loose inner notes
+  | 'line' // a sparse, newly made melody
+  | 'hits' // drums
+  | 'air'; // noise that drifts
+
+export interface Layer {
+  id: string;
+  inst: Instrument;
+  role: Role;
+  /** Level in dB. */
+  level: number;
+  /** Lowest and highest note. */
+  lo: number;
+  hi: number;
+  /** Notes sounding together, or pitches in the pulse. */
+  voices: number;
+  /** Seconds: note hold, swell period, chord spacing or time between hits. */
+  every: number;
+  /** Seconds per grid step, for pulses and re-struck basses (0 = none). */
+  step: number;
+  /** 0..1 how often optional notes happen. */
+  busy: number;
+  /** True when the notes follow the harmony; false when they stay on the home notes. */
+  follow: boolean;
+  /** Seconds. */
+  attack: number;
+  release: number;
+  /** Low-pass corner in Hz, and how far it opens with loudness (octaves). */
+  cut: number;
+  open: number;
+  /** Amplitude movement inside each note: speed in Hz and depth 0..1. */
+  waver: number;
+  depth: number;
+  /** 0 = centre, 1 = fully spread. */
+  width: number;
+  /** Sends, 0..1.5. */
+  room: number;
+  echo: number;
+  /** Saturation 0..1. */
+  drive: number;
+  /** Instrument-specific colour 0..1 (second harmonic of the sub, noise in the drum, sweep of the air). */
+  colour: number;
+}
+
+export interface Space {
+  /** Reverb time at mid frequencies, seconds. */
+  decay: number;
+  /** 0.4..1.6 size of the room. */
+  size: number;
+  /** Corner above which the tail dies faster, Hz. */
+  damp: number;
+  /** Low-end reverb time multiplier 0.3..1.6. */
+  low: number;
+  /** Return level in dB. */
+  level: number;
+  /** How wide the room is: 0 = mono, 1 = fully spread. */
+  width: number;
+  /** Octave-up glow fed back into the room, 0..1. */
+  shimmer: number;
+  /** Echo time in seconds and feedback 0..0.9. */
+  echoTime: number;
+  echoBack: number;
+}
+
+export interface Tape {
+  /** Five-band tone in dB: 80 Hz shelf, 240, 700, 2200 Hz bells, 6 kHz shelf. */
+  eq: [number, number, number, number, number];
+  /** Pitch drift 0..1 and saturation 0..1. */
+  wow: number;
+  drive: number;
+  /** Tape noise in dB below the music (-90 = none). */
+  hiss: number;
+}
+
+export interface Harmony {
+  /** Pitch class of the home note, 0 = C. */
+  tonic: number;
+  /** Semitones above the home note that belong to the music. */
+  scale: number[];
+  /** Notes that fixed layers sit on, as semitones above home. */
+  home: number[];
+  /** Harmonies: bass note and upper notes, semitones above home. */
+  chords: Array<{ bass: number; notes: number[]; weight?: number }>;
+  /** Seconds a harmony lasts, shortest to longest. */
+  hold: [number, number];
+}
+
+export interface Scene {
+  name: string;
+  /** Seconds the scene lasts when a song plays through. */
+  dur: number;
+  /** Layer ids that sound here, with a level offset in dB. */
+  on: Record<string, number>;
+  harmony?: Partial<Harmony>;
+}
+
+export interface Song {
+  id: string;
+  harmony: Harmony;
+  layers: Layer[];
+  space: Space;
+  tape: Tape;
+  scenes: Scene[];
+}
+
+/** Which slider in the app owns which instrument. */
+export const FAMILY: Record<Instrument, VoiceKey> = {
+  strings: 'droneMix', violins: 'droneMix', horn: 'droneMix',
+  piano: 'pianoMix',
+  pan: 'malletMix', marimba: 'malletMix',
+  wood: 'xyloMix',
+  bar: 'bellMix', glock: 'bellMix', chime: 'bellMix', glass: 'bellMix', bowed: 'bellMix',
+  choir: 'choirMix', saw: 'choirMix', hollow: 'choirMix', warm: 'choirMix',
+  clarinet: 'clarinetMix',
+  guitar: 'pluckMix', harp: 'pluckMix',
+  organ: 'subMix', reed: 'subMix', sub: 'subMix',
+  drum: 'percMix', air: 'percMix',
+};
+
+export const HELD: ReadonlySet<Instrument> = new Set<Instrument>([
+  'strings', 'violins', 'horn', 'organ', 'reed', 'clarinet', 'glass', 'bowed', 'choir', 'saw', 'hollow', 'warm',
+]);
+
+/** Something for the audio thread to play. Times are seconds on the engine's own clock. */
+export interface Note {
+  t: number;
+  slot: number;
+  midi: number;
+  vel: number;
+  /** Seconds before release begins. */
+  dur: number;
+  /** Overrides for this note only. */
+  attack?: number;
+  release?: number;
+}
+
+export const dbToGain = (db: number): number => Math.pow(10, db / 20);
+
+export function mulberry(seed: number): () => number {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

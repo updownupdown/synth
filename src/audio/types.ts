@@ -1,7 +1,5 @@
 export type ReverbSpace = 'room' | 'hall' | 'cathedral' | 'infinite';
 
-export type EngineSource = 'hybrid' | 'synth';
-
 export type ToneMood =
   | 'auto'
   | 'melancholic'
@@ -35,9 +33,6 @@ export type VoiceKey =
   | 'percMix';
 
 export interface SynthParams {
-  /** Active voice source: Hybrid CC0 Micro-Samples + Synth bus, or Pure Web Audio Synthesis. */
-  source: EngineSource;
-
   // 10 Transparent Color-Coded Instrument Voices (0..1)
   /** Bowed Chamber Strings (Cello, Viola, High Violins & Bowed Tremolo). */
   droneMix: number;
@@ -69,20 +64,12 @@ export interface SynthParams {
   release: number;
   /** 0..1 brightness (low-pass / felt cutoff). */
   brightness: number;
-  /** Detune spread in cents (2..26). */
-  detune: number;
-  /** Formant blend: 0 = dark cello, 0.5 = viola/chamber, 1 = airy violin. */
-  formant: number;
   /** Bow pressure / gentle motion modulation (0..1). */
   motion: number;
 
   // Felt Piano Shaping
-  /** 0 = heavy soft felt, 1 = slightly open upright. */
+  /** 0.5 = as tuned, higher = softer and darker. */
   felt: number;
-  /** Subtle mechanical hammer thump / wood presence (0..1). */
-  hammer: number;
-  /** Close-miked mechanical key-bed, damper release & pedal foley (0..1). */
-  foley: number;
 
   // Wet Ingredients — Space, Shimmer & Analog Tape
   reverbSpace: ReverbSpace;
@@ -99,14 +86,10 @@ export interface SynthParams {
   // Harmony, Tone & Evolution
   toneMood: ToneMood;
   scaleKey: ScaleKey;
-  /** When true (default), harmony organically modulates through related keys over time. */
+  /** When true the key follows the music; when false it stays where it is. */
   evolveKeys: boolean;
-  /** Optional subset of chord indices (0..7) permitted in auto-evolution; empty = all chords allowed. */
-  allowedChords: number[];
   /** Average chord duration in seconds (3.2..18). */
   pace: number;
-  /** 0..1 tendency to leave quiet breathing room / sparse voicings. */
-  silence: number;
   /** Master output level (0..1). */
   master: number;
 }
@@ -115,8 +98,10 @@ export interface RecipeDef {
   id: string;
   name: string;
   tagline: string;
-  /** Recipe overrides merged into the active world's base sound. */
-  params: SynthParams;
+  /** The songs this place lies between, and how close it is to each. */
+  blend: Record<string, number>;
+  /** Sliders that differ from the plain blend. */
+  with?: Partial<SynthParams>;
 }
 
 export interface WorldDef {
@@ -146,22 +131,6 @@ export interface SessionArcChapter {
   tone: Exclude<ToneMood, 'auto'>;
 }
 
-export interface ArtistPreset {
-  id: string;
-  name: string;
-  short: string;
-  x: number;
-  y: number;
-  accent: string;
-  subtitle: string;
-  lineage: string;
-  blueprint: string;
-  confidence: 'Highest' | 'High' | 'Hybrid Live';
-  productionNotes: string;
-  harmonicNotes: string;
-  params: SynthParams;
-}
-
 export interface SavedPatch {
   id: string;
   name: string;
@@ -172,38 +141,21 @@ export interface SavedPatch {
   savedAt: number;
 }
 
-export interface ChordDef {
-  id: string;
-  roman: string;
-  symbol: string;
-  /** Plain-English emotional title (primary UI label). */
-  feeling: string;
-  /** Plain-English harmonic pull (secondary hint). */
-  pull: string;
-  /** Visual direction indicator (◎, ↗, ↘, ⟶, ✦). */
-  dir: string;
-  /** Emotional lift / openness height (0..100) for the Elevation Curve graph. */
-  elevation: number;
-  label: string;
-  theoryRole: string;
-  midi: number[];
-}
-
 export interface PlannedChordStep {
   uid: string;
-  scaleKey: ScaleKey;
-  scaleLabel: string;
-  chordIndex: number;
+  /** Name of the key it belongs to, such as "A minor". */
+  key: string;
   roman: string;
+  /** Built from the notes that sound (naming.ts). */
   symbol: string;
-  feeling: string;
-  pull: string;
-  dir: string;
+  /** Pitch classes that sound, bass first, 0 = C. */
+  notes: number[];
+  bass: number;
+  /** 0..100: how bright the harmony is, by its place on the circle of fifths around the key. */
   elevation: number;
-  label: string;
-  theoryRole: string;
+  /** The same notes laid out from the bass up. */
   midi: number[];
-  isSilence: boolean;
+  seconds: number;
   isModulation: boolean;
 }
 
