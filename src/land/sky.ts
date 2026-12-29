@@ -1,7 +1,8 @@
-/** The sky down to behind the hills. It changes slowly, so it is a picture that is renewed ten times a second. */
-import { blank, Clouds, ready } from './clouds';
+/** The sky down to behind the hills. It changes slowly, so it is a picture that is renewed a few times a second. */
+import { blank } from './canvas';
+import { clouds, SHEET } from './clouds';
 import { css, mixRgb, type Palette, type Rgb } from './places';
-import { CATHEDRAL, clamp, FELT, heightOf, moonAt, ORBITAL, ORGAN, SALON, VAULT, type SceneView } from './scene';
+import { CATHEDRAL, clamp, FELT, heightOf, ORBITAL, ORGAN, SALON, VAULT, type SceneView } from './scene';
 import { hash } from './sow';
 
 type Ctx = CanvasRenderingContext2D;
@@ -30,11 +31,10 @@ function stars(c: Ctx, v: SceneView, line: number, w: number[], fine: number): v
   }
   c.globalAlpha = 1;
 }
-function air(c: Ctx, v: SceneView, p: Palette, w: number[], line: number, h: number, fine: number): void {
+function air(c: Ctx, v: SceneView, p: Palette, h: number): void {
   const g = c.createLinearGradient(0, 0, 0, footAt(v));
   for (const q of SHADES) g.addColorStop(q[0], css(shade(p, q)));
   c.fillStyle = g; c.fillRect(0, 0, v.w, h);
-  stars(c, v, line, w, fine);
 }
 
 /** A picture that is painted again after a while, or at once when it has to be another one. */
@@ -42,44 +42,38 @@ class Layer {
   el: HTMLCanvasElement | null = null;
   private at = -1e9;
   private key = '';
-  constructor(private readonly every: number) {}
   /** Null while the picture is still good, and otherwise what to paint it on. */
-  due(w: number, h: number, fine: number, key: string, now: number, empty: boolean): Ctx | null {
+  due(w: number, h: number, fine: number, key: string, now: number, every: number): Ctx | null {
     const W = Math.ceil(w * fine), H = Math.ceil(h * fine);
-    if (this.el && this.el.width === W && this.el.height === H && this.key === key && now - this.at < this.every && now >= this.at) return null;
+    if (this.el && this.el.width === W && this.el.height === H && this.key === key && now - this.at < every && now >= this.at) return null;
     if (!this.el || this.el.width !== W || this.el.height !== H) this.el = blank(W, H);
     this.at = now; this.key = key;
     const q = this.el.getContext('2d')!;
     q.setTransform(fine, 0, 0, fine, 0, 0); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1;
-    if (empty) q.clearRect(0, 0, w, h);
+    q.clearRect(0, 0, w, h);
     return q;
   }
   put(c: Ctx, fine: number): void { const { width, height } = this.el!; c.drawImage(this.el!, 0, 0, width, height, 0, 0, width / fine, height / fine); }
 }
 
 class Sky {
-  /** Air and stars; the clouds; and all of it together. */
-  private readonly base = new Layer(0.5);
-  private readonly drift = new Layer(0.25);
-  private readonly all = new Layer(0.1);
-  private readonly clouds = new Clouds();
-  private since = 0;
-  /** The stars need every point of the screen to be sharp. The clouds are soft, so fewer do for them. */
+  /** Clouds; stars; and both over the air. */
+  private readonly sheet = new Layer();
+  private readonly night = new Layer();
+  private readonly all = new Layer();
+  private worn = '';
+  /** All is painted for every point of the screen, so that stars and edges are sharp: four times a second, or ten while the colours change. */
   show(c: Ctx, v: SceneView, p: Palette, w: number[]): void {
-    const line = crownAt(v), h = Math.ceil(heightOf(v, 56));
-    if (!v.room) { air(c, v, p, w, line, v.h, v.dpr ?? 1); return; } // the small still pictures
-    const fine = v.dpr ?? 1, soft = Math.min(1.5, fine), key = v.px.toFixed(2), all = this.all.due(v.w, h, fine, key, v.live, false);
+    const line = crownAt(v), h = Math.ceil(heightOf(v, 56)), fine = v.dpr ?? 1;
+    if (!v.room) { air(c, v, p, v.h); stars(c, v, line, w, fine); return; } // the small still pictures
+    const colours = p.flat().map((n) => Math.round(n)).join(), all = this.all.due(v.w, h, fine, v.px.toFixed(2), v.live, colours === this.worn ? 0.25 : 0.1);
     if (all) {
-      const moon = moonAt(v);
-      const base = this.base.due(v.w, h, fine, `${key},${p.flat().map((n) => Math.round(n)).join()}`, v.live, false);
-      if (base) air(base, v, p, w, line, h, fine);
-      this.base.put(all, fine);
-      if (ready()) {
-        this.since ||= v.live || 0.001; // they come in over four seconds
-        const q = this.drift.due(v.w, h, soft, key, v.live, true);
-        if (q) this.clouds.paint(q, { w: v.w, line, live: v.live, drift: v.drift * v.speed * 0.04, p, moon, room: v.room });
-        all.globalAlpha = clamp((v.live - this.since) / 4); this.drift.put(all, soft); all.globalAlpha = 1;
-      }
+      this.worn = colours;
+      const sheet = this.sheet.due(v.w, h, fine, '', v.live, 0)!, night = this.night.due(v.w, h, fine, '', v.live, 0)!;
+      clouds(sheet, { w: v.w, clear: v.clear ?? 0, line, live: v.live, drift: v.drift * v.speed * 0.04, p, at: (y) => airAt(v, p, y), big: v.room.big });
+      stars(night, v, line, w, fine);
+      night.globalCompositeOperation = 'destination-out'; this.sheet.put(night, fine); // no star shines through a cloud
+      air(all, v, p, h); this.night.put(all, fine); all.globalAlpha = SHEET; this.sheet.put(all, fine); all.globalAlpha = 1;
     }
     this.all.put(c, fine);
   }
