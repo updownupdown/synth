@@ -113,7 +113,7 @@ class Ground {
   private lamps: Lamp[] = [];
   show(c: Ctx, v: SceneView): void {
     if (!v.land) { this.of = null; hills(c, null, v, v.glow, null); return; }
-    const W = v.w + MORE, top = Math.floor(heightOf(v, 77) - 34 * v.size), H = Math.ceil(v.h - top), s = Math.min(v.dpr ?? 1, 4000 / W), left = v.t - v.now / v.speed, key = [W, H, s, v.now, v.px, v.size, v.floor].join();
+    const W = v.w + MORE, top = Math.floor(heightOf(v, 77) - 34 * v.size), H = Math.ceil(v.h - top), s = Math.min(v.dpr ?? 1, 2, 4000 / W), left = v.t - v.now / v.speed, key = [W, H, s, v.now, v.px, v.size, v.floor].join();
     let off = (left - this.from) * v.speed;
     if (this.of !== v.land || this.key !== key || off < 0 || off > MORE || !this.land || !this.rim) {
       const w = Math.ceil(W * s), h = Math.ceil(H * s);

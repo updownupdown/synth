@@ -56,7 +56,7 @@ export function LandView(props: LandProps) {
     const size = () => {
       const b = el.getBoundingClientRect();
       if (!b.width || !b.height) return;
-      w = b.width; h = b.height; dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = b.width; h = b.height; dpr = Math.min(3, window.devicePixelRatio || 1);
       el.width = Math.round(w * dpr); el.height = Math.round(h * dpr);
       free = Math.min(h, height()); rest = 0;
     };

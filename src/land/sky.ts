@@ -64,10 +64,11 @@ class Sky {
   private readonly all = new Layer(0.1);
   private readonly clouds = new Clouds();
   private since = 0;
+  /** The stars need every point of the screen to be sharp. The clouds are soft, so fewer do for them. */
   show(c: Ctx, v: SceneView, p: Palette, w: number[]): void {
     const line = crownAt(v), h = Math.ceil(heightOf(v, 56));
     if (!v.room) { air(c, v, p, w, line, v.h, v.dpr ?? 1); return; } // the small still pictures
-    const fine = Math.min(2, v.dpr ?? 1), key = v.px.toFixed(2), all = this.all.due(v.w, h, fine, key, v.live, false);
+    const fine = v.dpr ?? 1, soft = Math.min(1.5, fine), key = v.px.toFixed(2), all = this.all.due(v.w, h, fine, key, v.live, false);
     if (all) {
       const moon = moonAt(v);
       const base = this.base.due(v.w, h, fine, `${key},${p.flat().map((n) => Math.round(n)).join()}`, v.live, false);
@@ -75,9 +76,9 @@ class Sky {
       this.base.put(all, fine);
       if (ready()) {
         this.since ||= v.live || 0.001; // they come in over four seconds
-        const q = this.drift.due(v.w, h, fine, key, v.live, true);
+        const q = this.drift.due(v.w, h, soft, key, v.live, true);
         if (q) this.clouds.paint(q, { w: v.w, line, live: v.live, drift: v.drift * v.speed * 0.04, p, moon, room: v.room });
-        all.globalAlpha = clamp((v.live - this.since) / 4); this.drift.put(all, fine); all.globalAlpha = 1;
+        all.globalAlpha = clamp((v.live - this.since) / 4); this.drift.put(all, soft); all.globalAlpha = 1;
       }
     }
     this.all.put(c, fine);
