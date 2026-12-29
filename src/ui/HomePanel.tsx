@@ -12,12 +12,12 @@ import { useSession } from './useSession';
 const inText = (sec: number): string => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
 const farText = (far: number): string => (far < STILL ? 'Stays here' : far < 0.75 ? 'Close by' : 'Far and wide');
 
+/** What a spot is made of, in words. */
+const made = (x: number, y: number): string => { const l = songsAt(x, y).slice(0, 2).map((q) => q.title); return l.length > 1 ? `Between ${l.join(' and ')}.` : `Made from ${l[0]}.`; };
 /**
  * How far the music may wander: one wide slider for a thumb, at the top of the map. It moves with a sideways finger from
  * anywhere on it. The ring on the map follows at once; the music follows when the finger lifts.
  */
-/** What a spot is made of, in words. */
-const made = (x: number, y: number): string => { const l = songsAt(x, y).slice(0, 2).map((q) => q.title); return l.length > 1 ? `Between ${l.join(' and ')}.` : `Made from ${l[0]}.`; };
 export function FarSlider() {
   const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 18;
   const at = (x: number) => { const b = el.current!.getBoundingClientRect(); return (x - b.left - KNOB) / (b.width - 2 * KNOB); };
