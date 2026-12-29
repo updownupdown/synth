@@ -55,6 +55,14 @@ describe('home and the slider', () => {
     s.setHome(b.x, b.y);
     expect([s.home.at, s.radius, s.endless]).toEqual([`song:${b.study.song.id}`, expect.closeTo(100, 3), true]);
   });
+  it('makes a new world of one’s own home, also on the very spot where a deleted one lay', () => {
+    start();
+    const { x, y } = WORLD_SPOTS[0], first = s.makeOwn(x, y)!;
+    s.removeOwn(first.id);
+    const o = s.makeOwn(x, y)!;
+    expect([s.home.at, s.isHere(o.id)]).toEqual([`own:${o.id}`, true]);
+    s.removeOwn(o.id);
+  });
   it('shows the way while the slider moves and plays it when the finger lifts', () => {
     start();
     s.setHome(a.x, a.y);

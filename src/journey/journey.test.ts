@@ -146,6 +146,8 @@ describe('worlds of one’s own', () => {
     expect(blendAt(x, y)).toEqual({ mix: base.mix, with: set });
     expect(soundAt(x, y).pianoMix).toBe(0.8);
     expect(nameAt(x, y)).toBe('own:a');
+    setOwn([{ id: 'a', name: 'Mine', mix: base.mix, set: { mode: 'phrygian' }, x, y }]);
+    expect(keyAt(x, y).label).toMatch(/Phrygian$/);
     setOwn([]);
     const v = soundAt(x, y), far = SINGLE_KEYS.reduce((a, k) => a + (v[k] - want[k]) ** 2, 0), rnd = WORLD_SPOTS.map((w) => SINGLE_KEYS.reduce((a, k) => a + (soundAt(w.x, w.y)[k] - want[k]) ** 2, 0));
     expect(far).toBeLessThan(rnd.reduce((a, b) => a + b, 0) / rnd.length);
