@@ -21,7 +21,7 @@ export function ChordCard({ onClose }: { onClose: () => void }) {
       <h3>Coming up</h3>
       <div className="chips">
         {next.map((c) => <button key={c.uid} type="button" className="chip" onClick={() => s.visit(c.at + 0.05)} aria-label={`Go to ${c.symbol} now`}>{c.step.short ?? c.symbol}</button>)}
-        <button type="button" className="chip" onClick={() => s.reseed()}><Icon name="dice" size={16} />Other chords</button>
+        <button type="button" className="chip" onClick={() => s.reseed()}><Icon name="swap" size={16} />Other chords</button>
       </div>
     </div>
   );

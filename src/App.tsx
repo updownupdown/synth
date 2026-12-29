@@ -10,12 +10,14 @@ import { LandView, type Look } from './ui/LandView';
 import type { ScoredChord } from './land/score';
 import { PlaceList, SavedList } from './ui/Lists';
 import { MapView } from './ui/MapView';
-import { FarSlider, HomePanel, PlaceCard } from './ui/HomePanel';
+import { FarSlider, HomePanel } from './ui/HomePanel';
 import { Sheet } from './ui/Sheet';
 import { OwnPanel } from './ui/OwnPanel';
 import { SettingsPanel } from './ui/SettingsPanel';
 import { clockText, lengthText, SessionContext, useBack, useSession } from './ui/useSession';
 
+/** How much the buttons under the land take on a computer. */
+const DOCK = 84;
 const WIDE = '(min-width: 900px)';
 function useWide(): boolean {
   const [wide, set] = useState(() => window.matchMedia(WIDE).matches);
@@ -47,21 +49,16 @@ function Strip() {
       onKeyDown={(e) => { const t = e.key === 'ArrowRight' ? s.time + 60 : e.key === 'ArrowLeft' ? s.time - 60 : e.key === 'Home' ? 0 : e.key === 'End' ? all - 30 : null; if (t !== null) { e.preventDefault(); s.seek(t); } }}>
       {s.route.stops.map((q, i) => { const p = paletteOf(biomeAt(q.x, q.y)); return <i key={q.id} className={at[i + 1] <= s.time ? 'past' : ''} style={{ left: `${(at[i] / all) * 100}%`, width: `calc(${((at[i + 1] - at[i]) / all) * 100}% - 2px)`, background: css(mixRgb(p[1], p[6], 0.12)) }} />; })}
       <b style={{ left: `${(s.time / all) * 100}%` }} />
-      {look !== null && there && <><b className="look" style={{ left: `${(look / all) * 100}%` }} /><span className="tip" style={{ left: `${Math.max(12, Math.min(88, (look / all) * 100))}%` }}>{placeAt(there.x, there.y).title}, {clockText(look)}</span></>}
+      {look !== null && there && <><b className="look" style={{ left: `${(look / all) * 100}%` }} /><span className="tip" style={{ left: `${Math.max(12, Math.min(88, (look / all) * 100))}%` }}>{placeAt(there.x, there.y).title}<span className="quietly"> at {clockText(look)}</span></span></>}
     </div>
   );
-}
-
-function Timer() {
-  const s = useSession();
-  return <small className="timer"><b>{clockText(s.time)}</b> {s.endless ? 'here' : `of ${lengthText(s.total / 60)}`}</small>;
 }
 
 function LandHead() {
   const s = useSession(), here = s.spot(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), going = here.to >= 0 && s.playing ? placeAt(s.route.stops[here.to].x, s.route.stops[here.to].y) : null;
   return (
     <div className="land-head">
-      <h1>{going ? `To ${going.title}` : p.title}</h1>
+      <h1>{going && <span className="quietly">To </span>}{(going ?? p).title}</h1>
       <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}</span></p>
     </div>
   );
@@ -95,14 +92,14 @@ type List = 'places' | 'saved' | 'own' | null;
 function Screens() {
   const s = useSession(), wide = useWide();
   const [tab, setTab] = useState<'map' | 'land'>('land'), [settings, setSettings] = useState(false), [own, setOwn] = useState('');
-  const [about, setAbout] = useState(false), [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
+  const [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
   const lastList = useRef<List>(null), landBox = useRef<HTMLDivElement>(null);
-  const height = useCallback(() => landBox.current?.clientHeight ?? 700, []);
+  /** The part of the land that nothing covers: on a computer the ground runs on behind the buttons. */
+  const height = useCallback(() => (landBox.current?.clientHeight ?? 700) - (wide ? DOCK : 0), [wide]);
 
   useBack(settings, () => setSettings(false));
   useBack(list !== null, () => setList(null));
   useBack(chord, () => setChord(false));
-  useBack(about, () => setAbout(false));
 
   // the screen stays on, and the controls step back after a while
   const showing = (wide || tab === 'land') && s.playing;
@@ -127,7 +124,7 @@ function Screens() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.key === 'Escape') { setSettings(false); setList(null); setChord(false); setAbout(false); }
+      if (e.key === 'Escape') { setSettings(false); setList(null); setChord(false); }
       if (e.code === 'Space' && !e.repeat && !el.closest('button,input,select,summary,[role=button],[role=slider]')) { e.preventDefault(); s.toggle(); }
     };
     window.addEventListener('keydown', key);
@@ -137,21 +134,22 @@ function Screens() {
   const openOwn = (id: string) => { setOwn(id); setList('own'); };
   /** A press on the land goes there, unless it only wakes the controls or closes something. */
   const shut = useRef(false);
-  shut.current = (!wide && (settings || list !== null)) || chord;
+  shut.current = settings || (!wide && list !== null) || chord;
   const travel = useCallback(() => !shut.current && performance.now() - woke.current > 600, []);
 
-  const map = useMemo(() => <MapView onHome={() => setAbout(false)} />, []);
+  const map = useMemo(() => <MapView />, []);
   const mapSide = (
     <section className="map-side" aria-label="Map" hidden={!wide && tab !== 'map'}>
       {map}
       {s.kept ? <div className="map-head"><h1>{s.kept.name}</h1><p>A saved evening. Press any place to leave it</p></div> : <FarSlider />}
-      <div className="under">{about ? <PlaceCard onBack={() => setAbout(false)} onOwn={openOwn} /> : <HomePanel onAbout={() => setAbout(true)} onFind={() => setList('places')} />}</div>
+      <div className="under"><HomePanel onOwn={openOwn} /></div>
+      <button type="button" className="finder" onClick={() => setList('places')}><Icon name="land" size={22} /><span>Worlds and songs</span><Icon name="up" size={20} /></button>
     </section>
   );
   const landSide = (
     <section className={`land-side ${quiet ? 'quiet' : ''}`} aria-label="Landscape" ref={landBox} hidden={!wide && tab !== 'land'}
       onClickCapture={(e) => { if (performance.now() - woke.current < 500) { e.stopPropagation(); e.preventDefault(); } }}
-      onClick={(e) => { if ((e.target as HTMLElement).classList.contains('land')) setChord(false); }}>
+      onClick={(e) => { if ((e.target as HTMLElement).classList.contains('land')) { setChord(false); setSettings(false); } }}>
       <Land height={height} open={travel} onChord={() => setChord(true)} />
       <LandHead />
       {chord && <ChordCard onClose={() => setChord(false)} />}
@@ -162,38 +160,42 @@ function Screens() {
   const shown = list ?? lastList.current;
   const lists = (
     <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} title={shown === 'saved' ? 'Saved evenings' : shown === 'own' ? 'Your own world' : 'Choose a place'}>
-      {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'own' ? <OwnPanel key={own} id={own} onGone={() => setList(null)} /> : shown === 'places' ? <PlaceList onGone={() => { setList(null); setAbout(false); }} onOwn={openOwn} /> : null}
+      {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'own' ? <OwnPanel key={own} id={own} onGone={() => setList(null)} /> : shown === 'places' ? <PlaceList onGone={() => { setList(null); }} onOwn={openOwn} /> : null}
     </Sheet>
   );
   const panel = <SettingsPanel volume={!wide} onSaved={() => { setList('saved'); if (!wide) setSettings(false); }} />;
 
   if (wide) {
     return (
-      <div className={`app wide ${settings ? 'with-sound' : ''}`}>
+      <div className="app wide">
         <div className="left">{mapSide}{lists}</div>
-        {landSide}
-        {settings && (
-          <aside className="sound-side" aria-label="Settings">
-            <div className="card-head"><h2>Settings</h2><button type="button" className="btn round" onClick={() => setSettings(false)} aria-label="Close"><Icon name="close" /></button></div>
-            {panel}
-          </aside>
-        )}
-        <footer className="dock"><div className="dock-go"><Timer /><PlayButton big /></div><Strip /><div className="dock-end"><Volume />{button}</div></footer>
+        <div className="right">
+          {landSide}
+          <footer className="dock"><PlayButton big /><Strip /><Volume />{button}</footer>
+          {settings && (
+            <aside className="sound-side" aria-label="Settings">
+              <div className="card-head"><h2>Settings</h2><button type="button" className="btn round ghost" onClick={() => setSettings(false)} aria-label="Close"><Icon name="close" /></button></div>
+              {panel}
+            </aside>
+          )}
+        </div>
       </div>
     );
   }
   return (
-    <div className={`app phone ${quiet ? 'quiet' : ''}`}>
+    <div className={`app phone on-${tab} ${quiet ? 'quiet' : ''}`}>
       <div className="stage">
         {mapSide}{landSide}
-        <Sheet state={settings ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setSettings(false); }} title="Settings">{panel}</Sheet>
-        {lists}
+        <div className="sheets">
+          <Sheet state={settings ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setSettings(false); }} title="Settings">{panel}</Sheet>
+          {lists}
+        </div>
       </div>
       <nav className="tabs" aria-label="Main">
-        <div className="tabs-time"><Timer /><Strip /></div>
+        <Strip />
         <div className="tab-pair">
           <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSettings(false); setList(null); setChord(false); }}><Icon name="map" />Map</button>
-          <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setSettings(false); setList(null); setAbout(false); }}><Icon name="land" />Landscape</button>
+          <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setSettings(false); setList(null); }}><Icon name="land" />Landscape</button>
         </div>
         {button}
         <PlayButton />

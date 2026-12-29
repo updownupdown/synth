@@ -15,7 +15,7 @@ export function snap(x: number, y: number): Point {
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
 /** The map: home, how far the music may go from it, and the way once that is far enough. A press makes a spot home; the ground stays still. */
-export function MapView({ onHome }: { onHome: () => void }) {
+export function MapView() {
   const s = useSession(), box = useRef<HTMLDivElement>(null), ground = useRef<HTMLCanvasElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), [drag, setDrag] = useState<Point | null>(null);
   const grab = useRef<{ dx: number; dy: number; x: number; y: number; to: Point | null } | null>(null);
   useEffect(() => {
@@ -23,7 +23,7 @@ export function MapView({ onHome }: { onHome: () => void }) {
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, s.kept ? 46 : 14), [size, !s.kept]);
+  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, s.kept ? 46 : 52), [size, !s.kept]);
   useEffect(() => {
     if (!size.w) return;
     const el = ground.current!, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -64,7 +64,7 @@ export function MapView({ onHome }: { onHome: () => void }) {
     g.to = snap(...p);
     setDrag(g.to);
   };
-  const go = (x: number, y: number) => { s.setHome(Math.round(clamp(x, 10, 830)), Math.round(clamp(y, 30, 700))); onHome(); };
+  const go = (x: number, y: number) => { s.setHome(Math.round(clamp(x, 10, 830)), Math.round(clamp(y, 30, 700))); };
   const up = (e: React.PointerEvent) => {
     const g = grab.current;
     grab.current = null;
