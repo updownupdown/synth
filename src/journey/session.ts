@@ -287,12 +287,15 @@ export class Session {
   }
   /** Which part of a song's own form is playing, at a stop that is a song. */
   part(i: number, sections: Array<{ sec: number }>): number {
-    let t = this.time - arrival(this.route, i), k = 0;
+    let t = this.time - arrival(this.route, i), k = this.engine.partAt(i, t);
+    if (k >= 0) return Math.min(k, sections.length - 1);
+    k = 0;
     for (let n = 0; n < 400 && t >= sections[k].sec && sections.length > 1; n++) { t -= sections[k].sec; k = k + 1 < sections.length ? k + 1 : 1; }
     return k;
   }
   goPart(i: number, sections: Array<{ sec: number }>, k: number): void {
-    this.seek(arrival(this.route, i) + sections.slice(0, k).reduce((s, q) => s + q.sec, 0) + 0.1);
+    const at = this.engine.partStart(i, k);
+    this.seek(arrival(this.route, i) + (at >= 0 ? at : sections.slice(0, k).reduce((s, q) => s + q.sec, 0)) + 0.1);
     if (!this.playing) void this.play();
   }
 

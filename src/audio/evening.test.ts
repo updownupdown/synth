@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { writeEvening } from './evening';
 import type { Harmony, Song } from './core/model';
-import { Route } from './route';
+import { arcOf, Route } from './route';
 import { SONG_STUDIES } from './studies';
 
 describe('a song that keeps to its round', () => {
-  const harmonies = (s: Song) => s.scenes.map((c) => ({ ...s.harmony, ...c.harmony }));
+  const harmonies = (s: Song) => [...s.scenes.map((c) => ({ ...s.harmony, ...c.harmony })), ...Object.values(arcOf(s.id)?.colors ?? {}).map((c) => ({ ...s.harmony, ...c }))];
   const round = (h: Harmony) => !!h.loop && h.chords.length > 1 && h.chords.every((c, i) => c.to?.[(i + 1) % h.chords.length] === 1) && h.chords.reduce((n, x) => n + (x.sec ?? 0), 0) < 70;
   const looped = SONG_STUDIES.map((x) => x.song).filter((s) => s.scenes.length > 1 && harmonies(s).every(round));
   it('changes part only where the round comes home', () => {

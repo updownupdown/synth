@@ -321,11 +321,13 @@ describe('a journey', () => {
     }
   });
   it('goes round a single song without its opening', () => {
-    const one = new Route([{ mix: { atomos: 1 }, minutes: 1 }]);
+    const one = new Route([{ mix: { catherine: 1 }, minutes: 1 }]);
     const { cues, loop } = one.sheet(0, same);
-    expect(one.scenesAt(0)).toEqual({ atomos: 0 });
-    for (const c of cues) expect(one.scenesAt(c.at + 0.5).atomos).toBeGreaterThan(0);
+    expect(one.scenesAt(0)).toEqual({ catherine: 0 });
+    for (const c of cues) expect(one.scenesAt(c.at + 0.5).catherine).toBeGreaterThan(0);
     expect(one.moment(loop.to + 1)).toEqual(one.moment(loop.from + 1));
+    expect(new Route([{ mix: { catherine: 1 }, minutes: 1 }], { catherine: 1 }).scenesAt(0)).toEqual({ catherine: 1 });
+    // a song with a plan starts its round where it is told to
     expect(new Route([{ mix: { atomos: 1 }, minutes: 1 }], { atomos: 3 }).scenesAt(0)).toEqual({ atomos: 3 });
   });
   it('carries sliders set at one stop across the crossing and drops them after', () => {

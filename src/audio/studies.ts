@@ -5,6 +5,8 @@
 import type { Song } from './core/model';
 import { keyName } from './naming';
 import data from './songs.json';
+import arcs from './arcs.json';
+import type { Arc } from './core/arc';
 
 export interface StudySection {
   name: string;
@@ -39,12 +41,21 @@ export const songById = (id: string): Song => {
   return s;
 };
 
+/** What a phrase is for, in a word. */
+const AIMS = { rest: 'Resting', build: 'Building', hold: 'Holding', high: 'High', release: 'Letting go' };
+/** The parts of a song as they are played: the phrases of its plan, or its fixed parts. */
+const partsOf = (s: Song): StudySection[] => {
+  const arc = (arcs as unknown as Record<string, Arc | undefined>)[s.id];
+  const names = arc?.steps.map((p) => (p.arrive ? 'Arriving' : AIMS[p.aim])) ?? [];
+  return arc ? arc.steps.map((p, k) => { const again = names.slice(0, k).filter((n) => n === names[k]).length; return { name: again ? `${names[k]} ${again + 1}` : names[k], sec: p.sec }; }) : s.scenes.map((c) => ({ name: c.name, sec: c.exact ? c.dur : Math.max(40, Math.min(150, c.dur)) }));
+};
+
 const study = (id: string, song: string, title: string, artist: string, album: string, accent: string, about: string): SongStudyDef => {
   const s = songById(song);
   const { tonic, scale } = s.harmony;
   return {
     id, title, artist, album, accent, about, song: s, key: keyName(tonic, scale.map((n) => (n + tonic) % 12)),
-    sections: s.scenes.map((c) => ({ name: c.name, sec: c.exact ? c.dur : Math.max(40, Math.min(150, c.dur)) })),
+    sections: partsOf(s),
   };
 };
 

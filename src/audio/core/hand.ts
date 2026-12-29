@@ -15,7 +15,8 @@ import { tuneFor, type Round, type Sung } from './tune';
 /** `round` and `pick` are there when the harmonies always come in the same order: the whole round, and which one of it this is. */
 export interface Under { t: number; dur: number; bass: number; notes: number[]; scale: number[]; round?: Round & { seed: number }; pick?: number }
 export type Put = (t: number, midi: number, vel: number, dur: number) => void;
-export interface Reach { lo: number; hi: number }
+/** `press`, where the song has a plan: how much is going on, 0..1. */
+export interface Reach { lo: number; hi: number; press?: number }
 
 interface Finger { slot: number; band: number; at: number; bass: boolean; vel: number; twin: boolean; since?: number }
 /** A tune is stored as gaps (in units) and moves (in steps of the scale), never as pitches. */
@@ -97,6 +98,12 @@ export class Hand {
   private fingers: Finger[] | null = null;
   /** The figure as it was first played. What sounds later is always some of it. */
   private idea0: Finger[] = [];
+  /** Notes the figure gains when it is driven on: between the others, always in the same order. */
+  private more: Finger[] = [];
+  /** Rounds of its own small walk so far. */
+  private walk = 0;
+  /** How much was going on the last time round. */
+  private drive = -1;
   /** Notes struck one slot after another without a gap. */
   private row = 0;
   private idea: Idea | null = null;
@@ -153,6 +160,7 @@ export class Hand {
    */
   private vary(h: HandSpec, home: boolean): void {
     const r = this.rnd;
+
     let now = [...this.fingers!];
     const same = (f: Finger) => this.idea0.includes(f), lost = () => this.idea0.filter((f) => !now.includes(f));
     if (home) now = [...this.idea0];
@@ -208,12 +216,45 @@ export class Hand {
     this.told++;
   }
 
+  /**
+   * With a plan, the plan moves the figure: more notes and a wider reach on the way up, fewer on the way down. Only where the
+   * line stands still does the figure take a small walk of its own, along one track: one note goes up a little each time round,
+   * arrives, stays for a round, and is back where it was. Then another note may.
+   */
+  private climb(still: boolean): void {
+    const free = this.idea0.filter((f) => !f.bass && f.at < 0.75);
+    if (!still || !free.length) { this.fingers = this.idea0; this.walk = 0; return; }
+    const n = this.walk++ % 6, f = free[Math.floor((this.walk - 1) / 6) % free.length], up = [0, 0.2, 0.4, 0.6, 0.6, 0][n];
+    this.fingers = up ? this.idea0.map((q) => (q === f ? { ...q, at: Math.min(1, q.at + up) } : q)) : this.idea0;
+  }
+
+  /**
+   * What is played of the figure at a given drive: the bass and the strong beats first, then the rest one by one, then the notes
+   * between them. The order never changes, so a build adds and a release takes away, and nothing comes and goes by chance.
+   */
+  private driven(h: HandSpec, drive: number): Finger[] {
+    const mine = this.fingers!, rank = (f: Finger) => (f.bass ? -2 : f.slot === 0 ? -1 : f.slot % 4 === 0 ? 0 : f.slot % 2 === 0 ? 1 : 2) + f.slot / 100 + (f.band === 2 ? 0.5 : 0);
+    const order = [...mine].sort((a, b) => rank(a) - rank(b));
+    const least = h.set ? 0.6 : 0.42, share = least + (1 - least) * Math.min(1, drive / 0.6), extra = h.set ? 0 : Math.round(this.more.length * Math.max(0, (drive - 0.6) / 0.4));
+    const now = [...order.slice(0, Math.max(2, Math.ceil(order.length * share))), ...this.more.filter((f) => !mine.some((q) => q.slot === f.slot && q.band === f.band)).slice(0, extra)];
+    return now.sort((a, b) => a.slot - b.slot);
+  }
+
   /** Writes one round of the figure under a chord. `from` leaves out what is already past. */
   write(h: HandSpec, reach: Reach, c: Under, t0: number, sec: number, from: number, put: Put): void {
     const r = this.rnd;
     if (c.round && c.t !== this.counted) { if (c.pick === 0 || this.rounds < 0) this.rounds++; this.counted = c.t; }
-    if (!this.fingers || this.slots !== h.slots) { this.fingers = this.figure(h, reach); this.idea0 = this.fingers; this.slots = h.slots; this.row = 0; }
-    else if (!h.set && !h.alone && !(t0 < from - 0.02)) this.vary(h, c.pick === 0 && t0 - c.t < 0.05);
+    const drive = reach.press, going = drive === undefined ? undefined : this.drive < 0 ? 0 : drive - this.drive;
+    if (!this.fingers || this.slots !== h.slots) {
+      this.fingers = this.figure(h, reach); this.idea0 = this.fingers; this.slots = h.slots; this.row = 0;
+      const bare = Array.from({ length: h.slots }, (_, i) => i).filter((i) => i > 0 && !this.fingers!.some((f) => f.slot === i));
+const add = [...bare.filter((i) => i % 2 === 0).map((slot) => [slot, 1]), ...bare.filter((i) => i % 2).map((slot) => [slot, 1]), ...Array.from({ length: h.slots }, (_, i) => i).filter((i) => i % 2 === 0 && !this.fingers!.some((f) => f.slot === i && f.band === 2)).map((slot) => [slot, 2])];
+      this.more = drive === undefined || h.set || h.alone ? [] : add.map(([slot, band]) => ({ slot, band, at: 0.25 + 0.55 * r(), bass: false, vel: 0.4, twin: false }));
+    } else if (!h.set && !h.alone && !(t0 < from - 0.02)) { if (going === undefined) this.vary(h, c.pick === 0 && t0 - c.t < 0.05); else this.climb(Math.abs(going) < 0.012); }
+    if (drive !== undefined) this.drive = drive;
+    const playing = drive === undefined || h.alone ? this.fingers : this.driven(h, drive);
+    // a wider reach and a firmer touch
+    const wide = drive === undefined || h.set ? 1 : 0.72 + 0.4 * drive, touch = drive === undefined ? 1 : 0.64 + 0.44 * drive;
     const slot = sec / h.slots, sub = h.tune ? Math.max(1, Math.round(slot / 0.3)) : 1, units = h.slots * sub, unit = sec / units;
     const speaking: Array<{ u: number; s: Said }> = [];
     const sung = h.tune?.round && c.round && c.pick !== undefined ? this.sing(h, c) : null;
@@ -246,19 +287,19 @@ export class Hand {
     }
     const heard = new Map<number, number>();
     const scrap = end - t0 < 0.4 * sec && t0 - c.t > 0.05; // too little is left for another round: the last one rings
-    for (const f of this.fingers) {
+    for (const f of playing) {
       if (scrap || t0 + when[f.slot * sub] > end - 0.09) continue;
       if (f.since && f.since > Math.max(0, this.rounds)) continue; // the figure grows by a note when the round comes back
       if (h.breathe && f.slot > 0 && c.round && c.pick === c.round.chords.length - 1 && t0 + sec > end - 0.1 && t0 - c.t > 0.05) continue; // home: the last turn is left to ring
       if (h.alone && t0 - c.t > 0.05) continue; // only where the harmony turns
-      if (!f.bass && r() > h.keep - (quiet && f.band === 2 ? 0.45 : 0)) continue;
-      if (thin && f.slot >= h.slots / 2) continue;
+      if (!f.bass && r() > (drive === undefined ? h.keep : 1) - (quiet && f.band === 2 ? 0.45 : 0)) continue;
+      if (thin && drive === undefined && f.slot >= h.slots / 2) continue;
       if (!h.set && !struck.has(f.slot)) {
         // a hand that never lifts turns into a clock: after a row of even notes it leaves one out
         this.row = f.slot > 0 && !struck.has(f.slot - 1) ? 0 : this.row + 1;
         if (this.row > 6 && !f.bass && r() < 0.6) { this.row = 0; continue; }
       }
-      const [lo, hi] = bands[f.band];
+      const [lo, top] = bands[f.band], hi = f.band ? Math.max(lo + 5, Math.round(reach.lo + (top - reach.lo) * wide)) : top;
       let m: number;
       if (f.band === 0) {
         const root = ladder([c.bass], reach.lo, reach.lo + 11)[0];
@@ -276,7 +317,7 @@ export class Hand {
       struck.set(f.slot, [...(struck.get(f.slot) ?? []), m]);
       heard.set(mod(m), (heard.get(mod(m)) ?? 0) + (f.band === 0 ? 0.5 : 1));
       if (t < from - 0.02) continue;
-      const vel = f.vel * arc * (quiet ? 0.86 : 1) * (0.92 + 0.16 * r()), dur = Math.max(0.3, Math.min(end - t, f.band === 0 ? sec * 1.05 : sec));
+      const vel = f.vel * arc * touch * (quiet ? 0.86 : 1) * (0.92 + 0.16 * r()), dur = Math.max(0.3, Math.min(end - t, f.band === 0 ? sec * 1.05 : sec));
       put(t, m, m < 50 && h.soft ? vel * Math.pow(10, -h.soft / 28) : vel, dur);
       if (f.twin && m + 12 <= reach.hi + 5 && !struck.get(f.slot)!.includes(m + 12)) put(t + 0.012, m + 12, vel * 0.8, dur);
     }

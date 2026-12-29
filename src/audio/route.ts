@@ -3,8 +3,10 @@
  * It is written out ahead as a list of cues, which the audio thread follows by its own clock,
  * so a session keeps travelling with the screen off. Pure and repeatable.
  */
-import { blend, momentOf, type Moment } from './core/conductor';
+import { blend, isRound, momentOf, type Moment } from './core/conductor';
+import { chainOf, follow, placeAt, type Arc, type Chain, type Phrase, type Place } from './core/arc';
 import type { Scene } from './core/model';
+import ARCS from './arcs.json';
 import { currentMix, songById } from './studies';
 import { paramsOf, reshape, type Touched } from './shape';
 import type { SynthParams } from './types';
@@ -68,11 +70,17 @@ export function tidyMix(mix: Mix): Mix {
   return Object.fromEntries(kept.map(([id, v]) => [id, v / total]));
 }
 
+/** Songs with a plan at their steady balance, made once. */
+const steady = new Map<string, Moment>();
 const sceneSec = (s: Scene): number => (s.exact ? Math.max(20, s.dur) : Math.max(40, Math.min(150, s.dur)));
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 const ease = (p: number): number => p * p * (3 - 2 * p);
 
-interface Leg { stop: RouteStop; mix: Mix; key: number; cross: number; arrive: number; leave: number }
+/** The plan of a song, where its recording has given one. */
+const arcs = ARCS as unknown as Record<string, Arc>;
+export const arcOf = (id: string): Arc | undefined => arcs[id];
+
+interface Leg { stop: RouteStop; mix: Mix; key: number; cross: number; arrive: number; leave: number; arc?: Arc; chain?: Chain }
 /** What a cue needs to know about a moment in the journey. */
 interface Now { mix: Mix; scenes: Record<string, number>; here: Partial<SynthParams>; next: Partial<SynthParams> | null; p: number }
 
@@ -92,10 +100,38 @@ export class Route {
       const leave = last ? Infinity : arrive + Math.max(0.1, stop.minutes) * 60;
       const lead = Object.entries(stop.mix).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
       const key = i && stop.near ? this.legs[i - 1].key : songById(lead).harmony.tonic;
-      this.legs.push({ stop, mix: stop.mix, key, cross, arrive, leave });
+      const leg: Leg = { stop, mix: stop.mix, key, cross, arrive, leave };
+      this.legs.push(leg);
+      this.plan(i, leg, lead);
       t = leave;
     });
   }
+
+  /** Writes the phrases of a stop. The strongest song gives their shape, and all parts of all songs follow its one line. */
+  private plan(i: number, leg: Leg, lead: string): void {
+    const own = arcOf(lead);
+    if (!own) return;
+    const song = songById(lead), others = Object.keys(leg.mix).filter((id) => id !== lead);
+    // between songs, their heights meet half-way and each part keeps the place on the line it has at home
+    const height = Object.entries(leg.mix).reduce((s, [id, w]) => s + w * (arcOf(id)?.height ?? own.height), 0);
+    leg.arc = others.length ? { ...own, height, parts: Object.assign({}, ...others.map((id) => arcOf(id)?.parts ?? {}), own.parts) } : own;
+    const round = (scene: number | string): number => {
+      const h = { ...song.harmony, ...(typeof scene === 'string' ? own.colors?.[scene] : song.scenes[scene]?.harmony) };
+      return isRound(h) ? h.chords.reduce((s, c) => s + (c.sec ?? 0), 0) : 0;
+    };
+    const next = Number.isFinite(leg.leave) ? leg.leave - leg.arrive : undefined;
+    leg.chain = chainOf(leg.arc, { seed: this.seedOf(i), round, leave: next, first: i === 0 ? this.scenes[lead] ?? 0 : 0 });
+  }
+  /** Where a stop is in its plan. Null for a place without one. */
+  planAt(i: number, t: number): Place | null {
+    const leg = this.legs[i];
+    return leg?.chain ? placeAt(leg.chain, Math.max(0, Math.min(t, leg.leave - 0.01) - leg.arrive)) : null;
+  }
+  planned(t: number): boolean { const i = this.legAt(t); return !!this.legs[i].chain || !!this.legs[i + 1]?.chain; }
+  /** The step of the round a stop is in, `sec` after its arrival. */
+  stepAt(i: number, sec: number): number { const c = this.legs[i]?.chain; return c ? placeAt(c, Math.max(0, sec)).phrase.step : -1; }
+  /** The phrases of a stop, counted from its arrival. */
+  phrases(i: number): Phrase[] { return this.legs[i]?.chain?.phrases ?? []; }
 
   /** Seconds from the start to a place in the route. */
   timeOf(stop: number, sec = 0): number {
@@ -124,14 +160,37 @@ export class Route {
   home(i: number, t: number): Moment {
     const parts = this.partsAt(i, t);
     const list = Object.entries(this.legs[i].mix);
-    return blend(list.map(([id]) => momentOf(songById(id), parts[id] ?? 0)), list.map((x) => x[1]), this.keyOf(i));
+    return blend(list.map(([id]) => this.colored(i, id, parts[id] ?? 0, t)), list.map((x) => x[1]), this.keyOf(i));
+  }
+  /** One song's music at a stop: a fixed part of it, or, with a plan, everybody who plays in it at one steady balance. */
+  private colored(i: number, id: string, scene: number, t: number): Moment {
+    const song = songById(id), arc = arcOf(id), leg = this.legs[i];
+    if (!leg.chain || !arc) return momentOf(song, scene);
+    const at = this.planAt(i, t)!.phrase.scene, color = arc === arcOf(Object.keys(leg.mix)[0]) && typeof at === 'string' ? arc.colors?.[at] : undefined;
+    const key = `${id}:${color ? at : scene}`;
+    let m = steady.get(key);
+    if (!m) {
+      const plain = momentOf(song, scene);
+      m = { ...plain, ...(color ? { harmony: { ...song.harmony, ...color } } : {}), layers: song.layers.filter((l) => arc.parts[l.id]).map((l) => ({ ...l, level: l.level + arc.parts[l.id][2] })), tape: song.tape };
+      steady.set(key, m);
+    }
+    return m;
+  }
+  /** Lets the parts follow the line of the plan. Comes last, after the listener's own sliders. */
+  bend(m: Moment, t: number): Moment {
+    const i = this.legAt(t), a = this.legs[i], b = this.legs[i + 1], p = b ? Math.max(0, Math.min(1, (t - a.leave) / b.cross)) : 0;
+    const leg = p > 0.5 ? b! : a, k = p > 0.5 ? i + 1 : i;
+    const at = this.planAt(k, t);
+    return at && leg.arc ? { ...m, layers: follow(m.layers, leg.arc, at) } : m;
   }
   /** Set only on a stroll, where it differs from the key the place would have by itself. */
   private keyOf(i: number): { tonic: number } | undefined {
     const near = this.stops[i].near || this.stops[i + 1]?.near;
     return near ? { tonic: this.legs[i].key } : undefined;
   }
-  sceneKey(i: number, t: number): string { return Object.values(this.partsAt(i, t)).join(); }
+  sceneKey(i: number, t: number): string { const p = this.planAt(i, t); return p ? `${this.colorKey(i, t)}/${p.phrase.round}.${p.phrase.step}.${p.n}` : this.colorKey(i, t); }
+  /** Changes only where the harmonies may. */
+  colorKey(i: number, t: number): string { const p = this.planAt(i, t); return `${Object.values(this.partsAt(i, t)).join()}${typeof p?.phrase.scene === 'string' ? p.phrase.scene : ''}`; }
 
   place(t: number): RoutePlace {
     const i = this.legAt(t);
@@ -144,6 +203,14 @@ export class Route {
     const leg = this.legs[i];
     const ids = Object.keys(leg.mix);
     const age = Math.max(0, t - leg.arrive);
+    if (leg.chain) {
+      // the leading song's plan says which harmonies a phrase has; the others go on to their next part with every phrase
+      const { scene, round, step } = this.planAt(i, t)!.phrase, lead = ids[0];
+      return Object.fromEntries(ids.map((id, k) => {
+        const n = songById(id).scenes.length;
+        return [id, id === lead ? (typeof scene === 'number' ? Math.min(scene, n - 1) : 0) : n > 1 ? 1 + ((round * leg.arc!.steps.length + step + k) % (n - 1)) : 0];
+      }));
+    }
     if (ids.length === 1) return { [ids[0]]: this.sceneOf(ids[0], Math.max(0, Math.min(t, leg.leave) - leg.arrive), i === 0 ? this.scenes[ids[0]] ?? 0 : 0) };
     const turn = Math.floor(age / TURN);
     return Object.fromEntries(ids.map((id, k) => {
@@ -180,14 +247,19 @@ export class Route {
   }
 
   /** The parts sounding now, for a new route that carries on from here. */
-  scenesAt(t: number): Record<string, number> { return this.at(t).scenes; }
+  scenesAt(t: number): Record<string, number> {
+    const i = this.legAt(t), p = this.planAt(i, t);
+    return p ? { ...this.at(t).scenes, [Object.keys(this.legs[i].mix)[0]]: p.phrase.step } : this.at(t).scenes;
+  }
 
   /** The music at a time, before the listener's own sliders. */
-  moment(t: number): Moment {
+  moment(t: number): Moment { return this.bend(this.base(t), t); }
+  /** The same without its plan: all parts at their usual balance. This is what the sliders show and move. */
+  base(t: number): Moment {
     const { mix, scenes, p } = this.at(t);
     const i = this.legAt(t);
     const list = Object.entries(mix).sort((x, y) => y[1] - x[1]).slice(0, 6);
-    return blend(list.map(([id]) => momentOf(songById(id), scenes[id] ?? 0)), list.map((x) => x[1]), this.keyOf(p > 0 && ease(p) > 0.5 ? i + 1 : i));
+    return blend(list.map(([id]) => this.colored(id in this.legs[i].mix ? i : i + 1, id, scenes[id] ?? 0, t)), list.map((x) => x[1]), this.keyOf(p > 0 && ease(p) > 0.5 ? i + 1 : i));
   }
 
   /** The sliders in force at a time. `all` holds everywhere, a stop's own win over it. */
@@ -215,7 +287,21 @@ export class Route {
       if (next && next.arrive <= from) return;
       const ids = Object.keys(leg.mix);
       let end = leg.leave;
-      if (ids.length === 1) {
+      if (leg.chain) {
+        const { from: a, to: b } = leg.chain.loop;
+        if (!next) {
+          const base = leg.arrive + a + Math.max(0, Math.ceil((from - leg.arrive - a) / (b - a))) * (b - a);
+          loop = { from: base, to: base + (b - a) };
+          end = loop.to;
+        }
+        // the engine glides from one reading of the line to the next, so nothing ever jumps
+        for (let t = leg.arrive, guard = 0; t < end - 0.01 && guard < 6000; guard++) {
+          const p = this.planAt(i, t + 0.01)!, stop = leg.arrive + p.end;
+          add(t, Math.min(stop, end) - t, t + 0.01);
+          t = stop;
+        }
+        if (!next) add(end, 6, end + 0.01);
+      } else if (ids.length === 1) {
         const s = songById(ids[0]).scenes;
         const first = i === 0 ? this.scenes[ids[0]] ?? 0 : 0;
         const round = s.length > 1 ? s.slice(1).reduce((n, c) => n + sceneSec(c), 0) : TURN;
@@ -259,8 +345,8 @@ export class Route {
 
 /** The finished music at a time: the place, then the mood or key asked for, then the sliders. */
 export function finishAt(route: Route, m: Moment, t: number, all: Touched, keep: SynthParams, recast: (m: Moment) => Moment): { moment: Moment; natural: SynthParams; touched: Touched } {
-  const cast = recast(m);
+  const planned = route.planned(t), cast = recast(planned ? route.base(t) : m);
   const natural = paramsOf(cast, keep);
-  const touched = route.touched(t, all, natural);
-  return { moment: reshape(cast, natural, touched), natural, touched };
+  const touched = route.touched(t, all, natural), done = reshape(cast, natural, touched);
+  return { moment: planned ? route.bend(done, t) : done, natural, touched };
 }

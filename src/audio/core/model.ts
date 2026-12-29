@@ -70,6 +70,8 @@ export interface Layer {
   budget?: { share: number; stay: number };
   /** For the role 'hand'. */
   hand?: HandSpec;
+  /** For the role 'hand': how much is going on, 0..1. More notes, a wider reach and a firmer touch come with it. */
+  press?: number;
   id: string;
   inst: Instrument;
   role: Role;

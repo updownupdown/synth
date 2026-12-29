@@ -227,6 +227,9 @@ export class SynthEngine {
   /** Where the journey is, to the second. Null when none is followed. */
   getPlace(): RoutePlace | null { return this.route?.place(this.routeTime()) ?? null; }
   /** The stops as they stand, with what the listener changed at each. */
+  /** Which phrase of its plan a stop is in, `sec` after its arrival, and when a phrase first begins. -1 without a plan. */
+  partAt(stop: number, sec: number): number { return this.route?.stepAt(stop, sec) ?? -1; }
+  partStart(stop: number, step: number): number { return this.route?.phrases(stop).find((p) => p.step === step)?.at ?? -1; }
   getRoute(): RouteStop[] { return this.route?.stops.map((s) => ({ ...s, mix: { ...s.mix }, ...(s.with ? { with: { ...s.with } } : {}) })) ?? []; }
 
   private coreNow(): number { return this.playing && this.zero ? (performance.now() - this.zero) / 1000 : this.lastCore; }

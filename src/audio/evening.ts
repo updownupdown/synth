@@ -22,11 +22,11 @@ const mod = (a: number): number => ((a % 12) + 12) % 12;
 
 const same = (a: PlannedChord, b: PlannedChord): boolean => a.bass === b.bass && a.tonic === b.tonic && a.notes.length === b.notes.length && a.notes.every((n) => b.notes.includes(n)) && !a.figure === !b.figure;
 
-function spell(m: Moment, h: Harmony, pick: number, t: number, dur: number, id: number, tag: string, seed: number): EveningChord {
+function spell(playing: Moment, h: Harmony, pick: number, t: number, dur: number, id: number, tag: string, seed: number): EveningChord {
   const c = h.chords[pick] ?? { bass: 0, notes: [0, 7] };
   const up = (n: number) => mod(n + h.tonic);
   const chord = { id, tag, t, dur, tonic: h.tonic, scale: h.scale.map(up), bass: up(c.bass), notes: c.notes.map(up), home: h.home.map(up), round: roundOf(h, seed), pick, ...figureOf(c, h.tonic) };
-  return { ...chord, sounding: heardIn(m, chord) };
+  return { ...chord, sounding: heardIn(playing, chord) };
 }
 
 /**
@@ -36,6 +36,8 @@ function spell(m: Moment, h: Harmony, pick: number, t: number, dur: number, id: 
  */
 export function writeEvening(route: Route, shape: (m: Moment, stop: number) => Moment, after = 1200): EveningChord[] {
   const out: EveningChord[] = [];
+  /** Who of them really plays at that time, where the place has a plan. */
+  const playing = (m: Moment, t: number): Moment => (route.planned(t) ? route.bend(m, t) : m);
   route.stops.forEach((_, i) => {
     const { arrive, cross, leave, end } = route.span(i);
     const seed = route.seedOf(i);
@@ -43,7 +45,7 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
     let last = -1;
     const seen = new Map<string, Moment>();
     const at = (t: number): Moment => {
-      const k = route.sceneKey(i, t);
+      const k = route.colorKey(i, t);
       let m = seen.get(k);
       if (!m) { m = shape(route.home(i, t), i); seen.set(k, m); }
       return m;
@@ -57,7 +59,7 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
       const shared = h.chords.map((c) => [c.bass, ...c.notes].filter((n) => old.includes(mod(n + h.tonic))).length / (c.notes.length + 1));
       const pick = shared.indexOf(Math.max(...shared));
       const t = arrive - cross / 2;
-      if (cross > 0) out.push(spell(m, h, pick, t, cross / 2, out.length + 1, `${seed}-in`, seed));
+      if (cross > 0) out.push(spell(playing(m, t), h, pick, t, cross / 2, out.length + 1, `${seed}-in`, seed));
     }
     const next = route.stops[i + 1] ? route.span(i + 1) : null;
     const stopAt = next ? next.arrive - next.cross / 2 : end + after;
@@ -79,7 +81,7 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
       last = pick;
       let d = Math.min(dur, stopAt - t);
       if (stopAt - t - d < 1.2) d = stopAt - t; // no scrap of a harmony before the key changes, or at the very end
-      out.push(spell(m, m.harmony, pick, t, d, out.length + 1, `${seed}-${n}`, seed));
+      out.push(spell(playing(m, t + Math.min(4, d / 2)), m.harmony, pick, t, d, out.length + 1, `${seed}-${n}`, seed));
       t += d;
     }
     // the same harmony written twice is one that stays: nothing is struck or spread anew in the middle of it
@@ -87,8 +89,8 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
       const a = out[k - 1], b = out[k];
       if (k > begin && !a.tag.endsWith('-in') && !a.round && !b.round && same(a, b)) { a.dur += b.dur; out.splice(k--, 1); }
     }
-    const low = rests(mulberry(seed ^ 0x5bd1));
-    for (let k = begin; k < out.length; k++) { const c = out[k], deep = low(at(Math.max(arrive, Math.min(c.t + 0.5, leave - 0.01))), c.dur); if (deep !== undefined) c.deep = deep; c.id = k + 1; }
+    const low = rests(mulberry(seed ^ 0x5bd1)), planned = route.phrases(i).length > 0; // a plan says itself where the deep bass is
+    for (let k = begin; k < out.length; k++) { const c = out[k], deep = planned ? undefined : low(at(Math.max(arrive, Math.min(c.t + 0.5, leave - 0.01))), c.dur); if (deep !== undefined) c.deep = deep; c.id = k + 1; }
   });
   return out;
 }
