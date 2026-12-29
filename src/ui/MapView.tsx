@@ -108,7 +108,7 @@ export function MapView() {
           <rect width={size.w} height={size.h} fill="transparent" onClick={tapGround} />
           {view !== 'worlds' && <rect width={size.w} height={size.h} fill="rgba(22, 21, 31, .42)" pointerEvents="none" />}
           <g className="songs" pointerEvents="none">{view === 'worlds' && SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.9} />)}</g>
-          <g pointerEvents="none">
+          <g pointerEvents="none" opacity={view === 'worlds' ? 1 : 0.35}>
             <path d={way} className="way-under" />
             <path d={way} className="way" />
           </g>
