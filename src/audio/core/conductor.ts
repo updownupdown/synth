@@ -77,7 +77,10 @@ export function perform(p: Player, commands: Command[]): void {
 interface Part {
   slot: number;
   layer: Layer;
+  /** Its chance, drawn from `luck`, which starts anew with every harmony of a written evening (`mark`). */
   rnd: () => number;
+  luck: () => number;
+  mark: number;
   next: number;
   /** Held voices: current pitch and when each is due to move. */
   held: number[];
@@ -207,10 +210,11 @@ export class Conductor {
       }
       const slot = this.free.pop();
       if (slot === undefined) continue;
-      p = {
-        slot, layer, rnd: mulberry(hash(layer.id) ^ Math.imul(this.seed, 2654435761)), next: now, held: [], due: [], count: 0,
+      const own: Part = {
+        slot, layer, rnd: () => own.luck(), luck: mulberry(hash(layer.id) ^ Math.imul(this.seed, 2654435761)), mark: NaN, next: now, held: [], due: [], count: 0,
         cycles: [], offsets: [], walk: -1, left: 0, gone: Infinity,
       };
+      p = own;
       this.parts.set(layer.id, p);
       this.out.push({ k: 'layer', slot, layer, sec: 0.02 }, { k: 'trim', slot, gain: first ? 1 : 0, sec: 0 });
       if (!first) this.out.push({ k: 'trim', slot, gain: 1, sec });
@@ -272,7 +276,13 @@ export class Conductor {
   reseed(seed: number): void {
     this.seed = seed;
     this.rnd = mulberry(seed);
-    for (const [id, p] of this.parts) { p.rnd = mulberry(hash(id) ^ Math.imul(seed, 2654435761)); p.cycles = []; }
+    for (const [id, p] of this.parts) { p.luck = mulberry(hash(id) ^ Math.imul(seed, 2654435761)); p.mark = NaN; p.cycles = []; }
+  }
+
+  /** Chance at a time of a written evening: it hangs on the harmony there, which keeps its name wherever its place lies in the evening. */
+  private luckAt(t: number): number {
+    const c = this.chordAt(t + 0.02);
+    return c ? hash(`${c.tag ?? c.id}`) + Math.round((t - c.t) * 2) : 0;
   }
 
   chordAt(t: number): PlannedChord | null {
@@ -334,7 +344,15 @@ export class Conductor {
         this.parts.delete(id);
         continue;
       }
-      this.write(p, until);
+      if (!this.written) { this.write(p, until); continue; }
+      // harmony by harmony, each with luck of its own: whoever joins the evening late still hears the same notes
+      for (let guard = 0; guard < 64 && p.next < until; guard++) {
+        const c = this.chordAt(p.next + 0.02)!, mark = this.luckAt(c.t);
+        if (p.mark !== mark) { p.mark = mark; p.luck = mulberry(hash(p.layer.id) ^ Math.imul(mark | 1, 2654435761)); }
+        const was = p.next;
+        this.write(p, Math.min(until, Math.max(was + 0.01, c.t + c.dur - 0.02)));
+        if (p.next <= was) break;
+      }
     }
     if (this.notes.length) { this.notes.sort((a, b) => a.t - b.t); this.out.push({ k: 'notes', notes: this.notes }); this.notes = []; }
     return this.take();
@@ -355,7 +373,7 @@ export class Conductor {
       const t = last ? last.t + last.len : c0.t + Math.floor(Math.max(0, from - c0.t) / b.every) * b.every;
       if (t > until) break;
       // the same moment of the same evening always breathes the same way
-      const r = mulberry(Math.round(t * 50) ^ this.seed);
+      const r = mulberry(this.written ? this.luckAt(t) : Math.round(t * 50) ^ this.seed);
       let len = b.every * Math.exp((r() - 0.5) * 1.1 * b.loose);
       let miss = 0.28 * b.every;
       for (const c of this.plan) {
