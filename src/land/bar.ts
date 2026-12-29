@@ -10,8 +10,11 @@ const shape = (name: keyof typeof PATHS): Path2D => { let p = shapes.get(name); 
 /** `strong` is 1 for now and less for a moment being looked at. */
 export function paintBar(c: CanvasRenderingContext2D, v: SceneView, players: Players, x: number, strong: number, names = true): void {
   const t = v.t + (x - v.now) / v.speed, r = v.h < 420 ? 11 : 14, gap = r * 2 + 2, at = INK.map((_, k) => edgeOf(v, k, t));
-  c.globalAlpha = strong; c.strokeStyle = 'rgba(255,250,240,.8)'; c.lineWidth = strong < 1 ? 1.2 : 1.8;
-  c.beginPath(); c.moveTo(x, heightOf(v, 72) - v.px * 3); c.lineTo(x, v.floor + v.px); c.stroke();
+  // the line comes out of the sky and sinks into the ground
+  const top = heightOf(v, 72) - v.px * 9, low = v.floor + v.px * 5, fade = c.createLinearGradient(0, top, 0, low);
+  for (const [p, a] of [[0, 0], [0.22, 0.8], [0.8, 0.8], [1, 0]]) fade.addColorStop(p, `rgba(255,250,240,${a})`);
+  c.globalAlpha = strong; c.strokeStyle = fade; c.lineWidth = strong < 1 ? 1.2 : 1.8;
+  c.beginPath(); c.moveTo(x, top); c.lineTo(x, low); c.stroke();
   c.globalAlpha = 1;
   if (!names) return;
   const who = INK.map((_, k) => players.who(k, t)), on = [0, 1, 2, 3].filter((k) => who[k]);

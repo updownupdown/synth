@@ -1,78 +1,78 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DRY_VOICES } from '../audio/worlds';
 import { STILL } from '../journey/route';
 import { MAX_OWN } from '../journey/session';
 import { soundAt } from '../journey/sound';
-import { keyAt, placeAt, songsAt, type Point } from '../land/places';
+import { keyAt, MOVE_SPOTS, placeAt, songsAt, type Point } from '../land/places';
 import { Choice } from './Bar';
 import { Icon } from './icons';
 import { Still } from './Still';
 import { useSession } from './useSession';
 
 const inText = (sec: number): string => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
-/** The three distances the slider always shows, and where each of them lies on it. */
-const SIDES = [['Stay', 0], ['Around here', 0.5], ['Anywhere', 1]] as const;
-const farText = (far: number): string => SIDES[far < STILL ? 0 : far < 0.75 ? 1 : 2][0];
+const farText = (far: number): string => (far < STILL ? 'Stays here' : far < 0.75 ? 'Close by' : 'Far and wide');
 
 /**
- * How far the music may wander: one wide slider for a thumb. It moves with a sideways finger from anywhere on it,
- * so scrolling past changes nothing. It lies right under the map, whose ring follows at once; the music follows when the finger lifts.
+ * How far the music may wander: one wide slider for a thumb, at the top of the map. It moves with a sideways finger from
+ * anywhere on it. The ring on the map follows at once; the music follows when the finger lifts.
  */
 export function FarSlider() {
-  const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 20;
+  const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 18;
   const at = (x: number) => { const b = el.current!.getBoundingClientRect(); return (x - b.left - KNOB) / (b.width - 2 * KNOB); };
   const set = (f: number, done: boolean) => s.setFar(Math.round(Math.max(0, Math.min(1, f)) * 100) / 100, done);
   return (
-    <div ref={el} className="far" style={{ '--v': v } as React.CSSProperties} role="slider" tabIndex={0} aria-label="How far the music may wander" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} aria-valuetext={farText(v)}
-      onPointerDown={(e) => {
-        if (e.button) return;
-        const mouse = e.pointerType === 'mouse', f = at(e.clientX);
-        // a mouse takes the knob where it is, or brings it to where it presses
-        const hold = Math.abs(f - v) * e.currentTarget.clientWidth < KNOB;
-        grab.current = { x: e.clientX, y: e.clientY, from: mouse && !hold ? f : v, on: mouse };
-        if (mouse) { e.currentTarget.setPointerCapture(e.pointerId); if (!hold) set(f, false); }
-      }}
-      onPointerMove={(e) => {
-        const g = grab.current;
-        if (!g) return;
-        if (!g.on) { if (Math.abs(e.clientX - g.x) < 6) return; g.on = true; g.x = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); return; }
-        set(g.from + (e.clientX - g.x) / (e.currentTarget.clientWidth - 2 * KNOB), false);
-      }}
-      onPointerUp={(e) => { const g = grab.current; grab.current = null; if (!g) return; if (g.on) s.setFar(s.far); else if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 8) set(at(e.clientX), true); }}
-      onPointerCancel={() => { const g = grab.current; grab.current = null; if (g?.on) s.setFar(s.far); }}
-      onKeyDown={(e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 4, PageDown: -4 }[e.key], to = d ? v + d * STILL : e.key === 'Home' ? 0 : e.key === 'End' ? 1 : null; if (to !== null) { e.preventDefault(); set(to, true); } }}>
-      <i />
-      {SIDES.map(([name]) => <span key={name} className={name === farText(v) ? 'on' : ''}>{name}</span>)}
-      <em />
+    <div className="far">
+      <span aria-hidden="true">Wander radius</span>
+      <div ref={el} className="far-line" style={{ '--v': v } as React.CSSProperties} role="slider" tabIndex={0} aria-label="Wander radius" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} aria-valuetext={farText(v)}
+        onPointerDown={(e) => {
+          if (e.button) return;
+          const mouse = e.pointerType === 'mouse', f = at(e.clientX);
+          // a mouse takes the knob where it is, or brings it to where it presses
+          const hold = Math.abs(f - v) * e.currentTarget.clientWidth < KNOB;
+          grab.current = { x: e.clientX, y: e.clientY, from: mouse && !hold ? f : v, on: mouse };
+          if (mouse) { e.currentTarget.setPointerCapture(e.pointerId); if (!hold) set(f, false); }
+        }}
+        onPointerMove={(e) => {
+          const g = grab.current;
+          if (!g) return;
+          if (!g.on) { if (Math.abs(e.clientX - g.x) < 6) return; g.on = true; g.x = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); return; }
+          set(g.from + (e.clientX - g.x) / (e.currentTarget.clientWidth - 2 * KNOB), false);
+        }}
+        onPointerUp={(e) => { const g = grab.current; grab.current = null; if (!g) return; if (g.on) s.setFar(s.far); else if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 8) set(at(e.clientX), true); }}
+        onPointerCancel={() => { const g = grab.current; grab.current = null; if (g?.on) s.setFar(s.far); }}
+        onKeyDown={(e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 4, PageDown: -4 }[e.key], to = d ? v + d * STILL : e.key === 'Home' ? 0 : e.key === 'End' ? 1 : null; if (to !== null) { e.preventDefault(); set(to, true); } }}>
+        <i /><em />
+      </div>
     </div>
   );
 }
 
-/** Where the music is, the way to every other place, and what comes next. */
-export function HomePanel({ onAbout, onFind }: { onAbout: () => void; onFind: () => void }) {
-  const s = useSession(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), next = s.next(s.kept ? 12 : 3), first = next[0] && placeAt(next[0].stop.x, next[0].stop.y).title;
-  const line = first ? `Then ${first} in ${inText(next[0].sec)}` : s.radius ? 'Wanders close to home and comes back' : 'Stays here';
+/** Where the music is, and what comes next. */
+export function HomePanel({ onOwn }: { onOwn: (id: string) => void }) {
+  const s = useSession(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), next = s.next(s.kept ? 12 : 3), [open, setOpen] = useState(false), home = !s.kept && s.stop === 0;
   // a new home shows from its top
   const el = useRef<HTMLDivElement>(null), where = s.kept?.id ?? s.home.id;
   useEffect(() => { el.current?.parentElement?.scrollTo(0, 0); }, [where]);
   return (
     <div ref={el} className="home-panel">
-      <button type="button" className="now-card" onClick={onAbout} aria-label={`About ${p.title}`}>
-        <Still x={q.x} y={q.y} w={88} h={60} />
-        <span className="route-text"><strong>{p.title}</strong><small>{line}</small></span>
-        <Icon name="right" size={20} />
-      </button>
-      <button type="button" className="finder" onClick={onFind}><Icon name="land" size={22} /><span>Worlds and songs</span><Icon name="right" size={20} /></button>
+      <div className={`now ${open ? 'open' : ''}`}>
+        <button type="button" className="now-card" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <Still x={q.x} y={q.y} w={88} h={60} />
+          <span className="route-text"><small>{home && <Icon name="home" size={17} />}{home ? 'Home' : 'Now'}</small><strong>{p.title}</strong></span>
+          <Icon name="down" size={20} />
+        </button>
+        {open && <PlaceInfo onOwn={onOwn} />}
+      </div>
       {next.length > 0 && (
         <>
-          <div className="coming"><h3>Coming up</h3>{!s.kept && <button type="button" className="btn plain" onClick={() => s.another()}><Icon name="dice" size={16} />Another way</button>}</div>
+          <div className="coming"><h3>Coming up<small>{s.fades ? `, ends in ${inText(s.total - s.time)}` : `, round trip ${inText(s.plan.stops.reduce((a, t) => a + t.min * 60, 0))}`}</small></h3>{!s.kept && <button type="button" className="btn plain" onClick={() => s.another()}><Icon name="swap" size={18} />Swap all</button>}</div>
           <ul>
             {next.map(({ stop, i, sec }) => {
-              const t = placeAt(stop.x, stop.y).title, home = !s.kept && i === 0;
+              const t = placeAt(stop.x, stop.y).title, back = !s.kept && i === 0;
               return (
                 <li key={stop.id}>
-                  <button type="button" className="route-open" onClick={() => s.go(i)} aria-label={`Go to ${t} now`}><Still x={stop.x} y={stop.y} w={64} h={44} /><span className="route-text"><strong>{t}</strong><small>{home ? 'Home, in' : 'In'} {inText(sec)}</small></span></button>
-                  {!s.kept && !home && <button type="button" className="btn" onClick={() => s.swap(i)} aria-label={`Something else than ${t}`}>Swap</button>}
+                  <button type="button" className="route-open" onClick={() => s.go(i)} aria-label={`Go to ${t} now`}><Still x={stop.x} y={stop.y} w={64} h={44} /><span className="route-text"><strong>{back && <Icon name="home" size={17} />}{t}</strong><small className="quietly">in {inText(sec)}</small></span></button>
+                  {!s.kept && !back && <button type="button" className="btn round ghost" onClick={() => s.swap(i)} aria-label={`Swap ${t} for another place`} title="Swap for another place"><Icon name="swap" size={20} /></button>}
                 </li>
               );
             })}
@@ -86,23 +86,32 @@ export function HomePanel({ onAbout, onFind }: { onAbout: () => void; onFind: ()
 
 const loudest = (x: number, y: number) => { const p = soundAt(x, y); return DRY_VOICES.map((v) => ({ v, n: p[v.key] })).sort((a, b) => b.n - a.n).slice(0, 3).filter((q) => q.n > 0.05); };
 
-/** The place we are at: what it is made of, the parts of a song, and the way to a version of one's own. */
-export function PlaceCard({ onBack, onOwn }: { onBack: () => void; onOwn: (id: string) => void }) {
+/** What the place we are at is made of, its variations or parts, and the way to a version of one's own. */
+function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
   const s = useSession(), i = s.stop, { x, y } = s.route.stops[i], p = placeAt(x, y), at: Point = [x, y], alone = s.endless && !s.radius, part = alone && p.study ? s.part(i, p.study.sections) : -1;
+  const kin = p.move && !s.kept && i === 0 ? MOVE_SPOTS.filter((m) => m.world.id === p.world.id) : [];
   return (
-    <div className="card-page">
-      <div className="card-head"><button type="button" className="btn plain" onClick={onBack}><Icon name="left" size={20} />Back</button></div>
-      <Still x={x} y={y} w={380} h={92} className="wide" />
-      <div className="card-title"><div><h2>{p.title}</h2><p>{p.sub ? `${p.sub}, ` : ''}{keyAt(...at).label}</p></div></div>
+    <div className="now-info">
+      <p className="about">{p.sub ? `${p.sub}, ` : ''}{keyAt(...at).label}. {p.study ? p.study.about : `Between ${songsAt(x, y).slice(0, 2).map((q) => q.title).join(' and ')}.`}</p>
       <div className="makeup">{loudest(x, y).map(({ v, n }) => <span key={v.key} style={{ '--c': v.color, '--v': `${Math.round(n * 100)}%` } as React.CSSProperties}>{v.short}</span>)}</div>
-      <p className="about">{p.study ? p.study.about : `Between ${songsAt(x, y).slice(0, 2).map((q) => q.title).join(' and ')}.`}</p>
+      {kin.length > 1 && (
+        <>
+          <h3>Variations</h3>
+          <div className="chips" role="group" aria-label="Variations of this world">
+            {kin.map((m) => <button key={m.recipe.id} type="button" className={`chip ${m === p.move ? 'on' : ''}`} aria-pressed={m === p.move} onClick={() => s.setHome(m.x, m.y)}>{m.index ? m.recipe.name : 'The world itself'}</button>)}
+          </div>
+        </>
+      )}
       {alone && p.study && p.study.sections.length > 1 && (
-        <div className="chips" role="group" aria-label="Parts of this piece">
-          {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={`chip ${part === k ? 'on' : ''}`} aria-pressed={part === k} onClick={() => s.goPart(i, p.study!.sections, k)}>{c.name}</button>)}
-        </div>
+        <>
+          <h3>Parts of this piece</h3>
+          <div className="chips" role="group" aria-label="Parts of this piece">
+            {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={`chip ${part === k ? 'on' : ''}`} aria-pressed={part === k} onClick={() => s.goPart(i, p.study!.sections, k)}>{c.name}</button>)}
+          </div>
+        </>
       )}
       <div className="row">
-        {(i > 0 || s.kept) && <button type="button" className="btn main" onClick={() => { s.setHome(x, y); onBack(); }}><Icon name="home" size={18} />Make this home</button>}
+        {(i > 0 || s.kept) && <button type="button" className="btn main" onClick={() => s.setHome(x, y)}><Icon name="home" size={18} />Make this home</button>}
         {(p.own || s.own.length < MAX_OWN) && <button type="button" className="btn" onClick={() => { const o = p.own ?? s.makeOwn(x, y); if (o) onOwn(o.id); }}><Icon name="sliders" size={18} />{p.own ? 'Change its sound' : 'Make my own version'}</button>}
       </div>
     </div>
