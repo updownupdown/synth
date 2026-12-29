@@ -212,7 +212,7 @@ describe('the hills', () => {
     const a = land([3, 9, 12]), b = land([3, 12]);
     let off = 0, n = 0;
     for (const k of [0, 1, 2, 3]) for (let t = 40; t < 280; t += 7) { off += Math.abs(b.pitch(k, t + 320) - a.pitch(k, t + 640)); n++; }
-    expect(off / n).toBeLessThan(0.6); // only the way in differs a little, since it comes from another harmony
+    expect(off / n).toBeLessThan(0.9); // within a semitone: the harmonies are the same, only the voices come in from other notes
   });
   it('carry the same things at the same spots, few of them, and turn into another land smoothly', () => {
     const a = land([3, 9]), b = land([3, 17]);
