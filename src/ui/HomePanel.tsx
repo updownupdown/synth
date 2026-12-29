@@ -16,6 +16,8 @@ const farText = (far: number): string => (far < STILL ? 'Stays here' : far < 0.7
  * How far the music may wander: one wide slider for a thumb, at the top of the map. It moves with a sideways finger from
  * anywhere on it. The ring on the map follows at once; the music follows when the finger lifts.
  */
+/** What a spot is made of, in words. */
+const made = (x: number, y: number): string => { const l = songsAt(x, y).slice(0, 2).map((q) => q.title); return l.length > 1 ? `Between ${l.join(' and ')}.` : `Made from ${l[0]}.`; };
 export function FarSlider() {
   const s = useSession(), el = useRef<HTMLDivElement>(null), grab = useRef<{ x: number; y: number; from: number; on: boolean } | null>(null), v = s.far, KNOB = 18;
   const at = (x: number) => { const b = el.current!.getBoundingClientRect(); return (x - b.left - KNOB) / (b.width - 2 * KNOB); };
@@ -92,7 +94,7 @@ function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
   const kin = p.move && !s.kept && i === 0 ? MOVE_SPOTS.filter((m) => m.world.id === p.world.id) : [];
   return (
     <div className="now-info">
-      <p className="about">{p.sub ? `${p.sub}, ` : ''}{keyAt(...at).label}. {p.study ? p.study.about : `Between ${songsAt(x, y).slice(0, 2).map((q) => q.title).join(' and ')}.`}</p>
+      <p className="about">{p.sub ? `${p.sub}, ` : ''}{keyAt(...at).label}. {p.study ? p.study.about : made(x, y)}</p>
       <div className="makeup">{loudest(x, y).map(({ v, n }) => <span key={v.key} style={{ '--c': v.color, '--v': `${Math.round(n * 100)}%` } as React.CSSProperties}>{v.short}</span>)}</div>
       {kin.length > 1 && (
         <>
