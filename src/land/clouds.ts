@@ -61,7 +61,7 @@ export function clouds(c: Ctx, { w, clear, line, live, drift, p, at, big }: Air)
     if (there < 0.01) continue;
     const wide = Math.max(slim ? 90 : 120, (slim ? line * 0.7 : Math.min(w * 0.4, line * 1.02)) * size * (0.8 + 0.34 * big) * (0.8 + 0.4 * FULL)) * 1.12, every = Math.max(wide * 1.18, w * gap * (1.35 - 0.7 * FULL)), off = live * pace * 1.6 + drift * 0.5 * pace;
     for (let n = Math.floor((off - wide * 1.4) / every); n * every - off < w + wide * 0.4; n++) {
-      const f = formAt(Math.floor(hash(n, 40 + d) * 6)), k = wide * (0.76 + 0.44 * hash(n, 50 + d)), x = n * every - off + hash(n, 60 + d) * every * 0.32, y = Math.max(clear * 0.85 + k * 0.17, line * (up + 0.13 * (hash(n, 70 + d) - 0.5))), flip = hash(n, 90 + d) > 0.5;
+      const f = formAt(Math.floor(hash(n, 40 + d) * 6)), k = wide * (0.76 + 0.44 * hash(n, 50 + d)), x = n * every - off + hash(n, 60 + d) * every * 0.32, y = Math.max(clear * 0.96 + k * f.tall, line * (up + 0.13 * (hash(n, 70 + d) - 0.5))), flip = hash(n, 90 + d) > 0.5;
       const body = mixRgb(mixRgb(at(y), p[2], 0.42 * tone), p[6], 0.1 * tone), light = mixRgb(body, p[6], 0.2 + 0.1 * tone);
       c.save(); c.globalAlpha = there; c.translate(flip ? x + k : x, y); c.scale(flip ? -k : k, k);
       const g = c.createLinearGradient(0, -f.tall, 0, 0.03), e = c.createLinearGradient(0, 0, 1, 0);
