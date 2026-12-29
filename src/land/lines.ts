@@ -7,7 +7,7 @@ const INK = '#f6f0e4';
 
 /**
  * The chord as parts, moving past the line that marks now: a held note runs flat and quiet, one that moves steps up or
- * down, bright and a little stronger. A full golden letter is a note of the home chord, as around the moon.
+ * down, bright and a little stronger. A golden plate is a note of the home chord, as around the moon.
  */
 export function paintParts(c: CanvasRenderingContext2D, w: number, h: number, score: Score, t: number, speed: number): void {
   const now = Math.round(w * 0.36), X = (at: number) => now + (at - t) * speed, a = Math.max(0, score.indexAt(t - now / speed) - 1), b = Math.min(score.chords.length - 1, score.indexAt(t + (w - now) / speed) + 1), all = score.parts;
