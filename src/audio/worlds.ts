@@ -19,7 +19,7 @@ export interface DryVoiceMeta {
 /** 10 transparent color-coded Instrument Voices — every background instrument exposed as a live slider! */
 export const DRY_VOICES: DryVoiceMeta[] = [
   { key: 'droneMix', label: 'Strings & Tremolo', short: 'Strings', color: '#d6b376', hint: 'Cello, viola, high violins & bowed tremolo' },
-  { key: 'pianoMix', label: 'Felt Piano', short: 'Piano', color: '#e6d5b8', hint: 'Close felt upright piano & key-bed foley' },
+  { key: 'pianoMix', label: 'Felt Piano', short: 'Piano', color: '#e6d5b8', hint: 'Close, soft felt piano & damper noise' },
   { key: 'malletMix', label: 'Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'Warm rubber-mallet Solaris tenor steel drum' },
   { key: 'xyloMix', label: 'Wood Xylophone', short: 'Wood Xylo', color: '#c79b6b', hint: 'Dry hollow rosewood xylophone & marimba' },
   { key: 'bellMix', label: 'Metallic Bar & Bells', short: 'Metal Bar', color: '#a8b9d9', hint: 'Warm-distorted Solaris bar, vibraphone & chimes' },
@@ -32,7 +32,7 @@ export const DRY_VOICES: DryVoiceMeta[] = [
 
 /** One slider for each instrument, for a world of the listener's own. Goes with SINGLE_KEYS and shown() in shape.ts. */
 export const SINGLE_VOICES: DryVoiceMeta[] = [
-  { key: 'pianoMix', label: 'Felt piano', short: 'Piano', color: '#e6d5b8', hint: 'A close, soft upright piano' },
+  { key: 'pianoMix', label: 'Felt piano', short: 'Piano', color: '#e6d5b8', hint: 'A close, soft piano' },
   { key: 'stringMix', label: 'Strings', short: 'Strings', color: '#d6b376', hint: 'Cello, viola and violins, bowed' },
   { key: 'hornMix', label: 'Horn', short: 'Horn', color: '#d9a35f', hint: 'A soft, held horn' },
   { key: 'clarinetMix', label: 'Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy held notes' },
@@ -122,7 +122,7 @@ export const WORLDS: WorldDef[] = [
     accent: '#d6b376',
     subtitle: 'Re-amped church strings & floating felt motifs',
     lineage: 'A Winged Victory for the Sullen · Max Richter · Dustin O’Halloran',
-    blueprint: 'Chamber cello & viola swells braided with soft felt upright phrases inside a stone vault.',
+    blueprint: 'Chamber cello & viola swells braided with soft felt piano phrases inside a stone vault.',
     defaultTone: 'melancholic',
     defaultScale: 'D_dorian',
     neighbors: ['midnight-felt', 'tape-clarinet', 'orbital-steelpan'],
@@ -130,7 +130,7 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'vault-swell',
         name: 'Vault Swell',
-        tagline: 'Lush strings & floating felt upright',
+        tagline: 'Lush strings & floating felt piano',
         blend: { 'atomos': 0.5, 'lord-debussy': 0.5 },
       },
       {
@@ -184,9 +184,9 @@ export const WORLDS: WorldDef[] = [
     name: 'Midnight Felt',
     short: 'Felt',
     accent: '#e6d5b8',
-    subtitle: 'Close felt upright, rippling arpeggios & warm organ',
+    subtitle: 'Close felt piano, rippling arpeggios & warm organ',
     lineage: 'Joep Beving · Goldmund · Dustin O’Halloran · Philip Glass',
-    blueprint: 'Intimate felt upright with key-bed foley, hypnotic rippling arpeggios (Impermanence), and warm cello/organ bed (Sometimes / Noumenon).',
+    blueprint: 'Intimate felt piano with key-bed foley, hypnotic rippling arpeggios (Impermanence), and warm cello/organ bed (Sometimes / Noumenon).',
     defaultTone: 'melancholic',
     defaultScale: 'A_minor',
     neighbors: ['cathedral-strings', 'sunlit-memory', 'tape-clarinet'],
@@ -194,7 +194,7 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'quiet-room',
         name: 'Quiet Room',
-        tagline: 'Intimate felt upright, soft phrasing & wood breath',
+        tagline: 'Intimate felt piano, soft phrasing & wood breath',
         blend: { 'dervish': 0.6, 'sometimes': 0.4 },
       },
       {
@@ -206,7 +206,7 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'candlelight-cello',
         name: 'Candlelight Organ',
-        tagline: 'Warm upright cradled by quiet pipe organ & cello (Sometimes / Noumenon)',
+        tagline: 'Warm piano cradled by quiet pipe organ & cello (Sometimes / Noumenon)',
         blend: { 'noumenon': 0.6, 'sometimes': 0.4 },
       },
     ],
@@ -344,7 +344,7 @@ export const WORLDS: WorldDef[] = [
     name: 'Dusty Salon',
     short: 'Salon',
     accent: '#c99b7a',
-    subtitle: 'Tape-warped upright piano, guitar volume clouds & warm vinyl air',
+    subtitle: 'Tape-warped piano, guitar volume clouds & warm vinyl air',
     lineage: 'The Dead Texan · Hammock · Dustin O’Halloran · Balmorhea',
     blueprint: 'Nostalgic analog-tape salon piano and zero-attack chorused electric guitar clouds drifting through dusty room warmth.',
     defaultTone: 'nostalgic',
@@ -354,7 +354,7 @@ export const WORLDS: WorldDef[] = [
       {
         id: 'taco-salon',
         name: 'Taco Salon',
-        tagline: 'Rubato dusty upright piano & hazy varispeed cello',
+        tagline: 'Rubato dusty piano & hazy varispeed cello',
         blend: { 'taco-de-macque': 0.7, 'aegina-airlines': 0.3 },
       },
       {
@@ -434,10 +434,10 @@ export function buildSessionMetaArc(
 export const VOICE_CREDITS: VoiceAdapterInfo[] = [
   {
     id: 'hybrid-felt',
-    name: 'Knight Felt Upright Piano',
+    name: 'Osiris Felt Piano',
     kind: 'hybrid-sample-live',
-    license: 'CC0-1.0 · Versilian VCSL (Simon Dalzell / Ivy Audio)',
-    notes: '9 soft zones. The app lets each note ring on after its recording ends.',
+    license: 'CC0-1.0 · Versilian Studios & Karoryfer Samples (Osiris Piano)',
+    notes: '18 notes of an old grand, played very softly with the soft pedal down.',
   },
   {
     id: 'hybrid-strings',

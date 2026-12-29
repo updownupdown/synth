@@ -53,7 +53,7 @@ export interface SynthParams {
   // 10 Transparent Color-Coded Instrument Voices (0..1)
   /** Bowed Chamber Strings (Cello, Viola, High Violins & Bowed Tremolo). */
   droneMix: number;
-  /** Close-miked Felt Upright Piano. */
+  /** Close-miked Felt Grand Piano. */
   pianoMix: number;
   /** Solaris Mellow Rubber-Mallet Tenor Steelpan. */
   malletMix: number;

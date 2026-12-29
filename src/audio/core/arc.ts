@@ -95,14 +95,17 @@ export interface ChainOptions {
   leave?: number;
   /** Begin with this step of the round. */
   first?: number;
+  /** The line never goes under this. A short visit has no time to begin from nothing, and the change of place would be a drop in volume. */
+  least?: number;
 }
 
 /** Writes the phrases from 0 on. */
-export function chainOf(arc: Arc, { seed, round, leave = Infinity, first = 0 }: ChainOptions): Chain {
+export function chainOf(arc: Arc, { seed, round, leave = Infinity, first = 0, least = 0 }: ChainOptions): Chain {
   const r = mulberry(seed ^ 0x5bd1e995);
   const out: Phrase[] = [];
   const S = arc.steps, start = clamp(Math.floor(first), 0, S.length - 1);
   let t = 0, line = start > 0 ? S[start - 1].to : S[0].aim === 'build' || S[0].aim === 'rest' ? Math.min(0.12, S[0].to) : S[0].to;
+  line = Math.max(least, line);
   let loopFrom = 0, sung = 0, heard = 0;
   const until = Number.isFinite(leave) ? leave : FAR;
   for (let n = 0; t < until && n < 60; n++) {
@@ -116,7 +119,7 @@ export function chainOf(arc: Arc, { seed, round, leave = Infinity, first = 0 }: 
       // a phrase begins where a round of the harmonies does, if that costs little
       const turn = round(s.scene);
       if (turn > 0) { const whole = Math.max(1, Math.round(sec / turn)) * turn; if (Math.abs(whole - sec) <= Math.max(8, sec * 0.25)) sec = whole; }
-      const to = clamp((calm ? s.to * 0.62 : s.to) + (s.to > 0.2 ? lift : 0));
+      const to = clamp((calm ? s.to * 0.62 : s.to) + (s.to > 0.2 ? lift : 0), least);
       // nothing hurries: from the bottom to the top takes 40 seconds or more
       sec = Math.max(10, sec, 40 * Math.abs(to - line));
       let low = !!s.low;
@@ -127,7 +130,7 @@ export function chainOf(arc: Arc, { seed, round, leave = Infinity, first = 0 }: 
     }
     if (!Number.isFinite(leave) && n >= 1 && t >= FAR * 0.6) break;
   }
-  if (Number.isFinite(leave)) letGo(out, leave);
+  if (Number.isFinite(leave)) letGo(out, leave, least);
   const total = out[out.length - 1].end;
   if (loopFrom <= 0) loopFrom = out.find((p) => p.round > 0)?.at ?? 0;
   // the deep bass has a budget, spent from the beginning: no longer in one stretch and no larger a share than in the recording
@@ -151,15 +154,15 @@ export function chainOf(arc: Arc, { seed, round, leave = Infinity, first = 0 }: 
 }
 
 /** The chain ends on `leave`, letting go on its way there. */
-function letGo(out: Phrase[], leave: number): void {
+function letGo(out: Phrase[], leave: number, least: number): void {
   const sec = Math.min(30, leave * 0.4), at = leave - sec;
   while (out.length > 1 && out[out.length - 1].at >= at - 6) out.pop();
   const last = out[out.length - 1];
-  if (last.at >= at - 6) { last.end = leave; last.to = Math.min(last.to, 0.3); last.aim = 'release'; return; }
+  if (last.at >= at - 6) { last.end = leave; last.to = Math.min(last.to, Math.max(least, 0.3)); last.aim = 'release'; return; }
   const u = clamp((at - last.at) / Math.max(1, last.end - last.at), 0, 1);
   last.to = last.from + (last.to - last.from) * u;
   last.end = at;
-  out.push({ ...last, at, end: leave, aim: 'release', from: last.to, to: Math.min(last.to, 0.22), arrive: false, step: last.step });
+  out.push({ ...last, at, end: leave, aim: 'release', from: last.to, to: Math.min(last.to, Math.max(least, 0.22)), arrive: false, step: last.step });
 }
 
 /** Where a time lies once the chain has begun to repeat. */
@@ -234,7 +237,9 @@ export function follow(layers: Layer[], arc: Arc, p: Place): Layer[] {
     const q: Layer = { ...l, level: two(level) };
     const w = 1 - H * (1 - e);
     // fewer notes, a lower top and a darker tone where little is going on
-    if (l.role === 'pulse' || l.role === 'run' || l.role === 'chords' || l.role === 'line') { q.busy = two(clamp(l.busy * (0.42 + 0.65 * w))); if (l.hi - l.lo > 9) q.hi = Math.round(l.lo + (l.hi - l.lo) * (0.55 + 0.45 * w)); }
+    // a steady pulse stays steady, or it stops carrying the listener: it only gets stronger. The others gain and lose notes
+    if (l.role === 'pulse' || l.role === 'run') q.level = two(q.level - 2.5 * H * (1 - e));
+    if (l.role === 'chords' || l.role === 'line') { q.busy = two(clamp(l.busy * (0.42 + 0.65 * w))); if (l.hi - l.lo > 9) q.hi = Math.round(l.lo + (l.hi - l.lo) * (0.55 + 0.45 * w)); }
     if (l.role === 'hand') q.press = two(w);
     if (deep) delete q.budget; // the plan has already shared it out
     else q.cut = Math.round(l.cut * Math.pow(2, -0.9 * H * (1 - e)));
@@ -242,6 +247,6 @@ export function follow(layers: Layer[], arc: Arc, p: Place): Layer[] {
   }
   // what is left makes up for most of what is missing
   const fallen = power(out.map((l) => [l, l.level])) - power(layers.map((l) => [l, l.level]));
-  const lift = fallen < 0 ? -DEPTH * Math.tanh(-fallen / DEPTH) - fallen : 0;
+  const lift = fallen < 0 ? Math.min(8, -DEPTH * Math.tanh(-fallen / DEPTH) - fallen) : 0;
   return lift > 0.05 ? out.map((l) => (l.role === 'air' ? l : { ...l, level: two(l.level + (l.role === 'bass' ? lift * 0.5 : lift)) })) : out;
 }

@@ -207,6 +207,13 @@ the real recording instead of a smoothed spectrum.
   strings are now 4 dB louder and ring longer, the dampers fall within a second, and the room of a lone piano is about a
   second long and 8 dB down. Overtones above A4 were 5 to 10 dB too strong, measured against Paris, For Steven, Threnody
   and Ab Ovo. After changing a sample, set `CLIP_CACHE` to a new folder: `clips.ts` keeps decoded samples by name.
+- **One piano from the bottom to the top** (James, build 86: "plucked strings instead of soft felt mallet", "metallic
+  aftertone"; high and low notes "don't sound like they're from the same instrument"). In the upright's samples overtones 2 to 4
+  gained 8 to 12 dB on the note itself in the first seconds, strayed 4 to 5 dB from a smooth line, and began in 20 ms. Four pianos
+  were compared by ear; James chose a real grand, the Osiris Piano (CC0): "most natural/warm", then its version "with a little
+  wood". `felt.py` now leads those 18 notes part of the way to one rule, with gains under 3 dB and starts of 32 to 60 ms. The
+  creaks James heard were keys coming back up in the recording; they and the hammer's thud are taken out, the wood is kept.
+  This replaces the two notes on the upright above.
 - **A tune that returns** (composition study, version 5): in Paris the tune is composed once for its round and comes back
   with it. 23 of James's 31 labels on it were Good or Great.
 - **A space that would not hold still.** `tint.py` used to match the tone and loudness of every part of a song to the same
@@ -261,3 +268,13 @@ Heard in build 86 and traced to shared causes. Measured, not listened to.
 - **No added noise.** All noise layers and tape hiss are out, apart from a quiet wind in the two caves.
 
 Catherine's Theme and Moiety Caves play the same notes as before.
+
+## Songs as phrases
+
+A song with an entry in `src/audio/arcs.json` no longer walks through fixed parts. `core/arc.ts` writes a chain of phrases that build, arrive, hold, let go and rest, and one line from 0 to 1 that everything follows: who plays, how many notes, how high, how bright, and last and least how loud. Lengths and heights were measured in the recordings; no notes are stored. Catherine's Theme and Moiety Caves have no entry and play as before.
+
+- **Volume moves least.** When few are playing, those few make up for most of what is missing (`DEPTH`), so a quiet phrase is thin and not faint.
+- **A steady pulse stays steady.** `pulse` and `run` parts keep their pace through a phrase and only get stronger.
+- **Struck notes must be heard.** `tools/sound/masked.py` measures them note by note against what is held in the same range. An average over the whole song said Symphonie's piano was loud enough when it was covered.
+- **Short visits begin at a middling height**, or every change of place would be a drop in volume.
+- **The piano** is the Osiris grand (CC0), chosen by James among four without knowing which was which.

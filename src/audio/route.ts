@@ -120,7 +120,7 @@ export class Route {
       return isRound(h) ? h.chords.reduce((s, c) => s + (c.sec ?? 0), 0) : 0;
     };
     const next = Number.isFinite(leg.leave) ? leg.leave - leg.arrive : undefined;
-    leg.chain = chainOf(leg.arc, { seed: this.seedOf(i), round, leave: next, first: i === 0 ? this.scenes[lead] ?? 0 : 0 });
+    leg.chain = chainOf(leg.arc, { seed: this.seedOf(i), round, leave: next, first: i === 0 ? this.scenes[lead] ?? 0 : 0, least: next !== undefined && next < 300 ? 0.4 : 0 });
   }
   /** Where a stop is in its plan. Null for a place without one. */
   planAt(i: number, t: number): Place | null {
