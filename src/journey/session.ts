@@ -5,7 +5,7 @@ import { SynthEngine, type EngineStateInfo, type RouteStop, type SoundingNote } 
 import type { Role } from '../audio/core/model';
 import { DEFAULT_PARAMS } from '../audio/params';
 import type { SynthParams } from '../audio/types';
-import { biomeAt, blendAt, keyAt, OWN_SPOTS, placeAt, setOwn, spotOf, WORLD_SPOTS, type OwnWorld, type Point } from '../land/places';
+import { biomeAt, blendAt, keyAt, nameAt, OWN_SPOTS, placeAt, setOwn, spotOf, WORLD_SPOTS, type OwnWorld, type Point } from '../land/places';
 import layout from '../land/layout.json';
 import { Land, type Part } from '../land/land';
 import { playOf } from '../land/players';
@@ -330,7 +330,7 @@ export class Session {
   }
   /** Makes a spot home and goes there. The slider keeps its place. */
   setHome(x: number, y: number): void {
-    if (this.kept || Math.hypot(x - this.home.x, y - this.home.y) > 1) { this.settleAt(newStop(x, y)); return; }
+    if (this.kept || Math.hypot(x - this.home.x, y - this.home.y) > 1 || this.home.at !== nameAt(x, y)) { this.settleAt(newStop(x, y)); return; }
     if (this.stop) this.go(0); else if (!this.playing) void this.play();
   }
   private settleAt(q: Stop): void {

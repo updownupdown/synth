@@ -3,7 +3,9 @@
  * The positions are computed from what the songs are made of (tools/map/layout.ts), so that neighbours
  * sound alike (alike.ts). Nothing stored may rely on them: a stop keeps the name of its place.
  */
+import { momentOf } from '../audio/core/conductor';
 import { keyName } from '../audio/naming';
+import { written } from '../audio/shape';
 import { currentMix, SONG_STUDIES, songById, type SongStudyDef } from '../audio/studies';
 import type { RecipeDef, SynthParams, WorldDef } from '../audio/types';
 import { WORLDS } from '../audio/worlds';
@@ -111,7 +113,8 @@ export const songsAt = (x: number, y: number): SongStudyDef[] => Object.entries(
 interface Key { tonic: number; scale: number[]; label: string }
 /** The key a spot is in: the one of its strongest song, as in core/conductor.ts. */
 export function keyAt(x: number, y: number): Key {
-  const { harmony } = songById(songsAt(x, y)[0].song.id);
+  const song = songById(songsAt(x, y)[0].song.id), own = OWN_SPOTS.find((q) => dist(x, y, q) < EXACT);
+  const { harmony } = own ? written([{ with: own.set }])(momentOf(song, 0), 0) : song; // a world of one's own may be in another mode
   const scale = harmony.scale.map((n) => (n + harmony.tonic) % 12);
   return { tonic: harmony.tonic, scale, label: keyName(harmony.tonic, scale) };
 }
