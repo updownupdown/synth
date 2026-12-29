@@ -1,5 +1,6 @@
 /** The harmonies of an evening laid out in time, each with its distance from home. */
 import type { PlannedChordStep } from '../audio/types';
+import { partsOf, type Voice } from './parts';
 
 /** A harmony of the evening as the engine wrote it, in real seconds from the beginning. */
 export interface EveningChord { id: string; at: number; sec: number; step: PlannedChordStep }
@@ -40,6 +41,7 @@ export function homeOf(key: string): { tonic: number; home: number[] } {
 const STEPS: Record<string, number> = { I: 0, '♭II': 1, II: 2, '♭III': 3, III: 4, IV: 5, '♯IV': 6, V: 7, '♭VI': 8, VI: 9, '♭VII': 10, VII: 11 };
 export const awayOf = (roman: string): number => { const f = mod((STEPS[roman.toUpperCase()] ?? 0) * 7); return Math.min(f, 12 - f); };
 
+export interface Turn { t: number; much: number; home: boolean }
 /** The whole evening's harmony. It never changes: another evening is another score. */
 export class Score {
   readonly chords: ScoredChord[];
@@ -53,5 +55,16 @@ export class Score {
     return a;
   }
   at(t: number): ScoredChord | null { return this.chords[this.indexAt(t)] ?? null; }
-
+  /** The changes of chord between two times: how much of it is new, 0..1, and whether it comes home. The same chord again is no change. */
+  turns(a: number, b: number): Turn[] {
+    const out: Turn[] = [];
+    for (let i = Math.max(1, this.indexAt(a)); i < this.chords.length && this.chords[i].at <= b; i++) {
+      const q = this.chords[i], was = this.chords[i - 1].step.notes.map(mod), is = q.step.notes.map(mod), fresh = is.filter((n) => !was.includes(n)).length;
+      if (q.at >= a && (fresh || was[0] !== is[0])) out.push({ t: q.at, much: Math.min(1, 0.25 + (0.75 * fresh) / Math.max(1, is.length) + (was[0] !== is[0] ? 0.2 : 0)), home: q.away === 0 });
+    }
+    return out;
+  }
+  private voices: Voice[][] | null = null;
+  /** The parts during each chord: which notes stay and which move. Worked out when somebody first looks. */
+  get parts(): Voice[][] { return (this.voices ??= partsOf(this.chords)); }
 }

@@ -4,7 +4,7 @@ import { Session } from './journey/session';
 import { biomeAt, css, mixRgb, paletteOf, placeAt } from './land/places';
 import { UpdateDot } from './pwa/BuildLabel';
 import { Volume } from './ui/Bar';
-import { ChordCard } from './ui/ChordCard';
+import { ChordCard, SpaceCard } from './ui/ChordCard';
 import { Icon } from './ui/icons';
 import { LandView, type Look } from './ui/LandView';
 import type { ScoredChord } from './land/score';
@@ -54,12 +54,15 @@ function Strip() {
   );
 }
 
-function LandHead() {
+function LandHead({ card, onCard }: { card: Card; onCard: (c: Card) => void }) {
   const s = useSession(), here = s.spot(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), going = here.to >= 0 && s.playing ? placeAt(s.route.stops[here.to].x, s.route.stops[here.to].y) : null;
   return (
     <div className="land-head">
       <h1>{going && <span className="quietly">To </span>}{(going ?? p).title}</h1>
       <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}</span></p>
+      <div className="land-tools">
+        {([['chord', 'parts', 'The chord and its notes'], ['space', 'room', 'The space']] as const).map(([k, icon, label]) => <button key={k} type="button" className={`btn round ghost ${card === k ? 'on' : ''}`} aria-label={label} title={label} aria-expanded={card === k} onClick={() => onCard(card === k ? null : k)}><Icon name={icon} size={22} /></button>)}
+      </div>
     </div>
   );
 }
@@ -87,19 +90,20 @@ function PlayButton({ big }: { big?: boolean }) {
   return <button type="button" className={`play ${big ? 'big' : ''} ${s.starting ? 'wait' : ''}`} onClick={() => s.toggle()} aria-label={on ? 'Pause' : 'Play'}><Icon name={on ? 'pause' : 'play'} size={30} fill={!on} /></button>;
 }
 
+type Card = 'chord' | 'space' | null;
 type List = 'places' | 'saved' | 'own' | null;
 
 function Screens() {
   const s = useSession(), wide = useWide();
   const [tab, setTab] = useState<'map' | 'land'>('land'), [settings, setSettings] = useState(false), [own, setOwn] = useState('');
-  const [list, setList] = useState<List>(null), [chord, setChord] = useState(false), [quiet, setQuiet] = useState(false);
+  const [list, setList] = useState<List>(null), [card, setCard] = useState<Card>(null), [quiet, setQuiet] = useState(false);
   const lastList = useRef<List>(null), landBox = useRef<HTMLDivElement>(null);
   /** The part of the land that nothing covers: on a computer the ground runs on behind the buttons. */
   const height = useCallback(() => (landBox.current?.clientHeight ?? 700) - (wide ? DOCK : 0), [wide]);
 
   useBack(settings, () => setSettings(false));
   useBack(list !== null, () => setList(null));
-  useBack(chord, () => setChord(false));
+  useBack(card !== null, () => setCard(null));
 
   // the screen stays on, and the controls step back after a while
   const showing = (wide || tab === 'land') && s.playing;
@@ -111,7 +115,7 @@ function Screens() {
     document.addEventListener('visibilitychange', ask);
     return () => { over = true; document.removeEventListener('visibilitychange', ask); void lock?.release(); };
   }, [s.prefs.awake, s.playing]);
-  const mayHide = showing && s.prefs.hide && !settings && !list && !chord && (wide ? false : tab === 'land');
+  const mayHide = showing && s.prefs.hide && !settings && !list && !card && (wide ? false : tab === 'land');
   const woke = useRef(0);
   useEffect(() => {
     if (!mayHide) { setQuiet(false); return; }
@@ -124,7 +128,7 @@ function Screens() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.key === 'Escape') { setSettings(false); setList(null); setChord(false); }
+      if (e.key === 'Escape') { setSettings(false); setList(null); setCard(null); }
       if (e.code === 'Space' && !e.repeat && !el.closest('button,input,select,summary,[role=button],[role=slider]')) { e.preventDefault(); s.toggle(); }
     };
     window.addEventListener('keydown', key);
@@ -134,7 +138,7 @@ function Screens() {
   const openOwn = (id: string) => { setOwn(id); setList('own'); };
   /** A press on the land goes there, unless it only wakes the controls or closes something. */
   const shut = useRef(false);
-  shut.current = settings || (!wide && list !== null) || chord;
+  shut.current = settings || (!wide && list !== null) || card !== null;
   const travel = useCallback(() => !shut.current && performance.now() - woke.current > 600, []);
 
   const map = useMemo(() => <MapView />, []);
@@ -149,10 +153,11 @@ function Screens() {
   const landSide = (
     <section className={`land-side ${quiet ? 'quiet' : ''}`} aria-label="Landscape" ref={landBox} hidden={!wide && tab !== 'land'}
       onClickCapture={(e) => { if (performance.now() - woke.current < 500) { e.stopPropagation(); e.preventDefault(); } }}
-      onClick={(e) => { if ((e.target as HTMLElement).classList.contains('land')) { setChord(false); setSettings(false); } }}>
-      <Land height={height} open={travel} onChord={() => setChord(true)} />
-      <LandHead />
-      {chord && <ChordCard onClose={() => setChord(false)} />}
+      onClick={(e) => { if ((e.target as HTMLElement).classList.contains('land')) { setCard(null); setSettings(false); } }}>
+      <Land height={height} open={travel} onChord={() => setCard('chord')} />
+      <LandHead card={card} onCard={setCard} />
+      {card === 'chord' && <ChordCard onClose={() => setCard(null)} />}
+      {card === 'space' && <SpaceCard onClose={() => setCard(null)} />}
     </section>
   );
   const button = <button type="button" className={`sound-button ${settings ? 'on' : ''}`} aria-label="Settings" aria-expanded={settings} onClick={() => setSettings(!settings)}><Icon name="sliders" size={24} />{wide && <span>Settings</span>}<UpdateDot /></button>;
@@ -194,7 +199,7 @@ function Screens() {
       <nav className="tabs" aria-label="Main">
         <Strip />
         <div className="tab-pair">
-          <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSettings(false); setList(null); setChord(false); }}><Icon name="map" />Map</button>
+          <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSettings(false); setList(null); setCard(null); }}><Icon name="map" />Map</button>
           <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setSettings(false); setList(null); }}><Icon name="land" />Landscape</button>
         </div>
         {button}

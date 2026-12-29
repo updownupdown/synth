@@ -26,8 +26,8 @@ const NAMES: Record<Instrument, string> = {
 const SYNTH: Record<string, string> = { pipe: 'Pipe', hum: 'Hum', bell: 'Bells', deep: 'Deep hum', reed: 'Reed', voice: 'Voice', run: 'Synth' };
 /** The synth's own sounds are named and drawn after what they resemble. */
 const SYNTH_ICON: Record<string, IconName> = { pipe: 'organ', hum: 'wave', bell: 'bell', deep: 'wave', reed: 'reed', voice: 'choir' };
-const iconOf = (l: Layer): IconName => (l.inst === 'synth' ? SYNTH_ICON[l.id.split('-')[1]] : undefined) ?? INSTRUMENT_ICON[l.inst];
-const nameOf = (l: Layer): string => (l.inst === 'synth' ? SYNTH[l.id.split('-')[1]] : undefined) ?? NAMES[l.inst];
+export const iconOf = (l: Layer): IconName => (l.inst === 'synth' ? SYNTH_ICON[l.id.split('-')[1]] : undefined) ?? INSTRUMENT_ICON[l.inst];
+export const nameOf = (l: Layer): string => (l.inst === 'synth' ? SYNTH[l.id.split('-')[1]] : undefined) ?? NAMES[l.inst];
 
 /** The room the music sounds in, each 0..1: how big it is, how long it echoes, how much it shimmers, how much of it is heard. */
 export interface Room { big: number; long: number; shine: number; much: number }
@@ -91,6 +91,8 @@ export class Players {
   loud(hill: number, t: number): number { const i = Math.floor(t), f = t - i; return this.now(hill, i) * (1 - f) + this.now(hill, i + 1) * f; }
   /** The room at a time. It belongs to the place, so it stays the same until the music moves on. */
   room(t: number): Room { return roomOf(this.play.moment(Math.max(0, t)).space); }
+  /** The same as the engine has it: seconds, dB and so on. */
+  space(t: number): Moment['space'] { return this.play.moment(Math.max(0, t)).space; }
   /** Who is heard most on a hill, or nobody. */
   who(hill: number, t: number): Player | null {
     const m = this.play.moment(Math.max(0, Math.round(t / GRID) * GRID));

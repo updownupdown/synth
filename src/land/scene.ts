@@ -4,6 +4,7 @@
  */
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
+import type { Turn } from './score';
 import type { Star } from './orbit';
 import type { Room } from './players';
 import { css, mixRgb, paletteOf, type Palette, type Rgb } from './places';
@@ -46,6 +47,8 @@ export interface SceneView {
   glow: number;
   /** The notes around the moon. */
   stars: Star[];
+  /** Where the chord changes. */
+  turns?: Turn[];
   /** The room the music sounds in, drawn as a planet. */
   room?: Room;
 }
@@ -129,6 +132,16 @@ function notes(c: CanvasRenderingContext2D, stars: Star[], x: number, y: number,
     if (s.on < 0.4) continue;
     c.globalAlpha = (s.on - 0.4) / 0.6; c.fillStyle = 'rgba(24,20,34,.95)'; c.font = `600 ${z * (s.letter.length > 1 ? 1.16 : 1.3)}px "Outfit Variable", system-ui, sans-serif`;
     c.fillText(s.letter, sx, sy + z * 0.08); c.globalAlpha = 1;
+  }
+}
+
+/** Where the chord changes, a post with a small lamp stands on the far hill: taller for a bigger change, golden where it comes home. */
+function posts(c: CanvasRenderingContext2D, v: SceneView, p: Palette): void {
+  const gold: Rgb = [255, 216, 143], pale = mixRgb(p[6], [255, 255, 255], 0.3), z = Math.min(1.25, v.size);
+  for (const { t, much, home } of v.turns ?? []) {
+    const x = v.now + (t - v.t) * v.speed, y = edgeOf(v, 3, t), h = (8 + 13 * much) * z, past = x < v.now, a = past ? Math.max(0.12, 0.55 - (v.now - x) / 260) : 0.62 - 0.27 * clamp((x - v.now) / (v.w - v.now)), col = home ? gold : pale;
+    c.strokeStyle = css(col, a * 0.8); c.lineWidth = 1.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y + 1); c.lineTo(x, y - h); c.stroke();
+    c.fillStyle = css(col, Math.min(1, a * 1.5)); disc(c, x, y - h, 1.9 * z);
   }
 }
 
@@ -262,6 +275,7 @@ export function paintScene(c: CanvasRenderingContext2D, v: SceneView): void {
     const rim = c.createLinearGradient(0, 0, v.w, 0), mid = clamp(v.now / v.w, 0.01, 0.99), tone: Rgb = k === 3 ? [255, 216, 143] : [244, 238, 226];
     rim.addColorStop(0, css(tone, 0.14)); rim.addColorStop(mid, css(tone, k === 3 ? 0.85 : 0.7)); rim.addColorStop(Math.min(1, mid + 0.35), css(tone, 0.26)); rim.addColorStop(1, css(tone, 0.16));
     c.strokeStyle = rim; c.lineWidth = v.h < 200 ? 0.8 : 1.5; c.lineJoin = 'round'; c.stroke();
+    if (k === 3) posts(c, v, p);
   }
   fireflies(c, v, p, w);
   // struck notes leave the bar as birds over warm country and as small lights over dark

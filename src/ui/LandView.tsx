@@ -133,6 +133,7 @@ export function LandView(props: LandProps) {
       const v: SceneView = {
         w, h: free, now: bar, t: view, drift: view - slip, live: now / 1000, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: look.pitch, biome: look.biome, seen: (x, y) => look.seen(x, y),
         away, evening, room, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, here - s.struck) * 0.8), stars: live.current.notes ? orbit.stars : [],
+        turns: live.current.notes && !cut ? land.score.turns(view - bar / speed, view + (w - bar) / speed) : [],
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintScene(c, v);

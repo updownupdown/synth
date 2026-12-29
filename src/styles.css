@@ -46,6 +46,7 @@ svg { flex: none; }
 .land-head p { color: var(--dim); font-size: 15px; display: flex; gap: 12px; justify-content: space-between; }
 .land-head p > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quiet .land-head, .phone.quiet .tabs { opacity: 0; }
+.quiet .land-tools { pointer-events: none; }
 .phone .land { height: calc(100% + 160px); }
 .phone.quiet .sheet { visibility: hidden; }
 .tabs .strip { flex: 1 0 100%; }
@@ -55,15 +56,29 @@ svg { flex: none; }
 .strip b { position: absolute; top: 9px; height: 20px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px rgba(18, 18, 26, .7); pointer-events: none; }
 .strip .look { opacity: .55; }
 .strip .tip { position: absolute; bottom: 100%; transform: translateX(-50%); padding: 5px 11px; border-radius: 10px; background: #0b0b11; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; z-index: 9; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
-.moon { position: absolute; left: 0; top: 0; padding: 8px 4px; text-align: left; text-shadow: 0 1px 8px rgba(10, 10, 18, .55); will-change: transform; }
+.moon { position: absolute; left: 0; top: 0; padding: 7px 12px; margin-left: -8px; border-radius: 18px; transition: background .2s; text-align: left; text-shadow: 0 1px 8px rgba(10, 10, 18, .55); will-change: transform; }
 .moon span { display: grid; animation: rise .7s ease-out; }
 .moon strong { font-size: 16px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wide .moon strong { font-size: 18px; }
+@media (hover: hover) { .moon:hover { background: rgba(255, 250, 240, .15); } }
 @keyframes rise { from { opacity: 0; transform: translateY(7px); } }
 .look-tip { position: absolute; left: 0; top: 0; padding: 5px 11px 6px; border-radius: 10px; background: rgba(18, 16, 26, .86); white-space: nowrap; pointer-events: none; display: grid; justify-items: center; line-height: 1.25; }
-.chord-card { position: absolute; left: 12px; right: 12px; top: calc(var(--top) + 128px); max-width: 420px; background: var(--card); border-radius: 20px; padding: 12px 16px 16px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .4); z-index: 2; }
-.chord-card h2 { font-size: 24px; font-weight: 600; }
-.chord-card p { color: var(--dim); }
+.land-card { position: absolute; left: 12px; right: 12px; top: calc(var(--top) + 78px); max-height: calc(100% - 90px - var(--top)); overflow-y: auto; overscroll-behavior: contain; background: rgba(27, 27, 38, .96); border-radius: 20px; padding: 10px 16px 16px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .4); z-index: 2; animation: rise .2s ease-out; }
+.land-card h2 { font-size: 24px; font-weight: 600; }
+.land-card p { color: var(--dim); font-size: 15px; }
+.land-card .moves { min-height: 63px; }
+.land-card .moves strong { color: var(--ink); font-weight: 500; }
+.land-card summary { color: var(--dim); font-size: 15px; cursor: pointer; padding: 6px 0; }
+.land-card details p { padding-bottom: 8px; }
+.parts { width: 100%; border-radius: 14px; background: rgba(10, 10, 17, .5); }
+.meters { margin: 0; display: grid; gap: 14px; }
+.meters div { display: grid; grid-template-columns: 1fr auto; gap: 5px; }
+.meters dt { font-weight: 600; }
+.meters dd { margin: 0; color: var(--dim); }
+.meters i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--hot) var(--v), #3f3e4d 0); }
+.land-tools { position: absolute; right: 8px; top: calc(var(--top) + 12px); display: flex; pointer-events: auto; }
+.land-tools .on { background: rgba(255, 250, 240, .16); color: var(--ink); }
+.land-head h1, .land-head p { padding-right: 96px; }
 
 /* ---- map ---- */
 .quietly { font-weight: 400; opacity: .66; }
@@ -75,6 +90,16 @@ svg { flex: none; }
 .map-head p { color: var(--dim); font-size: 15px; }
 .songs circle { fill: var(--ink); opacity: .62; }
 .names text { font-size: 13.5px; font-weight: 600; fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: rgba(20, 19, 27, .62); stroke-width: 4px; stroke-linejoin: round; }
+.names.faint text { opacity: .55; font-size: 12.5px; }
+.marks.instruments circle { fill: rgba(18, 16, 26, .88); stroke: rgba(255, 250, 240, .5); stroke-width: 1; }
+.marks.instruments path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+.marks.rooms circle { fill: #cfc8dc; }
+.marks.rooms ellipse { fill: none; stroke: var(--ink); stroke-width: 1.1; opacity: .75; }
+.map-views { position: absolute; z-index: 1; left: 0; right: 0; bottom: 6px; display: grid; justify-items: center; gap: 4px; pointer-events: none; }
+.map-views small { font-size: 13px; text-shadow: 0 1px 5px #14131b; }
+.map-views .seg { pointer-events: auto; background: rgba(13, 13, 20, .72); padding: 3px; }
+.map-views .seg button { min-height: 32px; padding: 0 13px; font-size: 13.5px; }
+.map-views .seg .on { background: rgba(255, 250, 240, .2); color: var(--ink); }
 .way { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1 7; }
 .way-under { fill: none; stroke: #14131b; stroke-width: 6; opacity: .38; stroke-linejoin: round; }
 .home { cursor: grab; touch-action: none; outline: none; }
@@ -217,7 +242,8 @@ select { flex: 0 1 250px; }
 .wide .land-head { padding: 26px 30px 40px; }
 .wide .land-head h1 { font-size: 34px; }
 .wide .land-head p { justify-content: flex-start; font-size: 16px; }
-.wide .chord-card { left: 30px; top: 120px; }
+.wide .land-card { left: auto; right: 24px; top: 84px; width: 390px; max-height: calc(100% - 200px); }
+.wide .land-tools { right: 24px; top: 24px; }
 .wide .under { padding: 10px 6px 10px 12px; scrollbar-gutter: stable; }
 /* over the land, which keeps its width */
 .sound-side { position: absolute; right: 18px; bottom: 98px; width: 380px; max-width: calc(100% - 36px); max-height: calc(100% - 116px); overflow-y: auto; background: var(--card); border-radius: 20px; box-shadow: 0 10px 44px rgba(0, 0, 0, .5); padding: 10px 20px 18px; display: grid; gap: 8px; align-content: start; z-index: 3; animation: rise .2s ease-out; }
