@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { wayPoint } from '../journey/route';
 import { fitMap, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
 import { biomeAt, css, MOVE_SPOTS, OWN_SPOTS, paletteOf, placeAt, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
+import { marks } from '../land/overlay';
+import { Choice } from './Bar';
+import { PATHS } from './icons';
 import { Still } from './Still';
 import { useSession } from './useSession';
 
@@ -12,18 +15,20 @@ export function snap(x: number, y: number): Point {
   for (const p of [...WORLD_SPOTS, ...OWN_SPOTS, ...SONG_SPOTS, ...MOVE_SPOTS]) { const q = Math.hypot(p.x - x, p.y - y); if (q < d) { d = q; best = [p.x, p.y]; } }
   return best;
 }
+type View = 'worlds' | 'instruments' | 'rooms';
+const SAYS: Record<View, string> = { worlds: '', instruments: 'Who leads at each place', rooms: 'Bigger dot, bigger space. Wider ring, longer echo' };
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
 /** The map: home, how far the music may go from it, and the way once that is far enough. A press makes a spot home; the ground stays still. */
 export function MapView() {
-  const s = useSession(), box = useRef<HTMLDivElement>(null), ground = useRef<HTMLCanvasElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), [drag, setDrag] = useState<Point | null>(null);
+  const s = useSession(), box = useRef<HTMLDivElement>(null), ground = useRef<HTMLCanvasElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), [drag, setDrag] = useState<Point | null>(null), [view, setView] = useState<View>('worlds');
   const grab = useRef<{ dx: number; dy: number; x: number; y: number; to: Point | null } | null>(null);
   useEffect(() => {
     const el = box.current!, watch = new ResizeObserver(() => setSize({ w: Math.round(el.clientWidth), h: Math.round(el.clientHeight) }));
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, s.kept ? 46 : 52), [size, !s.kept]);
+  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, s.kept ? 46 : 52, 40), [size, !s.kept]);
   useEffect(() => {
     if (!size.w) return;
     const el = ground.current!, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -101,12 +106,14 @@ export function MapView() {
       {size.w > 0 && (
         <svg width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} role="group" aria-label="Map of sounds">
           <rect width={size.w} height={size.h} fill="transparent" onClick={tapGround} />
-          <g className="songs" pointerEvents="none">{SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.9} />)}</g>
+          {view !== 'worlds' && <rect width={size.w} height={size.h} fill="rgba(22, 21, 31, .42)" pointerEvents="none" />}
+          <g className="songs" pointerEvents="none">{view === 'worlds' && SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.9} />)}</g>
           <g pointerEvents="none">
             <path d={way} className="way-under" />
             <path d={way} className="way" />
           </g>
-          <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
+          {view !== 'worlds' && <g className={`marks ${view}`} pointerEvents="none">{marks().map((q) => <g key={q.key} transform={`translate(${X(q.x).toFixed(1)} ${Y(q.y).toFixed(1)})`}>{view === 'instruments' ? <Who icon={q.icon} world={q.world} /> : <Space room={q.room} />}</g>)}</g>}
+          <g className={`names ${view === 'worlds' ? '' : 'faint'}`} pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
           {s.own.map((o) => { const at = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} />{at && <text x={at[0]} y={at[1]}>{short(o.name)}</text>}</g>; })}
           {!kept && s.radius > 0 && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" />}
           <g className="soon" pointerEvents="none">{dots.map((q) => <circle key={q.id} cx={X(q.x)} cy={Y(q.y)} r={6} style={{ fill: css(paletteOf(biomeAt(q.x, q.y))[4]) }} />)}</g>
@@ -121,9 +128,23 @@ export function MapView() {
           {s.playing && !drag && (kept || Math.hypot(here.x - home[0], here.y - home[1]) * m.k > 9) && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={6.5} pointerEvents="none" />}
         </svg>
       )}
+      <div className="map-views">
+        {SAYS[view] && <small>{SAYS[view]}</small>}
+        <Choice<View> label="What the map shows" items={[['worlds', 'Worlds'], ['instruments', 'Instruments'], ['rooms', 'Spaces']]} value={view} onChange={setView} />
+      </div>
       {drag && <Preview x={drag[0]} y={drag[1]} left={X(drag[0])} top={Y(drag[1])} w={size.w} />}
     </div>
   );
+}
+
+function Who({ icon, world }: { icon: keyof typeof PATHS; world: boolean }) {
+  const r = world ? 13 : 10.5, z = (r * 1.42) / 24;
+  return <><circle r={r} /><path d={PATHS[icon]} transform={`scale(${z.toFixed(3)}) translate(-12 -12)`} strokeWidth={(1.35 / z).toFixed(2)} /></>;
+}
+/** A space as a small planet: as big as the room, with rings as wide as its echo is long. */
+function Space({ room }: { room: { big: number; long: number; much: number } }) {
+  const r = 2.4 + 7.6 * room.big, reach = r + 2 + 9 * room.long, on = 0.45 + 0.5 * room.much;
+  return <g transform="rotate(-17)" opacity={on}><circle r={r} />{[0, 1, 2].map((k) => reach - k * 3 > r + 1.5 && <ellipse key={k} rx={reach - k * 3} ry={(reach - k * 3) * 0.3} />)}</g>;
 }
 
 /** What a spot looks like and what it is called, clear of the finger that drags there. */

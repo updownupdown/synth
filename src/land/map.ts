@@ -83,10 +83,10 @@ export interface MapBox { w: number; h: number; k: number; cx: number; cy: numbe
 export const mapX = (b: MapBox, x: number): number => b.w / 2 + (x - b.cx) * b.k;
 export const mapY = (b: MapBox, y: number): number => b.h / 2 + (y - b.cy) * b.k;
 export const mapInv = (b: MapBox, px: number, py: number): [number, number] => [(px - b.w / 2) / b.k + b.cx, (py - b.h / 2) / b.k + b.cy];
-/** Fits every song and world into a box, leaving `top` pixels for the title. */
-export function fitMap(w: number, h: number, top = 0): MapBox {
-  const x0 = BOX.x0 - 22, x1 = BOX.x1 + 22, { y0, y1 } = BOX, k = Math.min(w / (x1 - x0), (h - top) / (y1 - y0));
-  return { w, h, k, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - top / 2 / k };
+/** Fits every song and world into a box, leaving `top` and `low` pixels for what lies over it. */
+export function fitMap(w: number, h: number, top = 0, low = 0): MapBox {
+  const x0 = BOX.x0 - 22, x1 = BOX.x1 + 22, { y0, y1 } = BOX, k = Math.min(w / (x1 - x0), (h - top - low) / (y1 - y0));
+  return { w, h, k, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - (top - low) / 2 / k };
 }
 
 /** `small` is a scratch canvas of any size; it holds the colours of one level at a time. */
