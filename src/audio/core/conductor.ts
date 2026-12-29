@@ -717,7 +717,7 @@ export class Conductor {
           const k = Math.max(0, Math.floor((p.next - c.t + 0.03) / sec));
           const t0 = c.t + k * sec;
           p.hand.write(h, l, c, t0, sec, p.next, (t, midi, vel, dur) => this.put(p, t, midi, vel, dur));
-          p.next = t0 + sec;
+          p.next = Math.min(t0 + sec, c.t + c.dur);
         }
         break;
       }

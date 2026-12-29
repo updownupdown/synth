@@ -233,3 +233,12 @@ Checks: `score.py` (one judge, used for tuning), `second.py` (another; no settin
 has been used to choose between versions of a song, so its gains since then count for less), `strikes.py` (how many
 notes begin, how fast, how loud), `long.py` (loudness over minutes, roughness, clicks), `breath.py`.
 None of them hears. James does.
+
+### Builds 68 to 71 (Dec 28, late)
+
+- **Fades.** Held layers in All Farewells and Our Lord Debussy are pads now: a note two chords share sounds on, only the others move, each under the end of its old note. The shared swell went from 18 and 13 dB to 7.5 and 5, and the bass takes hardly any part in it. Drones overlap at a change of chord everywhere, and a bass that the next chord also stands on lies on.
+- **Chords.** `tools/sound/chroma.py` compares the notes a song holds with its recording's. All 32 agree in which notes, so what sounded wrong was their order and pace: chords of 1.5 to 3 seconds were the reader's, not the record's. Fixed so far in All Farewells, Our Lord Debussy and Sometimes.
+- **Piano.** Voicing the samples had lifted the old recording's hiss between the overtones (now gated in `felt.py`), the damper sound had a pitch and was heard as beeps (now far quieter), low notes were spread too wide.
+- **Patterns** (`hand.ts`). The figure used to be drawn once and kept for the whole song. Now one thing about it changes at a time and it comes home with the chords; it keeps its pace under a short chord instead of rushing. `tools/sound/again.py` measures how much comes back within a minute: Ballade 71% to 52%, For Steven 29 to 17, Taco 35 to 25.
+- **Drums** with a `tone` are a skin struck by hand. The noise of the old drum rang on for a quarter of a second, a real slap is over in 60 ms.
+- **Wandering** keeps home's key and visits only places that `land/alike.ts` finds close.

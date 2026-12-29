@@ -95,6 +95,10 @@ export function invent(rnd: () => number, len: number): Idea {
 
 export class Hand {
   private fingers: Finger[] | null = null;
+  /** The figure as it was first played. What sounds later is always some of it. */
+  private idea0: Finger[] = [];
+  /** Notes struck one slot after another without a gap. */
+  private row = 0;
   private idea: Idea | null = null;
   private told = 0;
   private queue: Array<{ at: number; s: Said }> = [];
@@ -112,10 +116,13 @@ export class Hand {
   private counted = -1;
   constructor(private readonly rnd: () => number) { this.swing = rnd() * 6.28; }
 
-  /** Seconds of one round of the figure under this chord: whole rounds always fill the chord. */
+  /**
+   * Seconds of one round of the figure under this chord. Whole rounds fill the chord where that changes the pace by
+   * less than a third. Otherwise the hand keeps its pace: a short chord gets the first part of the figure, never a hurried one.
+   */
   static round(h: HandSpec, c: { dur: number }): number {
-    const n = Math.max(1, Math.round(c.dur / h.every));
-    return c.dur / n;
+    const sec = c.dur / Math.max(1, Math.round(c.dur / h.every)), pace = sec / h.every;
+    return pace > 0.77 && pace < 1.31 ? sec : h.every * (pace < 1 ? 0.92 : 1.06);
   }
 
   private figure(h: HandSpec, reach: Reach): Finger[] {
@@ -138,6 +145,34 @@ export class Hand {
     }
     if (out.length < 3) out.push({ slot: h.slots >> 1, band: 1, at: 0.5, bass: false, vel: 0.44, twin: false }, { slot: 0, band: 1, at: 0.8, bass: false, vel: 0.46, twin: false });
     return out;
+  }
+
+  /**
+   * A pattern is alive when one thing about it changes at a time: a note a little higher, one beat later, left out or back again.
+   * At least two thirds of it stay as they were first heard, and when the harmonies come home it comes home too, nearly.
+   */
+  private vary(h: HandSpec, home: boolean): void {
+    const r = this.rnd;
+    let now = [...this.fingers!];
+    const same = (f: Finger) => this.idea0.includes(f), lost = () => this.idea0.filter((f) => !now.includes(f));
+    if (home) now = [...this.idea0];
+    for (let n = home ? 1 : r() < 0.7 ? 1 : 0; n > 0; n--) {
+      const free = now.filter((f) => !f.bass);
+      if (!free.length) break;
+      const f = free[(r() * free.length) | 0], i = now.indexOf(f), way = r();
+      const taken = (slot: number) => now.some((q) => q.slot === slot && q.band === f.band);
+      if (way < 0.4) now[i] = { ...f, at: Math.max(0, Math.min(1, f.at + (r() < 0.5 ? -1 : 1) * (0.18 + 0.2 * r()))) };
+      else if (way < 0.65) { const slot = f.slot + (r() < 0.5 ? -1 : 1); if (slot > 0 && slot < h.slots && !taken(slot)) now[i] = { ...f, slot }; }
+      else if (way < 0.85) { if (now.length > 0.7 * this.idea0.length && now.length > 3) now.splice(i, 1); }
+      else { const back = lost(); if (back.length) now.push(back[(r() * back.length) | 0]); }
+    }
+    while (lost().length > this.idea0.length / 3) {
+      // too far from the idea: something of it returns, in the place of what had replaced it
+      const back = lost()[(r() * lost().length) | 0], odd = now.findIndex((f) => !same(f) && f.band === back.band);
+      if (odd >= 0) now.splice(odd, 1);
+      now.push(back);
+    }
+    this.fingers = now.sort((a, b) => a.slot - b.slot);
   }
 
   /** Statement, answer, statement again a little further on, answer that comes home; then a rest. */
@@ -177,7 +212,8 @@ export class Hand {
   write(h: HandSpec, reach: Reach, c: Under, t0: number, sec: number, from: number, put: Put): void {
     const r = this.rnd;
     if (c.round && c.t !== this.counted) { if (c.pick === 0 || this.rounds < 0) this.rounds++; this.counted = c.t; }
-    if (!this.fingers || this.slots !== h.slots) { this.fingers = this.figure(h, reach); this.slots = h.slots; }
+    if (!this.fingers || this.slots !== h.slots) { this.fingers = this.figure(h, reach); this.idea0 = this.fingers; this.slots = h.slots; this.row = 0; }
+    else if (!h.set && !h.alone && !(t0 < from - 0.02)) this.vary(h, c.pick === 0 && t0 - c.t < 0.05);
     const slot = sec / h.slots, sub = h.tune ? Math.max(1, Math.round(slot / 0.3)) : 1, units = h.slots * sub, unit = sec / units;
     const speaking: Array<{ u: number; s: Said }> = [];
     const sung = h.tune?.round && c.round && c.pick !== undefined ? this.sing(h, c) : null;
@@ -208,12 +244,19 @@ export class Hand {
         if (left.length) own.set(`${band}:${at}`, near(left, lo + at * (hi - lo)));
       }
     }
+    const scrap = end - t0 < 0.4 * sec && t0 - c.t > 0.05; // too little is left for another round: the last one rings
     for (const f of this.fingers) {
+      if (scrap || t0 + when[f.slot * sub] > end - 0.09) continue;
       if (f.since && f.since > Math.max(0, this.rounds)) continue; // the figure grows by a note when the round comes back
       if (h.breathe && f.slot > 0 && c.round && c.pick === c.round.chords.length - 1 && t0 + sec > end - 0.1 && t0 - c.t > 0.05) continue; // home: the last turn is left to ring
       if (h.alone && t0 - c.t > 0.05) continue; // only where the harmony turns
       if (!f.bass && r() > h.keep - (quiet && f.band === 2 ? 0.45 : 0)) continue;
       if (thin && f.slot >= h.slots / 2) continue;
+      if (!h.set && !struck.has(f.slot)) {
+        // a hand that never lifts turns into a clock: after a row of even notes it leaves one out
+        this.row = f.slot > 0 && !struck.has(f.slot - 1) ? 0 : this.row + 1;
+        if (this.row > 6 && !f.bass && r() < 0.6) { this.row = 0; continue; }
+      }
       const [lo, hi] = bands[f.band];
       let m: number;
       if (f.band === 0) {
