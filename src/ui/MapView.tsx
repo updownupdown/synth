@@ -135,7 +135,7 @@ export function MapView() {
         </svg>
       )}
       <div className="map-views">
-        {SAYS[view] && <small>{SAYS[view]}</small>}
+        {SAYS[view] && <small key={view}>{SAYS[view]}</small>}
         <Choice<View> label="What the map shows" items={[['worlds', 'Worlds'], ['instruments', 'Instruments'], ['rooms', 'Spaces']]} value={view} onChange={setView} />
       </div>
       {drag && <Preview x={drag[0]} y={drag[1]} left={X(drag[0])} top={Y(drag[1])} w={size.w} />}

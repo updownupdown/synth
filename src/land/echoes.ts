@@ -32,7 +32,7 @@ function glints(c: Ctx, g: { live: number; p: Palette }, shine: number, n: numbe
 export function echoes(c: Ctx, g: Echo, q: Room): void {
   const { w, h, line, p, px, sound } = g, many = q.long * 6, shown = Math.ceil(many + 0.001), gap = px * mix(2.1, 4.6, q.big), late = mix(3, 6.5, q.big), foot = line - px * 2.4, haze = mixRgb(p[1], p[6], 0.16);
   // the swell is read once for every second and a half and shared by all the rows, a quarter of the work
-  const heard = new Map<number, number>(), raw = (i: number) => { let v = heard.get(i); if (v === undefined) heard.set(i, v = sound(i * 1.5)); return v; };
+  const heard = new Map<number, number>(), raw = (i: number) => { let v = heard.get(i); if (v === undefined) heard.set(i, v = sound(Math.abs(i * 1.5))); /* before the evening began they mirror it */ return v; };
   const soft = (i: number) => (raw(i - 2) + 2 * raw(i - 1) + 3 * raw(i) + 2 * raw(i + 1) + raw(i + 2)) / 9;
   const settle = (T: number) => { const q = T / 1.5, i = Math.floor(q), f = q - i; return soft(i) * (1 - f) + soft(i + 1) * f; };
   for (let i = shown; i >= 1; i--) {
