@@ -61,7 +61,7 @@ class Sky {
     if (!v.room) { air(c, v, p, w, line, v.h); return; } // the small still pictures
     const fine = Math.min(v.w > 900 ? 1.5 : 2, v.dpr ?? 1), key = v.px.toFixed(2), all = this.all.due(v.w, h, fine, key, v.live, false);
     if (all) {
-      const moon = moonAt(v), ring = { w: v.w, line, px: v.px, moon, p }, on = v.ring ?? 1;
+      const moon = moonAt(v), ring = { w: v.w, line, px: v.px, clear: v.clear ?? 0, moon, p }, on = v.ring ?? 1;
       const base = this.base.due(v.w, h, fine, `${key},${p.flat().map((n) => Math.round(n)).join()}`, v.live, false);
       if (base) { air(base, v, p, w, line, h); if (v.arcs) paintBands(base, ring); }
       this.base.put(all, fine);

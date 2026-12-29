@@ -9,7 +9,7 @@ import type { Arc } from './score';
 
 type Ctx = CanvasRenderingContext2D;
 /** `on` is how much of it is there, 0..1. */
-export interface RingView { w: number; line: number; px: number; moon: { x: number; y: number; r: number }; p: Palette; t: number; arcs: Arc[]; on: number }
+export interface RingView { w: number; line: number; px: number; clear: number; moon: { x: number; y: number; r: number }; p: Palette; t: number; arcs: Arc[]; on: number }
 
 const FULL = Math.PI * 2, GOLD: Rgb = [255, 216, 143];
 /** How many bands there are, and the seconds of one turn. */
@@ -57,18 +57,24 @@ function strip(k: Ctx, v: View, a0: number, a1: number, r0: number, r1: number, 
 }
 
 /** Clearer in front, faint far away. */
-function depth(c: Ctx, v: View, col: Rgb, near: number, far: number): CanvasGradient { const f = c.createLinearGradient(0, v.near, 0, v.far); f.addColorStop(0, css(col, near)); f.addColorStop(0.45, css(col, mix(far, near, 0.42))); f.addColorStop(1, css(col, far)); return f; }
+function depth(c: Ctx, v: View, col: Rgb, near: number, far: number, clear: number): CanvasGradient {
+  const f = c.createLinearGradient(0, 0, 0, v.far), y = (at: number) => clamp(at / v.far), top = Math.min(clear, v.far * 0.5), of = (at: number) => { const k = clamp((at - v.near) / (v.far - v.near)); return k < 0.45 ? mix(near, mix(far, near, 0.42), k / 0.45) : mix(mix(far, near, 0.42), far, (k - 0.45) / 0.55); };
+  // it dims where it passes the name of the place
+  f.addColorStop(0, css(col, near * 0.25)); f.addColorStop(y(top * 0.72), css(col, of(top * 0.72) * 0.35)); f.addColorStop(y(top * 1.15), css(col, of(top * 1.15)));
+  for (const k of [0.6, 0.8, 1]) f.addColorStop(k, css(col, of(v.far * k)));
+  return f;
+}
 const light = (p: Palette): Rgb => mixRgb(p[6], p[1], 0.15);
 
 /** The bands without any notes. They never move. */
 export function paintBands(c: Ctx, g: Place): void {
   const v = viewOf(g), one = (1 - v.inner) / BANDS;
-  c.fillStyle = depth(c, v, light(g.p), 0.06, 0.04);
+  c.fillStyle = depth(c, v, light(g.p), 0.05, 0.035, g.clear);
   for (let b = 0; b < BANDS; b++) strip(c, v, 0, FULL, v.inner + one * (b + 0.1), v.inner + one * (b + 0.9));
 }
 /** The notes on them, at a moment. */
 export function paintNotes(c: Ctx, g: RingView): void {
-  const { t, on } = g, v = viewOf(g), one = (1 - v.inner) / BANDS, pale = depth(c, v, light(g.p), 0.24 * on, 0.09 * on), warm = depth(c, v, GOLD, 0.27 * on, 0.1 * on), from = t - TURN / 2, to = t + TURN / 2;
+  const { t, on } = g, v = viewOf(g), one = (1 - v.inner) / BANDS, pale = depth(c, v, light(g.p), 0.17 * on, 0.07 * on, g.clear), warm = depth(c, v, GOLD, 0.2 * on, 0.08 * on, g.clear), from = t - TURN / 2, to = t + TURN / 2;
   for (const q of g.arcs) {
     if (q.to <= from || q.from >= to || q.band >= BANDS) continue;
     const a0 = ((Math.max(from, q.from) - t) / TURN) * FULL + 0.008, a1 = ((Math.min(to, q.to) - t) / TURN) * FULL - 0.012, r = v.inner + one * (BANDS - 1 - q.band);
