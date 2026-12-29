@@ -17,22 +17,24 @@ export function airAt(v: SceneView, p: Palette, y: number): Rgb {
   return mixRgb(shade(p, a), shade(p, b), (at - a[0]) / (b[0] - a[0]));
 }
 
-/** Stars, more of them and clearer over dark country. The largest few flicker slowly. */
-function stars(c: Ctx, v: SceneView, line: number, w: number[]): void {
-  const dark = clamp(w[ORBITAL] + w[FELT] * 0.8 + w[ORGAN] * 0.7 + w[VAULT] * 0.7 + w[CATHEDRAL] * 0.45 + w[SALON] * 0.4), much = 0.22 + 0.55 * dark, n = Math.round((v.w * line) / 3400), small = Math.min(1, v.h / 260);
+/** Stars, more of them and clearer over dark country. Each sits exactly on the points of the screen, so it is sharp. The largest few flicker slowly. */
+function stars(c: Ctx, v: SceneView, line: number, w: number[], fine: number): void {
+  const dark = clamp(w[ORBITAL] + w[FELT] * 0.8 + w[ORGAN] * 0.7 + w[VAULT] * 0.7 + w[CATHEDRAL] * 0.45 + w[SALON] * 0.4), much = 0.42 + 0.42 * dark, n = Math.round((v.w * line) / 2600), small = Math.min(1, v.h / 260);
+  const on = (q: number) => Math.round(q * fine) / fine, one = Math.max(1, Math.round(0.95 * small * fine)) / fine, two = Math.max(1, Math.round(1.25 * small * fine)) / fine;
   c.fillStyle = '#fff';
   for (let i = 0; i < n; i++) {
-    const y = hash(i, 2) ** 1.35 * line * 0.94, big = i % 11 === 0, r = (big ? 1.25 : 0.45 + 0.5 * hash(i, 4)) * small, a = much * (big ? 0.8 : 0.2 + 0.5 * hash(i, 3)) * (1 - y / line) ** 0.8 * (big ? 0.78 + 0.22 * Math.sin(v.live * (0.4 + hash(i, 5)) + i) : 1);
+    const x = on(hash(i, 1) * v.w), y = on(hash(i, 2) ** 1.35 * line * 0.94), big = i % 11 === 0, size = hash(i, 4) > 0.8 ? two : one, a = much * (big ? 1 : 0.24 + 0.62 * hash(i, 3) ** 1.5) * (1 - y / line) ** 0.8 * (big ? 0.8 + 0.2 * Math.sin(v.live * (0.4 + hash(i, 5)) + i) : 1);
     if (a < 0.02) continue;
-    c.globalAlpha = a; c.beginPath(); c.arc(hash(i, 1) * v.w, y, r, 0, 7); c.fill();
+    c.globalAlpha = a;
+    if (big && small === 1) { c.beginPath(); c.arc(x + one / 2, y + one / 2, 1.25, 0, 7); c.fill(); } else c.fillRect(x, y, size, size);
   }
   c.globalAlpha = 1;
 }
-function air(c: Ctx, v: SceneView, p: Palette, w: number[], line: number, h: number): void {
+function air(c: Ctx, v: SceneView, p: Palette, w: number[], line: number, h: number, fine: number): void {
   const g = c.createLinearGradient(0, 0, 0, footAt(v));
   for (const q of SHADES) g.addColorStop(q[0], css(shade(p, q)));
   c.fillStyle = g; c.fillRect(0, 0, v.w, h);
-  stars(c, v, line, w);
+  stars(c, v, line, w, fine);
 }
 
 /** A picture that is painted again after a while, or at once when it has to be another one. */
@@ -62,20 +64,21 @@ class Sky {
   private readonly all = new Layer(0.1);
   private readonly clouds = new Clouds();
   private since = 0;
+  /** The stars need every point of the screen to be sharp. The clouds are soft, so fewer do for them. */
   show(c: Ctx, v: SceneView, p: Palette, w: number[]): void {
     const line = crownAt(v), h = Math.ceil(heightOf(v, 56));
-    if (!v.room) { air(c, v, p, w, line, v.h); return; } // the small still pictures
-    const fine = Math.min(v.w > 900 ? 1.5 : 2, v.dpr ?? 1), key = v.px.toFixed(2), all = this.all.due(v.w, h, fine, key, v.live, false);
+    if (!v.room) { air(c, v, p, w, line, v.h, v.dpr ?? 1); return; } // the small still pictures
+    const fine = v.dpr ?? 1, soft = Math.min(1.5, fine), key = v.px.toFixed(2), all = this.all.due(v.w, h, fine, key, v.live, false);
     if (all) {
       const moon = moonAt(v);
       const base = this.base.due(v.w, h, fine, `${key},${p.flat().map((n) => Math.round(n)).join()}`, v.live, false);
-      if (base) air(base, v, p, w, line, h);
+      if (base) air(base, v, p, w, line, h, fine);
       this.base.put(all, fine);
       if (ready()) {
         this.since ||= v.live || 0.001; // they come in over four seconds
-        const q = this.drift.due(v.w, h, fine, key, v.live, true);
+        const q = this.drift.due(v.w, h, soft, key, v.live, true);
         if (q) this.clouds.paint(q, { w: v.w, line, live: v.live, drift: v.drift * v.speed * 0.04, p, moon, room: v.room });
-        all.globalAlpha = clamp((v.live - this.since) / 4); this.drift.put(all, fine); all.globalAlpha = 1;
+        all.globalAlpha = clamp((v.live - this.since) / 4); this.drift.put(all, soft); all.globalAlpha = 1;
       }
     }
     this.all.put(c, fine);
