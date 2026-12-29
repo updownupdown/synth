@@ -219,7 +219,7 @@ export class Session {
       const k = nth.get(l.stop) ?? 0;
       nth.set(l.stop, k + 1);
       const q = this.route.stops[l.stop], b = this.heard(q, l.x, l.y);
-      return { mix: b.mix, minutes: (l.leave - l.at) / 60, cross: l.cross, seed: seedOf(q, k), with: b.with };
+      return { mix: b.mix, minutes: (l.leave - l.at) / 60, cross: l.cross, seed: seedOf(q, k), ...(k ? { near: true } : {}), with: b.with };
     });
     const k = Math.max(0, this.legs.findLastIndex((l) => l.at <= time + 0.001));
     this.leaving = true;

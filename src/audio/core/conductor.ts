@@ -447,17 +447,26 @@ export class Conductor {
             const pool = this.pool(l, c);
             const others = p.held.filter((_, k) => k !== i && k < n);
             const near = p.held[i] ?? l.lo + ((l.hi - l.lo) * (i + 0.5)) / n;
-            const m = this.choose(p, pool, near, others);
-            p.held[i] = m;
             let dur = Math.max(1, l.every * (0.65 + 0.7 * r()));
-            if (l.follow) {
+            // how long a note stays right: one that the next harmony shares is worth more than one it will push out
+            const lasts = (q0: number): number => {
+              if (!l.follow) return dur;
               for (const q of this.plan) {
                 if (q.t <= t + 0.5) continue;
                 if (q.t > t + dur) break;
-                if (q.bass !== m % 12 && !q.notes.includes(m % 12)) { dur = q.t - t + r() * 0.5 * Math.min(1, l.attack); break; }
+                if (q.bass !== q0 % 12 && !q.notes.includes(q0 % 12)) return q.t - t;
               }
-            }
-            if (r() < l.busy) this.put(p, t, m, 0.72 + 0.28 * r(), dur, undefined, l.legato ? Math.max(l.release, Math.min(3.5, l.attack * 1.2)) : undefined); // it lets go as slowly as the next note comes
+              return dur;
+            };
+            const longest = Math.max(...pool.map(lasts));
+            const stays = pool.filter((q) => lasts(q) >= longest * 0.75 && Math.abs(q - near) <= 7);
+            const m = this.choose(p, stays.length ? stays : pool, near, others);
+            p.held[i] = m;
+            const cut = lasts(m) < dur;
+            // one voice after another moves to the new chord, each under the end of its old note, so the sound never sinks in between
+            if (cut) dur = lasts(m) + r() * 0.5 * Math.min(1, l.attack);
+            const rise = Math.min(l.attack, Math.max(0.4, dur * 0.4));
+            if (r() < l.busy) this.put(p, t, m, 0.72 + 0.28 * r(), dur, rise, l.legato || cut ? Math.max(l.release, Math.min(3.5, rise * 1.2)) : undefined); // it lets go as slowly as the next note comes
             p.due[i] = t + dur;
           }
         }
@@ -559,7 +568,7 @@ export class Conductor {
             // together they still swell, in long waves that never come at quite the same distance
             const u = t + len * 0.3;
             const wave = 0.5 + 0.3 * Math.sin((TAU * u) / (l.every * 1.45) + p.slot) + 0.2 * Math.sin((TAU * u) / (l.every * 2.6) + 1.7 * p.slot);
-            const loud = (1 - 0.2 * l.busy * r()) * (0.45 + 0.55 * Math.max(0, wave));
+            const loud = (1 - 0.2 * l.busy * r()) * (0.6 + 0.4 * Math.max(0, wave));
             this.put(p, t, m, loud * (0.85 + 0.15 * r()), len, rise, fall);
             p.due[i] = t + Math.max(1, len - rise * 0.35); // the bows overlap
           }
@@ -583,10 +592,13 @@ export class Conductor {
           const c = this.chordAt(p.next + 0.01)!;
           const cls = l.follow ? c.bass : c.home[0];
           const low = spread([cls], l.lo, l.lo + 11)[0] ?? l.lo;
-          const end = l.follow || !(l.every > 0) ? c.t + c.dur : p.next + l.every;
+          let end = l.follow || !(l.every > 0) ? c.t + c.dur : p.next + l.every;
+          const lying = l.step <= 0 && l.attack >= 0.25; // held rather than struck
+          // a deep note that the next harmony also stands on simply lies on under the change
+          if (lying && l.follow && !(l.every > 0)) for (const q of this.plan) { if (q.t < end - 0.05) continue; if (q.t > end + 0.05 || q.bass !== c.bass || end - p.next > 60) break; end = q.t + q.dur; }
           const len = l.step > 0 ? l.step : Math.max(0.4, Math.min(end - p.next, l.every > 0 ? l.every * (0.9 + 0.2 * r()) : 1e9));
           const beat = l.step > 0 ? p.count % 4 : 0;
-          this.put(p, p.next, low, beat ? 0.62 + 0.2 * r() : 0.9 + 0.1 * r(), len * (l.step > 0 ? 0.6 : 0.96));
+          this.put(p, p.next, low, beat ? 0.62 + 0.2 * r() : 0.9 + 0.1 * r(), lying ? len + 0.25 : len * (l.step > 0 ? 0.6 : 0.96));
           if (r() < l.busy && low + 12 <= l.hi) this.put(p, p.next + (l.step > 0 ? 0 : r() * 0.02), low + (r() < 0.75 || !c.sounding.includes((low + 7) % 12) ? 12 : 7), 0.7, len * 0.9);
           p.count++;
           p.next += len;
@@ -787,6 +799,19 @@ export class Conductor {
         }
         break;
       case 'hits':
+        while (l.voices > 1 && p.next < until) {
+          // a hand drummer: `voices` beats to the bar, leaning on the first, never the same bar twice, and resting now and then
+          const beats = Math.round(l.voices);
+          const beat = p.count % beats;
+          if (beat === 0) p.cycles = [r() < 0.2 ? 0.25 : 0.75 + 0.35 * r(), ...Array.from({ length: beats }, () => r())];
+          const lean = beat === 0 ? 1 : beat % 2 ? 0.75 : 0.9;
+          if (beat === 0 || p.cycles[beat + 1] < l.busy * lean * p.cycles[0]) {
+            const low = beat === 0 || r() < 0.2;
+            this.put(p, p.next + (r() - 0.5) * 0.02, low ? l.lo : l.hi - ((r() * 2) | 0), low ? 0.75 + 0.2 * r() : 0.35 + 0.35 * r(), l.release * 2);
+          }
+          p.count++;
+          p.next += Math.max(0.1, l.every / beats);
+        }
         while (p.next < until) {
           const len = Math.max(0.25, l.every);
           this.put(p, p.next + (r() - 0.5) * 0.01, l.lo + ((r() * Math.max(0, l.hi - l.lo + 1)) | 0) * (l.hi - l.lo > 11 ? 0 : 1), 0.8 + 0.2 * r(), l.release * 2);
@@ -835,24 +860,24 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
   const lead = keep.reduce((a, b) => (b.w > a.w ? b : a));
   const w = keep.map((x) => x.w);
   const scale = lead.m.harmony.scale;
-  const snap = (n: number): number => {
-    const k = mod(n, 12);
-    for (let d = 0; d < 7; d++) { if (scale.includes(mod(k - d, 12))) return k - d; if (scale.includes(mod(k + d, 12))) return k + d; }
-    return k;
-  };
-  // the leading song keeps its harmonies as they are; the others lend theirs, bent into its key where they must be
+  // the leading song keeps its harmonies as they are; the others lend theirs where these belong to its key as they stand and
+  // last long enough to be heard as a place: a harmony bent into another key, or gone in two seconds, only sounds like a mistake
   const known = new Set([...scale, ...lead.m.harmony.chords.flatMap((c) => [c.bass, ...c.notes])]);
-  const count = keep.reduce((n, x) => n + x.m.harmony.chords.length, 0);
+  const home = new Set(lead.m.harmony.chords.flatMap((c) => [c.bass, ...c.notes].map((n) => mod(n, 12))));
+  const lent = (x: { m: Moment }): Chord[] => (x === lead ? x.m.harmony.chords : lead.m.harmony.loop ? [] : x.m.harmony.chords.filter((c) => {
+    const v = [...new Set([c.bass, ...c.notes].map((n) => mod(n, 12)))];
+    return (c.sec ?? 6) >= 4 && v.every((n) => known.has(n)) && v.filter((n) => home.has(n)).length >= Math.min(2, v.length);
+  }).map(({ to: _, ...c }) => c));
+  const lending = new Map(keep.map((x) => [x, lent(x)]));
+  const count = [...lending.values()].reduce((n, x) => n + x.length, 0);
   let offset = 0;
   const chords = keep.flatMap((x) => {
-    const own = x.m.harmony.chords;
+    const own = lending.get(x)!;
     const total = own.reduce((s, c) => s + (c.weight ?? 1), 0);
     const from = offset;
     offset += own.length;
     return own.map((c): Chord => {
-      const fits = x === lead || [c.bass, ...c.notes].every((n) => known.has(mod(n, 12)));
-      const bent = fits ? c : { ...c, bass: snap(c.bass), notes: [...new Set(c.notes.map(snap))] };
-      return { bass: bent.bass, notes: bent.notes, weight: ((c.weight ?? 1) / total) * x.w * (x === lead ? 1 : 0.8), ...(c.sec ? { sec: c.sec } : {}), ...(c.to ? { to: Array.from({ length: count }, (_, i) => (i >= from && i < from + own.length ? c.to![i - from] ?? 0 : -1)) } : {}) };
+      return { bass: c.bass, notes: c.notes, weight: ((c.weight ?? 1) / total) * x.w * (x === lead ? 1 : 0.8), ...(c.sec ? { sec: c.sec } : {}), ...(c.to ? { to: Array.from({ length: count }, (_, i) => (i >= from && i < from + own.length ? c.to![i - from] ?? 0 : -1)) } : {}) };
     });
   });
   // now and then the music steps over into another song's harmonies, as often as that song weighs
@@ -861,7 +886,7 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     const mine = c.to.map((v) => v >= 0);
     const other = chords.reduce((s, q, k) => s + (mine[k] ? 0 : q.weight ?? 0), 0);
     const stay = chords.reduce((s, q, k) => s + (mine[k] ? q.weight ?? 0 : 0), 0);
-    chords[i] = { ...c, to: c.to.map((v, k) => (mine[k] ? v * stay : (chords[k].weight ?? 0) * Math.min(1, other / (stay + other) + 0.3))) };
+    chords[i] = { ...c, to: c.to.map((v, k) => (mine[k] ? v * stay : (chords[k].weight ?? 0) * Math.min(1, other / (stay + other) + 0.1))) };
   });
   const byId = new Map<string, Array<{ l: Layer; w: number }>>();
   for (const x of keep) for (const l of x.m.layers) byId.set(l.id, [...(byId.get(l.id) ?? []), { l, w: x.w }]);

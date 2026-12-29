@@ -20,6 +20,8 @@ export interface RouteStop {
   cross?: number;
   /** Decides the harmonies here. The same seed gives the same ones every time. */
   seed?: number;
+  /** True for a stroll from the stop before, or back to it: the music there is played in the key of the stay it belongs to. */
+  near?: boolean;
   /** Sliders that differ here only. */
   with?: Partial<SynthParams>;
 }
@@ -70,7 +72,7 @@ const sceneSec = (s: Scene): number => (s.exact ? Math.max(20, s.dur) : Math.max
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 const ease = (p: number): number => p * p * (3 - 2 * p);
 
-interface Leg { stop: RouteStop; mix: Mix; cross: number; arrive: number; leave: number }
+interface Leg { stop: RouteStop; mix: Mix; key: number; cross: number; arrive: number; leave: number }
 /** What a cue needs to know about a moment in the journey. */
 interface Now { mix: Mix; scenes: Record<string, number>; here: Partial<SynthParams>; next: Partial<SynthParams> | null; p: number }
 
@@ -88,7 +90,9 @@ export class Route {
       const arrive = t + cross;
       const last = i === this.stops.length - 1;
       const leave = last ? Infinity : arrive + Math.max(0.1, stop.minutes) * 60;
-      this.legs.push({ stop, mix: stop.mix, cross, arrive, leave });
+      const lead = Object.entries(stop.mix).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+      const key = i && stop.near ? this.legs[i - 1].key : songById(lead).harmony.tonic;
+      this.legs.push({ stop, mix: stop.mix, key, cross, arrive, leave });
       t = leave;
     });
   }
@@ -120,7 +124,12 @@ export class Route {
   home(i: number, t: number): Moment {
     const parts = this.partsAt(i, t);
     const list = Object.entries(this.legs[i].mix);
-    return blend(list.map(([id]) => momentOf(songById(id), parts[id] ?? 0)), list.map((x) => x[1]));
+    return blend(list.map(([id]) => momentOf(songById(id), parts[id] ?? 0)), list.map((x) => x[1]), this.keyOf(i));
+  }
+  /** Set only on a stroll, where it differs from the key the place would have by itself. */
+  private keyOf(i: number): { tonic: number } | undefined {
+    const near = this.stops[i].near || this.stops[i + 1]?.near;
+    return near ? { tonic: this.legs[i].key } : undefined;
   }
   sceneKey(i: number, t: number): string { return Object.values(this.partsAt(i, t)).join(); }
 
@@ -175,9 +184,10 @@ export class Route {
 
   /** The music at a time, before the listener's own sliders. */
   moment(t: number): Moment {
-    const { mix, scenes } = this.at(t);
+    const { mix, scenes, p } = this.at(t);
+    const i = this.legAt(t);
     const list = Object.entries(mix).sort((x, y) => y[1] - x[1]).slice(0, 6);
-    return blend(list.map(([id]) => momentOf(songById(id), scenes[id] ?? 0)), list.map((x) => x[1]));
+    return blend(list.map(([id]) => momentOf(songById(id), scenes[id] ?? 0)), list.map((x) => x[1]), this.keyOf(p > 0 && ease(p) > 0.5 ? i + 1 : i));
   }
 
   /** The sliders in force at a time. `all` holds everywhere, a stop's own win over it. */

@@ -106,7 +106,7 @@ export interface Layer {
   drive: number;
   /** Instrument-specific colour 0..1 (second harmonic of the sub, noise in the drum, sweep of the air). */
   colour: number;
-  /** For the synth: loudness of each partial in dB, the first one 0. This is its whole tone. */
+  /** For the synth: loudness of each partial in dB, the first one 0. This is its whole tone. For a drum: the same for a drumhead struck by hand. */
   tone?: number[];
   /** For the synth: how far its oscillators are spread, in cents. The slow beating is their doing. */
   beat?: number;

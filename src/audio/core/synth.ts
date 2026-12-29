@@ -45,6 +45,9 @@ class Glide {
   }
 }
 
+/** Where the overtones of a round drumhead lie, against its lowest tone. */
+const SKIN = [1, 1.594, 2.136, 2.296, 2.653, 3.156];
+
 class Voice {
   kind: K = K.Off;
   slot = 0;
@@ -516,6 +519,8 @@ export class SynthCore {
     this.queue.sort((a, b) => a.t - b.t);
   }
   /** Drops notes that have not started; with `slot`, only that strip's. */
+  private readonly skinGain = new Float64Array(SKIN.length);
+  private readonly skinFade = new Float64Array(SKIN.length);
   private readonly mixL = new Float64Array(BLOCK);
   private readonly mixR = new Float64Array(BLOCK);
   private phrases: Phrase[] = [];
@@ -821,6 +826,34 @@ export class SynthCore {
       }
       v.pos = p % (TAU * 1000);
       v.posR = q % (TAU * 1000);
+    } else if (v.kind === K.Drum && s.layer?.tone) {
+      // a skin under the hand: the uneven overtones of a drumhead, the high ones gone first, and a slap that is over at once
+      const tone = s.layer.tone;
+      const tau = Math.max(0.03, s.layer.release / 4.6);
+      const where = 0.6 + 0.8 * ((v.posR & 255) / 255); // no two strokes land on the same spot
+      const kn = 1 - Math.exp((-TAU * Math.min(fc, 6000)) / rate);
+      const m = Math.min(tone.length, SKIN.length);
+      for (let o = 0; o < m; o++) {
+        this.skinGain[o] = 0.34 * Math.pow(10, tone[o] / 20) * (o % 2 ? where : 1) * Math.pow(0.4 + 0.6 * v.vel, o * 0.6) * Math.exp((-v.age * SKIN[o]) / tau);
+        this.skinFade[o] = Math.exp(-SKIN[o] / (rate * tau));
+      }
+      const slap = Math.exp(-1 / (rate * 0.009));
+      let na = Math.exp(-v.age / 0.009);
+      let p = v.pos;
+      let q = v.posR;
+      for (let i = from; i < from + n; i++) {
+        p += (TAU * v.f0 * (1 + 0.12 * na)) / rate;
+        l1 += kn * (this.noise[q & (NOISE - 1)] - l1);
+        r1 += kn * (this.noise[(q + 9001) & (NOISE - 1)] - r1);
+        q++;
+        let body = 0;
+        for (let o = 0; o < m; o++) { body += Math.sin(p * SKIN[o]) * this.skinGain[o]; this.skinGain[o] *= this.skinFade[o]; }
+        const nz = s.colour.v * na;
+        lb[i] += (body + l1 * nz) * loud; rb[i] += (body + r1 * nz) * loud;
+        na *= slap;
+      }
+      v.pos = p; v.posR = q;
+      if (v.age > tau * 9) v.kind = K.Off;
     } else if (v.kind === K.Drum) {
       const dec = Math.exp(-1 / (rate * Math.max(0.05, (s.layer?.release ?? 1) / 4.6)));
       const nd = Math.exp(-1 / (rate * 0.12));
