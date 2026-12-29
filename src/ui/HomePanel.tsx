@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import type { SongStudyDef } from '../audio/studies';
 import { SINGLE_VOICES } from '../audio/worlds';
 import { STILL } from '../journey/route';
+import { piecesOf } from '../journey/pieces';
 import { MAX_OWN } from '../journey/session';
 import { soundAt } from '../journey/sound';
 import { keyAt, MOVE_SPOTS, placeAt, songsAt, type Point } from '../land/places';
@@ -88,6 +90,19 @@ export function HomePanel({ onOwn }: { onOwn: (id: string) => void }) {
 
 const loudest = (x: number, y: number) => { const p = soundAt(x, y); return SINGLE_VOICES.map((v) => ({ v, n: p[v.key] })).sort((a, b) => b.n - a.n).slice(0, 3).filter((q) => q.n > 0.05); };
 
+/** A song as one line one plays along: as wide as its parts are long, as high as they are full. Only the part that plays is named. */
+function Piece({ study, part, go }: { study: SongStudyDef; part: number; go: (k: number) => void }) {
+  const list = piecesOf(study), on = list.findLastIndex((q) => q.first <= part);
+  return (
+    <>
+      <h3 className="piece-head">Parts of this piece<span>{list[on]?.name}</span></h3>
+      <div className="piece" role="group" aria-label="Parts of this piece">
+        {list.map((q, k) => <button key={q.first} type="button" title={q.name} aria-label={q.name} className={k === on ? 'on' : ''} aria-pressed={k === on} onClick={() => go(q.first)} style={{ flexGrow: q.sec, '--shape': q.shape } as React.CSSProperties} />)}
+      </div>
+    </>
+  );
+}
+
 /** What the place we are at is made of, its variations or parts, and the way to a version of one's own. */
 function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
   const s = useSession(), i = s.stop, { x, y } = s.route.stops[i], p = placeAt(x, y), at: Point = [x, y], alone = s.endless && !s.radius, part = alone && p.study ? s.part(i, p.study.sections) : -1;
@@ -106,10 +121,7 @@ function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
       )}
       {alone && p.study && p.study.sections.length > 1 && (
         <>
-          <h3>Parts of this piece</h3>
-          <div className="piece" role="group" aria-label="Parts of this piece">
-            {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={part === k ? 'on' : ''} aria-pressed={part === k} onClick={() => s.goPart(i, p.study!.sections, k)}>{c.name}</button>)}
-          </div>
+          <Piece study={p.study} part={part} go={(k) => s.goPart(i, p.study!.sections, k)} />
         </>
       )}
       <div className="row">

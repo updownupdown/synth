@@ -286,16 +286,23 @@ export class Session {
     this.changed();
   }
   /** Which part of a song's own form is playing, at a stop that is a song. */
-  part(i: number, sections: Array<{ sec: number }>): number {
-    let t = this.time - arrival(this.route, i), k = this.engine.partAt(i, t);
+  part(i: number, sections: Array<{ sec: number }>): number { return this.partIn(i, this.time - arrival(this.route, i), sections); }
+  private partIn(i: number, sec: number, sections: Array<{ sec: number }>): number {
+    let t = sec, k = this.engine.partAt(i, t);
     if (k >= 0) return Math.min(k, sections.length - 1);
     k = 0;
     for (let n = 0; n < 400 && t >= sections[k].sec && sections.length > 1; n++) { t -= sections[k].sec; k = k + 1 < sections.length ? k + 1 : 1; }
     return k;
   }
+  /** Goes to where a part begins in the round that is playing, or else to the next time it comes. */
   goPart(i: number, sections: Array<{ sec: number }>, k: number): void {
-    const at = this.engine.partStart(i, k);
-    this.seek(arrival(this.route, i) + (at >= 0 ? at : sections.slice(0, k).reduce((s, q) => s + q.sec, 0)) + 0.1);
+    const from = arrival(this.route, i), at = (t: number) => this.partIn(i, t, sections), long = 2.5 * sections.reduce((s, q) => s + q.sec, 0);
+    let t = Math.max(0, this.time - from);
+    while (t > 0 && at(Math.max(0, t - 0.5)) <= at(t)) t = Math.max(0, t - 0.5); // back to where this round began
+    const end = t + long;
+    while (t < end && at(t) !== k) t += 0.5;
+    if (t >= end) t = sections.slice(0, k).reduce((s, q) => s + q.sec, 0);
+    this.seek(from + t + 0.1);
     if (!this.playing) void this.play();
   }
 
