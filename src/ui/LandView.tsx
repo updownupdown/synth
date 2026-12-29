@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { paintBar } from '../land/bar';
-import { askClouds } from '../land/clouds';
+import { askMoon } from '../land/moon';
 import { Cut, Morph, still, type Land } from '../land/land';
 import { KINDS, kindOf } from '../land/moon';
 import { Orbit } from '../land/orbit';
@@ -61,7 +61,7 @@ export function LandView(props: LandProps) {
       free = Math.min(h, height()); rest = 0;
     };
     const watch = new ResizeObserver(size);
-    watch.observe(el); size(); askClouds();
+    watch.observe(el); size(); askMoon();
     const wake = () => { active = performance.now(); rest = 0; };
     window.addEventListener('pointerdown', wake, { passive: true });
 

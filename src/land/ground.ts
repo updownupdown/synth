@@ -3,7 +3,7 @@
  * wider than the screen, and then only slides by. The lines of the hills are a second picture, because they are
  * brightest at the bar and fade to both sides. While the land changes shape everything is painted afresh.
  */
-import { blank } from './clouds';
+import { blank } from './canvas';
 import { css, mixRgb, paletteOf, type Palette, type Rgb } from './places';
 import { clamp, CLARINET, disc, edgeOf, halo, heightOf, type SceneView } from './scene';
 import { hash, type Kind } from './sow';

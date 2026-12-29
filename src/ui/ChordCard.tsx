@@ -43,7 +43,7 @@ export function SpaceCard({ onClose }: { onClose: () => void }) {
       <div className="card-head"><h2>{rows[0][2]}</h2><button type="button" className="btn round ghost" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button></div>
       <p>The space this place sounds in. It stays the same until the music moves on.</p>
       <dl className="meters">{rows.map(([name, v, words]) => <div key={name}><dt>{name}</dt><dd>{words}</dd><i style={{ '--v': `${Math.round(Math.max(0.02, v) * 100)}%` } as React.CSSProperties} /></div>)}</dl>
-      <p className="about">The sky shows it too. Low clouds grow with the size, and thin high clouds come with shimmer.</p>
+      <p className="about">The sky shows its size too: in a larger space the clouds are larger, and more of them stand high.</p>
     </div>
   );
 }

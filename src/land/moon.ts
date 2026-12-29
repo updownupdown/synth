@@ -4,8 +4,8 @@
  * the right where a chord is open, and from the left, with some copper, where it is tense. The light is worked out again
  * only when something of that changes, at most eight times a second; otherwise the same small picture is shown.
  */
-import { blank, moonSkin } from './clouds';
-import { H, soft, W, type Skin } from './moonskin';
+import { blank } from './canvas';
+import { H, makeSkin, soft, W, type Skin } from './moonskin';
 import { css, mixRgb, type Palette, type Rgb } from './places';
 
 type Ctx = CanvasRenderingContext2D;
@@ -21,6 +21,21 @@ export function kindOf(name: string, notes: number[]): ChordKind {
 
 const TAU = Math.PI * 2, COPPER: Rgb = [206, 122, 88], WHITE: Rgb = [255, 255, 255], EVERY = 0.12;
 const clamp = (v: number, a = 0, b = 1): number => (v < a ? a : v > b ? b : v);
+
+let skin: Skin | null = null, asked = false;
+/** Has the moon's ground worked out, once. Until it is there the moon is a plain disc. */
+export function askMoon(): void {
+  if (asked) return;
+  asked = true;
+  const here = () => { skin ??= makeSkin(); };
+  try {
+    const w = new Worker(new URL('./moon.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<Skin>) => { skin = e.data; };
+    w.onerror = here;
+  } catch { here(); }
+}
+/** The same at once, for pictures made without a browser. */
+export const makeMoon = (): void => { skin ??= makeSkin(); };
 
 /** `lit` is how much of it is in the light, `kinds` how much of each kind of chord there is, `air` the sky behind it. */
 export interface Lit { lit: number; kinds: number[]; p: Palette; air: Rgb; live: number }
@@ -68,7 +83,7 @@ export class Moon {
 
   /** `fine` is how many pixels of the screen one pixel is. */
   paint(c: Ctx, x: number, y: number, r: number, q: Lit, fine: number): void {
-    const skin = moonSkin(), size = 2 * Math.ceil(r * fine) + 2;
+    const size = 2 * Math.ceil(r * fine) + 2;
     if (!skin) { plainMoon(c, x, y, r, q.lit, q.p); this.since = q.live; return; }
     if (!this.pic || Math.abs(this.size - size) > 2) { this.measure(size); this.made = ''; }
     const key = [q.lit.toFixed(2), ...q.kinds.map((v) => Math.round(v * 40)), ...q.p.flat().map((v) => v >> 2), ...q.air.map((v) => v >> 2), Math.floor(q.live * 0.25)].join();

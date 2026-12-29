@@ -1,139 +1,74 @@
 /**
- * Clouds, and what they say about the room: soft banks grow and climb with its size, high wisps come with the shimmer.
- * They are worked out once, as light and shade without colour (cloudforms.ts), and after that only drawn as pictures,
- * so a frame costs a handful of drawImage calls. Colours come from the land, light from the moon.
- *
- *   Banks   long low clouds seen from the side, thick below and lit along the top
- *   Wisps   thin high strands
+ * Clouds, drawn the way the hills are: one smooth outline, one flat colour that is gone in the air at the foot, and a fine
+ * line where the light falls. They tell the size of the room: a small one has a few low and small clouds, a cathedral has
+ * large ones that stand high. Their outlines are worked out once, in units of their own width; a picture only moves,
+ * sizes and fills them.
  */
-import { form, NAMES, type Raw } from './cloudforms';
-import { makeSkin, type Skin } from './moonskin';
 import { css, mixRgb, type Palette, type Rgb } from './places';
 import { hash } from './sow';
 
 type Ctx = CanvasRenderingContext2D;
-/** Makes an empty canvas. Set from outside so the pictures can also be made without a browser. */
-export let blank = (w: number, h: number): HTMLCanvasElement => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-export const setBlank = (f: typeof blank): void => { blank = f; };
-
-const clamp = (v: number, a = 0, b = 1): number => (v < a ? a : v > b ? b : v);
+/** How many there are, 0..1, and how much of them is there. They are laid over the sky as one sheet, so two that overlap don't add up. */
+const FULL = 0.75;
+export const SHEET = 0.7;
+const clamp = (v: number, a = 0, b = 1): number => Math.max(a, Math.min(b, v));
 const step = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-/** A cloud in the colours of a land. */
-interface Dyed { of: Shape; key: string; el: HTMLCanvasElement }
-let tray: HTMLCanvasElement | null = null;
-/** Colours a cloud. Given the canvas it was drawn on before it uses that again, so a slow change of colour doesn't fill the memory. */
-function dye(s: Shape, shade: Rgb, light: Rgb, much: number, el = blank(s.w, s.h)): HTMLCanvasElement {
-  const c = el.getContext('2d')!;
-  if (!tray || tray.width < s.w || tray.height < s.h) tray = blank(Math.max(s.w, tray?.width ?? 0), Math.max(s.h, tray?.height ?? 0));
-  const t = tray, q = t.getContext('2d')!;
-  c.globalAlpha = 1; c.clearRect(0, 0, el.width, el.height);
-  const one = (m: HTMLCanvasElement, col: Rgb, a: number) => {
-    q.globalCompositeOperation = 'copy'; q.drawImage(m, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = css(col); q.fillRect(0, 0, t.width, t.height);
-    c.globalAlpha = a; c.drawImage(t, 0, 0, s.w, s.h, 0, 0, s.w, s.h);
-  };
-  one(s.mass, shade, 1); one(s.lit, light, much);
-  return el;
+/** `body` closes the outline, `top` is only the side the light falls on. */
+interface Form { body: Path2D; top: Path2D; tall: number }
+const N = 72;
+type Line = Array<[number, number]>;
+function trace(p: Path2D, l: Line): void {
+  p.moveTo(l[0][0], l[0][1]);
+  for (let i = 1; i < l.length - 1; i++) p.quadraticCurveTo(l[i][0], l[i][1], (l[i][0] + l[i + 1][0]) / 2, (l[i][1] + l[i + 1][1]) / 2);
+  p.lineTo(l[l.length - 1][0], l[l.length - 1][1]);
 }
+/** Where a cloud is tallest, and how it thins out to both ends. */
+const lean = (seed: number): number => 0.3 + 0.4 * hash(seed, 13);
+const taper = (x: number, at: number): number => (x < at ? step(0, at, x) : step(1, at, x));
 
-// ---- the sky they stand in
-
-/** The room decides them: `big` how large the banks are and how high they climb, `shine` how many wisps there are. */
-export interface Air { w: number; line: number; live: number; drift: number; p: Palette; moon: { x: number; y: number; r: number }; room: { big: number; shine: number } }
-
-/** A cloud without colour, as two pictures of see-through white. All views share them. */
-interface Shape { mass: HTMLCanvasElement; lit: HTMLCanvasElement; w: number; h: number }
-const shapes = new Map<string, Shape>();
-function keep(name: string, raw: Raw): void {
-  const put = (a: Raw['mass']) => { const el = blank(raw.w, raw.h), c = el.getContext('2d')!, d = c.createImageData(raw.w, raw.h); d.data.set(a); c.putImageData(d, 0, 0); return el; };
-  shapes.set(name, { w: raw.w, h: raw.h, mass: put(raw.mass), lit: put(raw.lit) });
+/** Round heads that lean on one another, higher on one side, small where the cloud runs out. */
+export function heads(seed: number, tall: number): Line {
+  const at = lean(seed), l: Array<{ x: number; r: number; y: number; h: number }> = [], out: Line = [];
+  for (let x = 0.07, i = 0; x < 0.93; i++) { const e = taper(x, at), r = 0.05 + 0.075 * e * (0.7 + 0.6 * hash(seed + i, 3)); l.push({ x: x + r * 0.8, r, y: tall * 0.5 * e ** 0.8 * (0.8 + 0.4 * hash(seed + i, 4)), h: r * (0.72 + 0.2 * hash(seed + i, 5)) }); x += r * (1.15 + 0.3 * hash(seed + i, 6)); }
+  for (let i = 0; i <= N * 2; i++) {
+    const x = i / (N * 2); let s = 0; const k = 0.0045;
+    for (const q of l) { const d = (x - q.x) / q.r; if (Math.abs(d) < 1) s += Math.exp((q.y * Math.sqrt(Math.sqrt(1 - d * d)) + q.h * Math.sqrt(1 - d * d)) / k); }
+    out.push([x, -k * Math.log(1 + s)]);
+  }
+  return out;
 }
-export const ready = (): boolean => shapes.size === NAMES.length;
-let skin: Skin | null = null;
-/** The ground of the moon, once it is there. */
-export const moonSkin = (): Skin | null => skin;
-let asked = false;
-/** Has the moon and the clouds worked out, once. Until all are there the sky has none, and then they come in softly. */
-export function askClouds(): void {
-  if (asked) return;
-  asked = true;
-  const here = () => { if (!skin) { skin = makeSkin(); setTimeout(here, 60); return; } const next = NAMES.find((n) => !shapes.has(n)); if (next) { keep(next, form(next)); setTimeout(here, 60); } };
-  try {
-    const w = new Worker(new URL('./clouds.worker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (e: MessageEvent<{ skin: Skin } | { name: string; raw: Raw }>) => { if ('skin' in e.data) skin = e.data.skin; else keep(e.data.name, e.data.raw); };
-    w.onerror = here;
-  } catch { here(); }
+function formOf(all: Line, foot: number): Form {
+  // from the first point that rises to the last, so neither end runs out into a beak
+  const from = Math.max(0, all.findIndex((q) => q[1] < -0.003) - 1), to = all.length - Math.max(0, [...all].reverse().findIndex((q) => q[1] < -0.003) - 1), top = all.slice(from, to), x0 = top[0][0], x1 = top[top.length - 1][0], w = x1 - x0;
+  const body = new Path2D(), line = new Path2D(), tall = Math.max(...top.map((q) => -q[1]));
+  trace(body, top); body.bezierCurveTo(x1, foot * 0.6, x1 - w * 0.06, foot, x1 - w * 0.2, foot); body.lineTo(x0 + w * 0.2, foot); body.bezierCurveTo(x0 + w * 0.06, foot, x0, foot * 0.6, x0, top[0][1]); body.closePath(); trace(line, top);
+  return { body, top: line, tall };
 }
-/** The same at once, for pictures made without a browser. */
-export const makeClouds = (): void => { skin ??= makeSkin(); NAMES.forEach((n) => { if (!shapes.has(n)) keep(n, form(n)); }); };
+const forms: Form[] = [];
+const formAt = (id: number): Form => (forms[id] ??= formOf(heads(id * 7 + 3, 0.15), 0.035));
+const RIM: Array<[number, number]> = [[0.03, 0], [0.32, 0.8], [0.64, 0.65], [0.97, 0]];
 
-/** The clouds of one view. They need an empty layer of their own, because the moon only lights what is there. */
-export class Clouds {
-  private readonly dyed = new Map<string, Dyed>();
+/** `clear` is the height of the title at the top, `line` what the hills stay below, `at` the colour of the air at a height. */
+export interface Air { w: number; clear: number; line: number; live: number; drift: number; p: Palette; at: (y: number) => Rgb; big: number }
 
-  private coloured(key: string, s: Shape, shade: Rgb, light: Rgb, much: number): HTMLCanvasElement {
-    const k = [shade, light].flat().map((v) => Math.round(v / 4)).join() + much, d = this.dyed.get(key);
-    if (d && d.key === k && d.of === s) return d.el;
-    const el = dye(s, shade, light, much, d?.of === s ? d.el : undefined); this.dyed.set(key, { of: s, key: k, el });
-    return el;
-  }
-
-  /** Paints the clouds of a moment on an empty layer, between the top of the picture and `line`, which the hills stay below. */
-  paint(q: Ctx, a: Air): void { this.wisps(q, a); this.banks(q, a); this.moonlight(q, a); }
-
-  /** Clouds near the moon catch its light, and thin out in front of it so its notes stay clear. */
-  private moonlight(q: Ctx, a: Air): void {
-    const { x, y, r } = a.moon, far = Math.max(a.w * 0.36, a.line * 0.75), light = mixRgb(a.p[6], a.p[1], 0.12);
-    const g = q.createRadialGradient(x, y, r, x, y, far);
-    g.addColorStop(0, css(light, 0.5)); g.addColorStop(0.35, css(light, 0.2)); g.addColorStop(1, css(light, 0));
-    q.globalCompositeOperation = 'source-atop'; q.fillStyle = g; q.fillRect(0, 0, a.w, a.line);
-    // where the sound shimmers, thin cloud round the moon turns to mother-of-pearl, as real cloud does
-    const { shine } = a.room;
-    if (shine > 0.03) {
-      const o = q.createRadialGradient(x, y, r * 2, x, y, far * 0.95), hue: Rgb[] = [[255, 226, 196], [255, 176, 178], [196, 186, 255], [150, 220, 226], [198, 240, 190], [255, 206, 170], [246, 170, 200], [180, 190, 255]];
-      hue.forEach((col, i) => o.addColorStop(i / hue.length, css(col, 0.2 * shine * (1 - 0.5 * (i / hue.length))))); o.addColorStop(1, css(hue[7], 0));
-      q.fillStyle = o; q.fillRect(0, 0, a.w, a.line);
+/** Paints the clouds of a moment, solid, on an empty layer. */
+export function clouds(c: Ctx, { w, clear, line, live, drift, p, at, big }: Air): void {
+  const slim = w < 640, edge = mixRgb(p[6], [255, 255, 255], 0.2);
+  // far ones low, small and near the colour of the air; near ones high, large and rare. A small room has only the far ones.
+  for (const [d, up, size, tone, pace, gap] of [[2, 0.84, 0.36, 0.5, 0.35, 0.56], [1, 0.6, 0.6, 0.74, 0.75, 0.95], [0, 0.3, 0.94, 0.92, 1.3, 1.5]] as const) {
+    const there = d === 0 ? step(0.22, 0.6, big + (FULL - 0.5)) : d === 1 ? step(0, 0.25, big + (FULL - 0.5) * 0.6) : 1;
+    if (there < 0.01) continue;
+    const wide = Math.max(slim ? 90 : 120, (slim ? line * 0.7 : Math.min(w * 0.4, line * 1.02)) * size * (0.8 + 0.34 * big) * (0.8 + 0.4 * FULL)) * 1.12, every = Math.max(wide * 1.18, w * gap * (1.35 - 0.7 * FULL)), off = live * pace * 1.6 + drift * 0.5 * pace;
+    for (let n = Math.floor((off - wide * 1.4) / every); n * every - off < w + wide * 0.4; n++) {
+      const f = formAt(Math.floor(hash(n, 40 + d) * 6)), k = wide * (0.76 + 0.44 * hash(n, 50 + d)), x = n * every - off + hash(n, 60 + d) * every * 0.32, y = Math.max(clear * 0.96 + k * f.tall, line * (up + 0.13 * (hash(n, 70 + d) - 0.5))), flip = hash(n, 90 + d) > 0.5;
+      const body = mixRgb(mixRgb(at(y), p[2], 0.42 * tone), p[6], 0.1 * tone), light = mixRgb(body, p[6], 0.2 + 0.1 * tone);
+      c.save(); c.globalAlpha = there; c.translate(flip ? x + k : x, y); c.scale(flip ? -k : k, k);
+      const g = c.createLinearGradient(0, -f.tall, 0, 0.03), e = c.createLinearGradient(0, 0, 1, 0);
+      g.addColorStop(0, css(mixRgb(body, light, 0.75))); g.addColorStop(0.62, css(body, 0.96)); g.addColorStop(1, css(body, 0)); c.fillStyle = g; c.fill(f.body);
+      for (const [u, m] of RIM) e.addColorStop(u, css(edge, m * (0.45 + 0.4 * tone)));
+      c.strokeStyle = e; c.lineWidth = (0.75 + 0.45 * tone) / k; c.lineJoin = 'round'; c.stroke(f.top);
+      c.restore();
     }
-    const h = q.createRadialGradient(x, y, r * 1.2, x, y, r * 5.4);
-    h.addColorStop(0, 'rgba(0,0,0,.8)'); h.addColorStop(0.5, 'rgba(0,0,0,.62)'); h.addColorStop(1, 'rgba(0,0,0,0)');
-    q.globalCompositeOperation = 'destination-out'; q.fillStyle = h; q.fillRect(x - r * 5.4, y - r * 5.4, r * 10.8, r * 10.8);
-    q.globalCompositeOperation = 'source-over';
   }
-
-  private banks(q: Ctx, a: Air): void {
-    // three depths: near ones high, large and rare; far ones low, small and pale. A small room has only the low small ones.
-    const { p, line } = a, slim = a.w < 640, { big } = a.room, grow = 0.58 + 0.6 * big;
-    for (const [d, up, tall, alpha, pace, gap] of [[2, 0.8, 0.12, 0.5, 0.35, 0.62], [1, 0.72, 0.24, 0.62, 0.75, 1.05], [0, 0.4, 0.36, 0.5, 1.35, 1.9]] as const) {
-      const there = d === 0 ? step(0.3, 0.6, big) : d === 1 ? step(0.02, 0.3, big) : 1;
-      if (there < 0.01) continue;
-      const high = Math.max(26, line * tall * grow * (slim ? 0.78 : 1)), wide = high * 3.64, every = Math.max(wide * 1.25, a.w * gap), off = a.live * pace * 1.6 + a.drift * 0.5 * pace;
-      const air = mixRgb(p[0], p[1], clamp(up) ** 1.4), shade = mixRgb(mixRgb(air, p[2], 0.42 - d * 0.1), p[0], 0.12), light = mixRgb(p[1], p[6], 0.5 - d * 0.08);
-      const n0 = Math.floor((off - wide) / every);
-      for (let n = n0; n * every - off < a.w + wide; n++) {
-        const id = Math.floor(hash(n, 40 + d) * 5), key = `b${id}`, s = shapes.get(key)!, el = this.coloured(`${key}.${d}`, s, shade, light, 0.92);
-        const k = 0.75 + 0.5 * hash(n, 50 + d), x = n * every - off + hash(n, 60 + d) * every * 0.4, y = Math.min(line * (up + 0.1 * (hash(n, 70 + d) - 0.5)), line * 0.9 - high * k * 0.28); // open sky between every cloud and the hills
-        q.globalAlpha = there * alpha * (0.7 + 0.3 * hash(n, 80 + d));
-        q.save(); q.translate(x + (wide * k) / 2, y); if (hash(n, 90 + d) > 0.5) q.scale(-1, 1);
-        q.drawImage(el, (-wide * k) / 2, -high * k * 0.72, wide * k, high * k); q.restore();
-      }
-    }
-    q.globalAlpha = 1;
-  }
-
-  private wisps(q: Ctx, a: Air): void {
-    const { p, line } = a, slim = a.w < 640, light = mixRgb(p[1], p[6], 0.55), there = step(0.03, 0.75, a.room.shine);
-    if (there < 0.01) return;
-    for (const [d, up, tall, alpha, pace] of [[1, 0.66, 0.34, 0.34, 0.6], [0, 0.34, 0.6, 0.46, 1]] as const) {
-      const high = line * tall * (slim ? 0.7 : 1), wide = high * 3.6, every = Math.max(wide * 1.05, a.w * 0.9), off = a.live * pace * 1.5 + a.drift * 0.5 * pace;
-      for (let n = Math.floor((off - wide * 1.3) / every); n * every - off < a.w + wide * 0.3; n++) {
-        const id = Math.floor(hash(n, 140 + d) * 4), key = `w${id}`, s = shapes.get(key)!, el = this.coloured(`${key}.${d}`, s, mixRgb(p[1], p[6], 0.25), light, 0.9);
-        const k = 0.8 + 0.4 * hash(n, 150 + d);
-        q.globalAlpha = there * alpha * (0.6 + 0.4 * hash(n, 180 + d));
-        q.save(); q.translate(n * every - off + (wide * k) / 2, line * (up + 0.16 * (hash(n, 170 + d) - 0.5))); q.rotate(-0.09 + 0.1 * (hash(n, 175 + d) - 0.5));
-        q.drawImage(el, (-wide * k) / 2, (-high * k) / 2, wide * k, high * k); q.restore();
-      }
-    }
-    q.globalAlpha = 1;
-  }
-
 }

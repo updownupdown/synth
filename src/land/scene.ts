@@ -5,7 +5,7 @@
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
 import type { Turn } from './score';
-import { blank } from './clouds';
+import { blank } from './canvas';
 import { groundOf } from './ground';
 import { moonOf, plainMoon } from './moon';
 import { GOLD, INK, noteMark } from './notes';

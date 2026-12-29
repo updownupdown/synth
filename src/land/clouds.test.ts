@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { form, NAMES } from './cloudforms';
+import { heads } from './clouds';
 
 describe('the clouds', () => {
-  it('are soft shapes with open sky all round them, so no edge of a picture shows', () => {
-    for (const name of NAMES) {
-      const { w, h, mass } = form(name), at = (x: number, y: number) => mass[(y * w + x) * 4 + 3];
-      let edge = 0, most = 0;
-      for (let x = 0; x < w; x++) edge = Math.max(edge, at(x, 0), at(x, h - 1));
-      for (let y = 0; y < h; y++) edge = Math.max(edge, at(0, y), at(w - 1, y));
-      for (let i = 3; i < mass.length; i += 4) if (mass[i] > most) most = mass[i];
-      expect(edge, name).toBeLessThan(12);
-      expect(most, name).toBeGreaterThan(110);
+  it('are one outline that runs from left to right, thins out to both ends and stays low', () => {
+    for (let id = 0; id < 6; id++) {
+      const l = heads(id * 7 + 3, 0.15), up = l.map((q) => -q[1]), most = Math.max(...up);
+      expect(l.every((q, i) => q.every(Number.isFinite) && (!i || q[0] > l[i - 1][0]))).toBe(true);
+      expect(Math.max(up[0], up.at(-1)!)).toBeLessThan(most / 2);
+      expect(most).toBeGreaterThan(0.08); expect(most).toBeLessThan(0.3);
     }
   });
 });
