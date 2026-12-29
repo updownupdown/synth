@@ -64,7 +64,7 @@ export function tell(voices: Voice[], key: string): { change: string; pedal: str
   const who = (v: Voice): string => (v.bass ? 'the bass' : name(v.from!));
   let does = '';
   if (moved.length === 1) does = `${who(moved[0])} ${way(moved[0], true)} to ${name(moved[0].midi)}`;
-  else if (moved.length && moved.length < 4 && new Set(moved.map((v) => way(v, false))).size === 1) does = `${list(moved.map(who))} ${way(moved[0], false)}`;
+  else if (moved.length && moved.length < 4 && new Set(moved.map((v) => way(v, false))).size === 1) { const m = [...moved].sort((a, b) => a.from! - b.from!); does = `${list(m.map(who))} ${way(m[0], false)} to ${list(m.map((v) => name(v.midi)))}`; }
   else if (moved.length) { const b = moved.find((v) => v.bass); does = b ? `the bass ${way(b, true)}, and ${COUNT[moved.length - 1]} other${moved.length > 2 ? 's move' : ' moves'}` : `${COUNT[moved.length]} notes move`; }
   else if (fresh.length && held.length) does = `${list(fresh.map((v) => name(v.midi)))} join${fresh.length > 1 ? '' : 's'}`;
   const s = !held.length && !moved.length ? '' : !held.length ? (does && !does.includes(',') && !does.includes('notes') ? `${does}, and nothing stays` : 'every note moves') : does ? `${does} while ${stay}` : `${stay}, and nothing moves`;

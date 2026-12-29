@@ -48,7 +48,7 @@ export function SpaceCard({ onClose }: { onClose: () => void }) {
       <div className="card-head"><h2>{rows[0][2]}</h2><button type="button" className="btn round ghost" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button></div>
       <p>The space this place sounds in. It stays the same until the music moves on.</p>
       <dl className="meters">{rows.map(([name, v, words]) => <div key={name}><dt>{name}</dt><dd>{words}</dd><i style={{ '--v': `${Math.round(Math.max(0.02, v) * 100)}%` } as React.CSSProperties} /></div>)}</dl>
-      <p className="about">The planet in the sky shows it: bigger for a bigger space, wider rings for a longer echo, more winking stars for more shimmer.</p>
+      <p className="about">The land shows it too. A longer echo adds more far hills, each repeating the one in front, later and fainter. Low clouds grow with the size, and thin high clouds come with shimmer.</p>
     </div>
   );
 }

@@ -14,7 +14,7 @@ the home screen, works offline and updates itself ([docs/PWA.md](docs/PWA.md)).
   melodies are not in here, and neither are their recordings.
 - **Landscape:** the land you are in, drawn by the music. Its four hills are the instruments,
   bass in front and high sounds behind, as high as they are loud. The twelve notes circle the moon, and those of the chord light up. Notes that sound lift a bird or a light.
-  The planet is the room: its size, the length of its echo (the rings) and its shimmer (the small stars around it).
+  The far country is the room: a longer echo adds more hills that repeat the ones in front, the low clouds grow with its size, and high thin clouds come with its shimmer.
 - **Worlds of your own:** copy any place, set its instruments and its room, and it joins the map where it
   sounds most at home.
 - **Harmony on screen:** chord names are built from the notes that sound, not looked up.

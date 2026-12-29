@@ -57,7 +57,7 @@ function Strip() {
 function LandHead({ card, onCard }: { card: Card; onCard: (c: Card) => void }) {
   const s = useSession(), here = s.spot(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), going = here.to >= 0 && s.playing ? placeAt(s.route.stops[here.to].x, s.route.stops[here.to].y) : null;
   return (
-    <div className="land-head">
+    <div className={`land-head ${card ? 'open' : ''}`}>
       <h1>{going && <span className="quietly">To </span>}{(going ?? p).title}</h1>
       <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}</span></p>
       <div className="land-tools">

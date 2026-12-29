@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { wayPoint } from '../journey/route';
 import { fitMap, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
 import { biomeAt, css, MOVE_SPOTS, OWN_SPOTS, paletteOf, placeAt, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
-import { marks } from '../land/overlay';
+import { marks, type Mark } from '../land/overlay';
 import { Choice } from './Bar';
 import { PATHS } from './icons';
 import { Still } from './Still';
@@ -100,6 +100,12 @@ export function MapView() {
     return all.find(free); // with no room anywhere the dot stands alone, and the list has the name
   };
 
+  // a mark for every world, and for the songs that have room: none covers a name, a stop or another mark
+  const shown = view === 'worlds' ? [] : [...marks()].sort((a, b) => Number(b.world) - Number(a.world)).reduce<Mark[]>((l, q) => {
+    const x = X(q.x), y = Y(q.y), clear = !names.some((n) => Math.abs(n.y - y) < 19 && Math.abs(n.x - x) < n.half + 11) && !l.some((o) => Math.hypot(X(o.x) - x, Y(o.y) - y) < 30) && !stops.some((o) => Math.hypot(X(o.x) - x, Y(o.y) - y) < 22);
+    return clear || (q.world && !l.some((o) => o.world && Math.hypot(X(o.x) - x, Y(o.y) - y) < 24)) ? [...l, q] : l;
+  }, []);
+
   return (
     <div ref={box} className="map">
       <canvas ref={ground} aria-hidden="true" />
@@ -107,12 +113,12 @@ export function MapView() {
         <svg width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} role="group" aria-label="Map of sounds">
           <rect width={size.w} height={size.h} fill="transparent" onClick={tapGround} />
           {view !== 'worlds' && <rect width={size.w} height={size.h} fill="rgba(22, 21, 31, .42)" pointerEvents="none" />}
-          <g className="songs" pointerEvents="none">{view === 'worlds' && SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.9} />)}</g>
+          <g className="songs" pointerEvents="none">{SONG_SPOTS.filter((q) => !shown.some((o) => o.key === q.study.id)).map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.9} />)}</g>
           <g pointerEvents="none" opacity={view === 'worlds' ? 1 : 0.35}>
             <path d={way} className="way-under" />
             <path d={way} className="way" />
           </g>
-          {view !== 'worlds' && <g className={`marks ${view}`} pointerEvents="none">{marks().map((q) => <g key={q.key} transform={`translate(${X(q.x).toFixed(1)} ${Y(q.y).toFixed(1)})`}>{view === 'instruments' ? <Who icon={q.icon} world={q.world} /> : <Space room={q.room} />}</g>)}</g>}
+          {view !== 'worlds' && <g className={`marks ${view}`} pointerEvents="none">{shown.map((q) => <g key={q.key} transform={`translate(${X(q.x).toFixed(1)} ${Y(q.y).toFixed(1)})`}>{view === 'instruments' ? <Who icon={q.icon} world={q.world} /> : <Space room={q.room} />}</g>)}</g>}
           <g className={`names ${view === 'worlds' ? '' : 'faint'}`} pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
           {s.own.map((o) => { const at = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} />{at && <text x={at[0]} y={at[1]}>{short(o.name)}</text>}</g>; })}
           {!kept && s.radius > 0 && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" />}
@@ -138,12 +144,12 @@ export function MapView() {
 }
 
 function Who({ icon, world }: { icon: keyof typeof PATHS; world: boolean }) {
-  const r = world ? 13 : 10.5, z = (r * 1.42) / 24;
+  const r = world ? 11.5 : 9, z = (r * 1.42) / 24;
   return <><circle r={r} /><path d={PATHS[icon]} transform={`scale(${z.toFixed(3)}) translate(-12 -12)`} strokeWidth={(1.35 / z).toFixed(2)} /></>;
 }
 /** A space as a small planet: as big as the room, with rings as wide as its echo is long. */
 function Space({ room }: { room: { big: number; long: number; much: number } }) {
-  const r = 2.4 + 7.6 * room.big, reach = r + 2 + 9 * room.long, on = 0.45 + 0.5 * room.much;
+  const r = 2 + 5.4 * room.big, reach = r + 1.8 + 6 * room.long, on = 0.45 + 0.5 * room.much;
   return <g transform="rotate(-17)" opacity={on}><circle r={r} />{[0, 1, 2].map((k) => reach - k * 3 > r + 1.5 && <ellipse key={k} rx={reach - k * 3} ry={(reach - k * 3) * 0.3} />)}</g>;
 }
 

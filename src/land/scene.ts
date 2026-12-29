@@ -5,6 +5,8 @@
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
 import type { Turn } from './score';
+import { paintClouds } from './clouds';
+import { echoes } from './echoes';
 import type { Star } from './orbit';
 import type { Room } from './players';
 import { css, mixRgb, paletteOf, type Palette, type Rgb } from './places';
@@ -49,7 +51,7 @@ export interface SceneView {
   stars: Star[];
   /** Where the chord changes. */
   turns?: Turn[];
-  /** The room the music sounds in, drawn as a planet. */
+  /** The room the music sounds in: its echo in the far hills, its size in the banks of cloud, its shimmer in the high wisps. */
   room?: Room;
 }
 
@@ -74,52 +76,6 @@ const halo = (c: CanvasRenderingContext2D, x: number, y: number, r: number, col:
 export function moonAt(v: Pick<SceneView, 'w' | 'px' | 'floor' | 'clear' | 'evening' | 'now'>): { x: number; y: number; r: number } {
   const line = v.floor - 26 * v.px, top = v.clear ?? 0, e = clamp(v.evening);
   return { x: v.now, y: top + (line - top) * (0.5 - 0.24 * Math.sin(Math.PI * (0.12 + 0.76 * e))), r: Math.max(4, Math.min(v.w * 0.052, (line - top) * 0.09, 26)) };
-}
-
-/** A few long thin clouds, almost still. */
-function clouds(c: CanvasRenderingContext2D, v: SceneView, p: Palette, line: number): void {
-  if (v.h < 200) return;
-  const gap = v.w < 640 ? 300 : 430, off = v.live * 1.1 + v.drift * v.speed * 0.04, n0 = Math.floor(off / gap) - 1;
-  for (let n = n0; n <= n0 + Math.ceil(v.w / gap) + 2; n++) {
-    const x = n * gap - off + hash(n, 41) * gap * 0.6, y = line * (0.3 + 0.52 * hash(n, 42)), l = gap * (0.28 + 0.4 * hash(n, 43));
-    c.fillStyle = css(mixRgb(p[1], p[6], 0.35), 0.1 + 0.08 * hash(n, 44));
-    for (const [dx, dy, k] of [[0, 0, 1], [0.24, 3.4, 0.6], [-0.2, 6, 0.4]]) { c.beginPath(); c.ellipse(x + dx * l, y + dy, l * k * 0.5, 2.6 * k + 0.6, 0, 0, TAU); c.fill(); }
-  }
-}
-
-/** From the planet outwards: where a band begins and ends, in planet radii, and how much light it holds. */
-const BANDS = [[1.24, 1.36, 0.17], [1.39, 1.58, 0.42], [1.59, 1.66, 0.26], [1.74, 1.93, 0.34], [1.96, 2.0, 0.15], [2.08, 2.2, 0.26], [2.24, 2.44, 0.2]] as const;
-/**
- * The room as a planet, faint as a daytime moon. It is as big as the room, its rings reach as far as the echo
- * is long, and small stars wink around it where the sound shimmers. Neither it nor the moon has a glow: James took it out. The far half of the rings passes behind it, the near half in front.
- */
-function planet(c: CanvasRenderingContext2D, x: number, y: number, most: number, q: Room, live: number, air: Rgb, light: Rgb): void {
-  const flat = 0.27, much = 0.62 + 0.3 * q.much, r = most * (0.24 + 0.76 * q.big), reach = 1.2 + 1.26 * q.long, thick = Math.min(1, 0.45 + 0.8 * q.long), rings = (near: boolean) => {
-    const [a, b] = near ? [0, Math.PI] : [Math.PI, TAU];
-    for (const [from, whole, lit] of BANDS) {
-      const to = Math.min(whole, reach);
-      if (to - from < 0.01) continue;
-      c.beginPath(); c.ellipse(0, 0, to * r, to * r * flat, 0, a, b); c.ellipse(0, 0, from * r, from * r * flat, 0, b, a, true); c.closePath();
-      c.fillStyle = css(light, lit * thick * (near ? 0.62 : 0.46) * much); c.fill();
-    }
-  };
-  if (q.shine > 0.02) {
-    for (let i = 0; i < 9; i++) { // sparks that come and go around it
-      const on = Math.max(0, Math.sin(live * (0.35 + 0.3 * hash(i, 71)) + i * 2.4)) ** 2 * clamp(q.shine * 1.6 - i * 0.1), a = TAU * hash(i, 72), d = r * 1.25 + most * (0.25 + 0.95 * hash(i, 73));
-      if (on > 0.03) { const sx = x + Math.cos(a) * d, sy = y + Math.sin(a) * d * 0.8; c.fillStyle = css(light, 0.8 * on); disc(c, sx, sy, 0.95); }
-    }
-  }
-  c.save(); c.translate(x, y); c.rotate(-0.3);
-  rings(false);
-  const g = c.createLinearGradient(-r, -r * 0.5, r, r * 0.6);
-  g.addColorStop(0, css(mixRgb(air, light, 0.3 * much))); g.addColorStop(0.55, css(mixRgb(air, light, 0.17 * much))); g.addColorStop(1, css(mixRgb(air, light, 0.05 * much)));
-  c.fillStyle = g; disc(c, 0, 0, r);
-  c.save(); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.clip(); // soft belts, more of them on a big one, and the shadow of the rings
-  for (const [at, wide, from] of [[-0.42, 0.13, 0], [0.5, 0.17, 0], [0.12, 0.07, 0.35], [-0.72, 0.08, 0.6]]) { const on = clamp((q.big - from) * 5 + (from ? 0 : 1)); if (!on) continue; c.fillStyle = css(light, 0.05 * much * on); c.beginPath(); c.ellipse(0, at * r, r * 1.1, wide * r, 0, 0, TAU); c.fill(); }
-  if (q.long > 0.04) { c.strokeStyle = css(air, 0.4 * much); c.lineWidth = r * 0.1; c.beginPath(); c.ellipse(0, -r * 0.2, r * 1.55, r * 1.55 * flat, 0, 0, Math.PI); c.stroke(); }
-  c.restore();
-  rings(true);
-  c.restore();
 }
 
 /** The twelve notes around the moon: those of the harmony close by with their letters, the others small and further out. */
@@ -163,19 +119,16 @@ function sky(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: number[])
     }
     c.globalAlpha = 1;
   }
-  if (v.room) {
-    // on a phone it hangs lower, clear of the chord's name
-    const slim = v.w < 640, most = Math.min(v.w * 0.085, line * 0.1), y = line * (slim ? 0.67 : 0.34), u = y / line, mid = mixRgb(p[0], p[1], 0.52);
-    planet(c, v.w - Math.max(v.w * (slim ? 0.2 : 0.16), most * 2.5), y, most, v.room, v.live, u < 0.55 ? mixRgb(p[0], mid, u / 0.55) : mixRgb(mid, p[1], (u - 0.55) / 0.45), p[6]);
-  }
-  clouds(c, v, p, line);
+  const moon = moonAt(v);
+  if (v.room && h >= 200) paintClouds(c, { w: v.w, line: line + v.px * 2, live: v.live, drift: v.drift * v.speed * 0.04, p, moon, room: v.room });
   // the moon is the harmony: full on the home chord, thinner the further it goes
-  const { x: mx, y: my, r } = moonAt(v), lit = 1 - Math.min(5, Math.max(0, v.away)) * 0.16, k = r * Math.abs(2 * lit - 1);
+  const { x: mx, y: my, r } = moon, lit = 1 - Math.min(5, Math.max(0, v.away)) * 0.16, k = r * Math.abs(2 * lit - 1);
   c.fillStyle = css(p[6], 0.14); disc(c, mx, my, r);
   c.fillStyle = css(mixRgb(p[6], [255, 255, 255], 0.25));
   c.beginPath(); c.arc(mx, my, r, -Math.PI / 2, Math.PI / 2); c.ellipse(mx, my, k, r, 0, Math.PI / 2, -Math.PI / 2, lit < 0.5); c.fill();
   if (v.stars.length) notes(c, v.stars, mx, my, r, p);
-  // hills beyond the music
+  // hills beyond the music: with a room they are its echo, in the small still pictures two plain ones
+  if (v.room) { echoes(c, { w: v.w, h, line, px: v.px, live: v.live, drift: v.drift, speed: v.speed, now: v.now, t: v.t, p, sound: (t) => (v.pitch(1, t) - 44.5 + v.pitch(2, t) - 54 + v.pitch(3, t) - 62.5) / 9 }, v.room); return; }
   for (const [q, up, lean] of [[0.16, 9.4, 0.3], [0.26, 6.4, 0.55]] as const) {
     c.beginPath(); c.moveTo(0, h);
     for (let x = 0; x <= v.w + 12; x += 12) {

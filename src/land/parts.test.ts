@@ -34,7 +34,7 @@ describe('the parts of the chords', () => {
   it('say in words what moves', () => {
     const v = (id: number, midi: number, from: number | null, stays = 1, bass = false): Voice => ({ id, midi, from, stays, bass });
     expect(tell([v(0, 36, 38, 1, true), v(1, 53, 53, 5), v(2, 60, 60, 2)], 'F minor')).toEqual({ change: 'The bass steps down to C while F and C stay.', pedal: 'F has stayed through five chords. That is a pedal point.' });
-    expect(tell([v(0, 38, 36, 1, true), v(1, 55, 53)], 'C major').change).toBe('The bass and F step up, and nothing stays.');
+    expect(tell([v(0, 38, 36, 1, true), v(1, 55, 53)], 'C major').change).toBe('The bass and F step up to D and G, and nothing stays.');
   });
   it('mark a change only where a note changes', () => {
     for (const id of ['pei', 'catherine', 'paris']) { const s = scoreOf(id); for (const t of s.turns(0, 700)) { const i = s.indexAt(t.t + 0.01); expect(s.chords[i].step.notes.map(mod).join()).not.toBe(s.chords[i - 1].step.notes.map(mod).join()); expect(t.much).toBeLessThanOrEqual(1); } }
