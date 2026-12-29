@@ -193,6 +193,9 @@ export function rests(rnd: () => number): (m: Moment, dur: number) => number | u
   };
 }
 
+/** The sixteen beats of a bar, strongest first. */
+const WEIGHT = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15];
+
 export class Conductor {
   private readonly parts = new Map<string, Part>();
   private readonly free: number[] = [];
@@ -706,7 +709,7 @@ export class Conductor {
           } else if (loose) {
             const breathe = 0.82 + 0.18 * Math.sin(p.next * 0.23 + p.slot);
             for (let i = 0; i < notes.length; i++) {
-              if (p.count % p.cycles[i] === p.offsets[i] && r() < 0.95) {
+              if (p.count % p.cycles[i] === p.offsets[i]) {
                 this.put(p, p.next + (r() - 0.5) * 0.006, notes[i], (0.68 + 0.28 * r()) * breathe, step * 1.4);
               }
             }
@@ -722,9 +725,12 @@ export class Conductor {
               const lean = 0.5 + 0.5 * Math.sin(TAU * (p.next / (26 + 40 * p.cycles[q + 2 + beat]) + p.cycles[q + 18 + beat]));
               return { m, strong: (beat % 4 === 0 ? 0.1 : beat % 2 === 0 ? 0.04 : 0) + 0.2 + 0.62 * lean * (0.4 + 0.6 * part) };
             }).sort((x, y) => y.strong - x.strong);
-            // one note carries each beat, a second joins where both lean on it; the weakest beats go first where the part is thin
+            // one note carries each beat, a second joins where both lean on it. A thin part leaves out the same weak beats in every bar:
+            // a beat that is there one time and gone the next breaks the pull
+            const carried = WEIGHT.indexOf(beat) < Math.ceil(16 * Math.min(1, 0.3 + 0.75 * l.busy));
+            now[0].strong = Math.max(0.34, now[0].strong);
             now.slice(0, 2).forEach((x, k) => {
-              if (k ? x.strong < 0.52 : x.strong < 0.2 + 0.5 * (1 - l.busy)) return;
+              if (k ? x.strong < 0.52 : !carried) return;
               this.put(p, p.next + (r() - 0.5) * 0.008, x.m, x.strong * wave * (k ? 0.85 : 1) * (0.94 + 0.12 * r()), step * 1.4);
             });
           }
