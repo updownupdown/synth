@@ -15,7 +15,7 @@ from scipy.io import wavfile
 R = 44100
 FIRST, STEP = 21, 4
 HALO = -13  # the open strings, dB under the note's first second
-KNOCK = (-22, -19, -14)  # hammer and wood, dB under the first eighth of a second: low, middle, high
+KNOCK = (-25, -23, -20)  # hammer and wood, dB under the first eighth of a second: low, middle, high
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 
 
@@ -75,6 +75,29 @@ def voice(x, m, f0):
     h = minimum_phase(10 ** (np.maximum(curve, -100) / 20))[:16384]
     h[-2000:] *= np.linspace(1, 0, 2000)
     return np.stack([convolve(c, h) for c in x])
+
+
+def clean(x, m, f0):
+    """Voicing lifts what lies between the overtones as well: the hiss of the old recording. After the strike only the
+    overtones may sound on; the hammer comes back separately in knock()."""
+    n = 16384 if m < 41 else 8192 if m < 62 else 4096
+    hop = n // 4
+    w = np.sin(np.pi * (np.arange(n) + .5) / n)
+    f = np.fft.rfftfreq(n, 1 / R)
+    k = np.maximum(np.round(f / f0), 1)
+    k = np.where(f < f0 * .6, 1, k)
+    off = np.minimum(np.abs(f - k * f0), np.abs(f - k * f0 * np.sqrt(1 + 4e-4 * np.minimum(k, 25) ** 2)))
+    near = 1.6 * R / n + .004 * k * f0
+    keep = np.clip(1 - (off - near) / (1.2 * R / n), 0, 1)
+    keep = np.where(k > 24, keep * .5, keep)
+    gate = 10 ** (-34 * (1 - keep) / 20)
+    out = np.zeros((2, x.shape[1] + 2 * n))
+    y = np.pad(x, ((0, 0), (n, n)))
+    for i in range(0, y.shape[1] - n, hop):
+        out[:, i:i + n] += np.fft.irfft(np.fft.rfft(y[:, i:i + n] * w) * gate, n) * w / 2
+    out = out[:, n:n + x.shape[1]]
+    early = np.interp(np.arange(x.shape[1]) / R, [0, .012, .05], [1, 1, 0])
+    return x * early + out * (1 - early)
 
 
 def even_ring(x, m):
@@ -143,7 +166,7 @@ def main():
         sec = float(np.interp(m, [29, 57, 89], [7.0, 6.0, 3.6]))
         x = np.pad(x, ((0, 0), (0, max(0, int(sec * R) - x.shape[1]))))[:, :int(sec * R)]
         f0 = pitch_of(x.mean(0), m)
-        y = even_ring(voice(x, m, f0), m)
+        y = even_ring(clean(voice(x, m, f0), m, f0), m)
         wet = np.stack([convolve(y.mean(0), halo[c]) for c in (0, 1)])
         wet *= np.sqrt((y[:, :R] ** 2).mean() / (wet[:, :R] ** 2).mean()) * 10 ** (HALO / 20)
         hit = knock(x, f0)
@@ -154,7 +177,7 @@ def main():
         y[:, -int(.5 * R):] *= np.linspace(1, 0, int(.5 * R)) ** 2
         tmp = os.path.join(dst, f'felt_{m}.wav')
         wavfile.write(tmp, R, (y.T * 32767).astype(np.int16))
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-map_metadata', '-1', '-c:a', 'libmp3lame', '-q:a', '5', tmp[:-3] + 'mp3'], check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-map_metadata', '-1', '-c:a', 'libmp3lame', '-q:a', '4', tmp[:-3] + 'mp3'], check=True)
         print(m, 'cents off', round(1200 * np.log2(f0 / hz(m))), os.path.getsize(tmp[:-3] + 'mp3') // 1024, 'KB')
 
 

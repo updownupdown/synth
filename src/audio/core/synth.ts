@@ -580,7 +580,7 @@ export class SynthCore {
     v.fall = Math.exp(-BLOCK / this.rate / Math.max(0.004, sec / 4.6));
   }
 
-  /** Felt settling back on the strings, far under the notes. */
+  /** Felt settling back on the strings. It has a pitch of its own, so any louder it is heard as a stray beep. */
   private damp(s: Slot, slot: number): void {
     const noises = (this.tables.get('piano') ?? []).filter((z) => z.midi === DAMPER);
     if (!noises.length) return;
@@ -588,7 +588,7 @@ export class SynthCore {
     const v = this.voices.find((c) => c.kind === K.Off);
     if (!v) return;
     const k = noises[(this.rnd() * noises.length) | 0] as StruckTable;
-    this.start({ slot, midi: 60, vel: 0.1 * Math.min(1, 0.4 + s.lift), t: 0, dur: 0.5, attack: 0.004, release: 0.12 });
+    this.start({ slot, midi: 60, vel: 0.02 * Math.min(1, 0.4 + s.lift), t: 0, dur: 0.5, attack: 0.004, release: 0.12 });
     if (v.kind !== K.Struck) return;
     v.data = k.left; v.dataR = k.right; v.pos = 1; v.tail = null;
     v.inc = (k.rate / this.rate) * (0.85 + 0.3 * this.rnd());

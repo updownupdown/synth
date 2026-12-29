@@ -293,10 +293,12 @@ export class Hand {
       if (u < -0.01 || u >= units - 0.01) continue; // another turn of the figure plays it
       const i = Math.max(0, Math.floor(u + 0.01)), t = t0 + when[i] + (when[i + 1] - when[i]) * Math.max(0, u - i) + 0.012 + 0.012 * r();
       if (t < from - 0.02) continue;
-      const dur = Math.max(0.35, n.len * c.dur), vel = (0.72 + 0.012 * (n.midi - (lo + hi) / 2)) * n.loud * (0.96 + 0.08 * r());
+      // the pedal: a note of the chord rings on under the ones that follow, a passing one is let go
+      const belongs = [c.bass, ...c.notes].some((q) => mod(n.midi - q) === 0), left = c.t + c.dur - t;
+      const dur = Math.max(0.35, belongs ? Math.min(left, h.alone ? 9 : Math.max(n.len * c.dur, 2.4)) : n.len * c.dur), vel = (0.72 + 0.012 * (n.midi - (lo + hi) / 2)) * n.loud * (0.96 + 0.08 * r());
       put(t, n.midi, vel, dur);
       // the third time of saying, the arrivals get a second voice a third or a sixth below
-      if (level >= 3 && n.rank === 0) { const m = under.filter((q) => n.midi - q >= 3 && n.midi - q <= 9 && n.midi - q !== 6).pop(); if (m) put(t + 0.01, m, vel * 0.72, dur); }
+      if ((level >= 3 || (h.alone && r() < 0.65)) && n.rank === 0) { const m = under.filter((q) => n.midi - q >= 3 && n.midi - q <= 9 && n.midi - q !== 6).pop(); if (m) put(t + 0.01, m, vel * 0.72, dur); }
     }
   }
 }
