@@ -5,7 +5,9 @@
  * Everything here is arithmetic on time, so the map, the landscape and the sound always agree on where we are.
  */
 import type { SynthParams } from '../audio/types';
-import { BOX, MAP, MOVE_SPOTS, movedSpot, nameAt, OWN_SPOTS, placeAt, SONG_SPOTS, spotOf, WORLD_SPOTS, type Point } from '../land/places';
+import { apartIn } from '../land/alike';
+import { songById } from '../audio/studies';
+import { blendAt, BOX, MAP, MOVE_SPOTS, movedSpot, nameAt, OWN_SPOTS, placeAt, SONG_SPOTS, spotOf, WORLD_SPOTS, type Point } from '../land/places';
 import { hash } from '../land/sow';
 
 export type Settings = Partial<SynthParams>;
@@ -84,16 +86,39 @@ export interface Leg {
 }
 
 
-const STAY = 150, GLIDE = 18;
-/** Where the music has strayed to at the k-th place of a stop. Every third time it is home again. */
+/** A stroll takes its time: minutes at every place, and a way there slow enough that no moment of it sounds like a change of piece. */
+const STAY = 210, GLIDE = 48;
+/** The most two places may differ in sound, by land/alike.ts, for a stroll to join them. */
+const SUITS = 0.36;
+const measured = new Map<string, number>();
+/** How unlike two spots sound, 0..1: every song at the one against every song at the other. */
+export function unlike(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const p = Object.entries(blendAt(a.x, a.y).mix), q = Object.entries(blendAt(b.x, b.y).mix), k = JSON.stringify([p, q]);
+  let v = measured.get(k);
+  if (v === undefined) {
+    const sum = (l: Array<[string, number]>) => l.reduce((s, x) => s + x[1], 0) || 1;
+    v = p.reduce((s, [i, u]) => s + q.reduce((t, [j, w]) => t + u * w * apartIn(songById(i), songById(j)), 0), 0) / (sum(p) * sum(q));
+    if (measured.size > 4000) measured.clear();
+    measured.set(k, v);
+  }
+  return v;
+}
+/** Where the music has strayed to at the k-th place of a stop. Every third time it is home again. It goes only where the
+ * sound suits home, and rather stays than cross into another kind of piece. */
 export function strayed(s: Stop, k: number): Point {
   if (k % 3 === 0 || s.stray < 10) return [s.x, s.y];
   const h = (n: number) => hash(s.seed % 9973 + k * 3.7, n);
-  // it likes to visit what has a name, and otherwise wanders
-  const known = [...SONG_SPOTS, ...MOVE_SPOTS].filter((p) => { const d = Math.hypot(p.x - s.x, p.y - s.y); return d > 9 && d <= s.stray; });
-  if (known.length && h(1) < 0.6) { const p = known[Math.floor(h(2) * known.length)]; return [p.x, p.y]; }
-  const a = h(3) * Math.PI * 2, d = s.stray * Math.sqrt(0.2 + 0.8 * h(4));
-  return [Math.round(clamp(s.x + Math.cos(a) * d, BOX.x0, BOX.x1)), Math.round(clamp(s.y + Math.sin(a) * d, BOX.y0, BOX.y1))];
+  const base = unlike(s, s); // a blend differs a little even from itself
+  const fits = (p: { x: number; y: number }): boolean => unlike(s, p) - base <= SUITS;
+  // it likes to visit what has a name, the nearest in sound first, and otherwise wanders
+  const known = [...SONG_SPOTS, ...MOVE_SPOTS].filter((p) => { const d = Math.hypot(p.x - s.x, p.y - s.y); return d > 9 && d <= s.stray && fits(p); }).sort((p, q) => unlike(s, p) - unlike(s, q));
+  if (known.length && h(1) < 0.6) { const p = known[Math.floor(h(2) ** 1.6 * known.length)]; return [p.x, p.y]; }
+  for (let n = 0; n < 8; n++) {
+    const a = h(3 + 7 * n) * Math.PI * 2, d = s.stray * Math.sqrt(0.2 + 0.8 * h(4 + 7 * n)) * (1 - 0.08 * n);
+    const x = Math.round(clamp(s.x + Math.cos(a) * d, BOX.x0, BOX.x1)), y = Math.round(clamp(s.y + Math.sin(a) * d, BOX.y0, BOX.y1));
+    if (fits({ x, y })) return [x, y];
+  }
+  return [s.x, s.y];
 }
 
 /** When a stop is reached and left. */

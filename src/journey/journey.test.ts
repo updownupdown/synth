@@ -87,7 +87,7 @@ describe('staying in one place', () => {
   it('has no end, and the music strays inside the ring and comes home again', () => {
     const q = { ...newStop(WORLD_SPOTS[2].x, WORLD_SPOTS[2].y), stray: 90 }, one = { stops: [q] }, l = legsOf(one);
     expect(lengthOf(one)).toBe(ENDLESS);
-    expect(l.length).toBeGreaterThan(30);
+    expect(l.length).toBeGreaterThan(18);
     for (const p of l) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThanOrEqual(91);
     expect(l.filter((p) => p.x === q.x && p.y === q.y).length).toBeGreaterThan(l.length / 4);
     expect(new Set(l.map((p) => `${p.x},${p.y}`)).size).toBeGreaterThan(5);
