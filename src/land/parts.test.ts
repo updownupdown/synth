@@ -33,15 +33,6 @@ describe('the parts of the chords', () => {
   it('stay in a range that never changes, so the picture need not stretch', () => {
     for (const { song } of SONG_STUDIES) for (const v of scoreOf(song.id).parts.flat()) { const [a, b] = v.bass ? RANGE.bass : RANGE.above; expect(v.midi, song.id).toBeGreaterThanOrEqual(a); expect(v.midi, song.id).toBeLessThanOrEqual(b); }
   });
-  it('lie on the ring as arcs that never cover each other, one long arc for a note that stays', () => {
-    for (const { song } of SONG_STUDIES) {
-      const s = scoreOf(song.id), last = new Map<number, number>();
-      for (const q of s.arcs) { expect(q.from, song.id).toBeGreaterThanOrEqual((last.get(q.band) ?? 0) - 1e-6); last.set(q.band, q.to); }
-      const chords = s.chords.slice(0, 30), sum = (l: Array<{ from: number; to: number }>) => l.reduce((x, q) => x + q.to - q.from, 0);
-      expect(sum(s.arcs), song.id).toBeCloseTo(s.parts.reduce((x, v, i) => x + v.length * s.chords[i].sec, 0), 0);
-      expect(chords.every((q, i) => s.arcs.filter((r) => r.from < q.at + q.sec / 2 && r.to > q.at + q.sec / 2).length === s.parts[i].length), song.id).toBe(true);
-    }
-  });
   it('are given a name where they do something, one at a time and not all the time', () => {
     const seen = new Set<string>();
     for (const { song } of SONG_STUDIES) {

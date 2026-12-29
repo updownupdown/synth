@@ -24,7 +24,7 @@ export function ChordCard({ onClose }: { onClose: () => void }) {
         <summary>More about it</summary>
         <p>{root} {kind.join(' ').toLowerCase()}, {AWAY[chord.away]}. {t.whyItSounds}</p>
         <p>In the picture a held note runs flat, and one that moves steps up or down in a brighter line. Their octaves are tidied so you can follow them.</p>
-        <p>Golden notes belong to the home chord, here and in the sky. The moon is full at home and thins as the music moves away. A small post on the hills stands where the chord will change. The faint ring across the sky carries the notes: a long arc is a note that is held.</p>
+        <p>A full golden letter is a note of the home chord, here and around the moon. An outlined one is not. The moon is full at home, and its shadow grows as the music moves away. Its light comes from above in a major chord, from below in a minor one, from the right in an open one, and from the left when the chord is tense. A small light over the hills shows where the chord will change, golden where it comes home.</p>
       </details>
     </div>
   );

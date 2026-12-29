@@ -36,8 +36,6 @@ export function homeOf(key: string): { tonic: number; home: number[]; names: str
 const STEPS: Record<string, number> = { I: 0, '♭II': 1, II: 2, '♭III': 3, III: 4, IV: 5, '♯IV': 6, V: 7, '♭VI': 8, VI: 9, '♭VII': 10, VII: 11 };
 export const awayOf = (roman: string): number => { const f = mod((STEPS[roman.toUpperCase()] ?? 0) * 7); return Math.min(f, 12 - f); };
 
-/** A note of one part for as long as it stays: `band` tells the parts apart, the bass is 0. */
-export interface Arc { band: number; from: number; to: number; home: boolean }
 export interface Turn { t: number; much: number; home: boolean }
 /** The whole evening's harmony. It never changes: another evening is another score. */
 export class Score {
@@ -64,24 +62,6 @@ export class Score {
   private voices: Voice[][] | null = null;
   /** The parts during each chord: which notes stay and which move. Worked out when somebody first looks. */
   get parts(): Voice[][] { return (this.voices ??= partsOf(this.chords)); }
-  private held: Arc[] | null = null;
-  /** The notes of the parts as stretches of time, however many chords pass meanwhile. A part keeps its band while it plays. */
-  get arcs(): Arc[] {
-    if (this.held) return this.held;
-    const out: Arc[] = [], bands = new Map<number, number>(), open = new Map<number, { arc: Arc; midi: number }>();
-    this.parts.forEach((voices, i) => {
-      const q = this.chords[i];
-      for (const id of [...bands.keys()]) if (!voices.some((v) => v.id === id)) { bands.delete(id); open.delete(id); }
-      for (const v of voices) {
-        if (!bands.has(v.id)) { let b = v.bass ? 0 : 1; const taken = new Set(bands.values()); while (!v.bass && taken.has(b)) b++; bands.set(v.id, b); }
-        const o = open.get(v.id);
-        if (o && o.midi === v.midi) { o.arc.to = q.at + q.sec; continue; }
-        const arc = { band: bands.get(v.id)!, from: q.at, to: q.at + q.sec, home: q.home.includes(mod(v.midi)) };
-        out.push(arc); open.set(v.id, { arc, midi: v.midi });
-      }
-    });
-    return (this.held = out);
-  }
   private readonly views = new Map<string, number>();
   /** How many seconds a picture of the chords shows at the place that plays at a time: a few changes, slow or quick. */
   view(t: number): number {
