@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DRY_VOICES } from '../audio/worlds';
+import { SINGLE_VOICES } from '../audio/worlds';
 import { STILL } from '../journey/route';
 import { MAX_OWN } from '../journey/session';
 import { soundAt } from '../journey/sound';
@@ -86,7 +86,7 @@ export function HomePanel({ onOwn }: { onOwn: (id: string) => void }) {
   );
 }
 
-const loudest = (x: number, y: number) => { const p = soundAt(x, y); return DRY_VOICES.map((v) => ({ v, n: p[v.key] })).sort((a, b) => b.n - a.n).slice(0, 3).filter((q) => q.n > 0.05); };
+const loudest = (x: number, y: number) => { const p = soundAt(x, y); return SINGLE_VOICES.map((v) => ({ v, n: p[v.key] })).sort((a, b) => b.n - a.n).slice(0, 3).filter((q) => q.n > 0.05); };
 
 /** What the place we are at is made of, its variations or parts, and the way to a version of one's own. */
 function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {

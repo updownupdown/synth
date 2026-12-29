@@ -272,3 +272,5 @@ select { flex: 0 1 250px; }
 @media (prefers-reduced-motion: reduce) { .puck-ring, .play.wait, .moon span { animation: none; } .sheet, .land-head, .tabs { transition: none !important; } }
 .again { display: grid; gap: 6px; font-weight: 500; }
 .again select { flex: none; width: 100%; }
+.add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.add > span { color: var(--dim); padding: 0 4px 0 2px; }

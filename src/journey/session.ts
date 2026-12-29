@@ -12,6 +12,7 @@ import { playOf } from '../land/players';
 import type { ScoredChord } from '../land/score';
 import { setPlaying } from '../pwa/updates';
 import { arrival, endless, farOf, firstRoute, legsOf, lengthOf, newStop, radiusOf, readRoute, spotAt, starts, STILL, stopAt, swapped, wander, writeRoute, type Leg, type Route, type Settings, type Spot, type Stop } from './route';
+import { shown } from '../audio/shape';
 import { soundOf, spotFor } from './sound';
 
 /** An evening of stops, from when the app still had them. */
@@ -380,11 +381,11 @@ export class Session {
     setOwn((Array.isArray(r?.list) ? r!.list : []).filter((o) => o?.id && o.mix && Object.keys(o.mix).length && Number.isFinite(o.x) && Number.isFinite(o.y)).slice(0, MAX_OWN).map((o) => ({ ...o, name: String(o.name), set: clean(o.set ?? {}) })));
     if (r && r.layout !== LAYOUT) for (const o of OWN_SPOTS) this.place(o.id);
     const old = r?.old ? null : read(OLD);
-    if (Array.isArray(old)) for (const e of old) if (e?.params && e?.name) { const set = clean(e.params as Settings), [x, y] = spotFor({ ...DEFAULT_PARAMS, ...set }); this.adopt(String(e.name), blendAt(x, y).mix, set); }
+    if (Array.isArray(old)) for (const e of old) if (e?.params && e?.name) { const set = clean(e.params as Settings), [x, y] = spotFor(shown(DEFAULT_PARAMS, set)); this.adopt(String(e.name), blendAt(x, y).mix, set); }
   }
   /** Puts a world where the map sounds most like it, so it also looks the part. */
   private place(id: string): void {
-    const o = OWN_SPOTS.find((q) => q.id === id)!, [x, y] = spotFor({ ...soundOf(o.mix), ...o.set }, id);
+    const o = OWN_SPOTS.find((q) => q.id === id)!, [x, y] = spotFor(shown(soundOf(o.mix), o.set), id);
     setOwn(OWN_SPOTS.map((q) => (q.id === id ? { ...q, x, y } : q)));
   }
   private adopt(name: string, mix: Record<string, number>, set: Settings): OwnWorld | null {
@@ -410,7 +411,7 @@ export class Session {
   /** They follow a world when it finds a new place. */
   private follow(id: string): void { const p = spotOf(`own:${id}`); if (p) for (const q of this.stopsAt(id)) { q.x = p[0]; q.y = p[1]; } }
   isHere(id: string): boolean { return this.route.stops[this.stop].at === `own:${id}`; }
-  soundOfOwn(o: OwnWorld): SynthParams { return { ...soundOf(o.mix), ...o.set }; }
+  soundOfOwn(o: OwnWorld): SynthParams { return shown(soundOf(o.mix), o.set); }
   /** One slider of a world. It is heard at once when the music is there; the map learns of it when the finger rests. */
   tune<K extends keyof SynthParams>(id: string, k: K, v: SynthParams[K]): void {
     setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, set: { ...o.set, [k]: v } } : o)));
