@@ -24,7 +24,7 @@ export function ChordCard({ onClose }: { onClose: () => void }) {
         <summary>More about it</summary>
         <p>{root} {kind.join(' ').toLowerCase()}, {AWAY[chord.away]}. {t.whyItSounds}</p>
         <p>In the picture a held note runs flat, and one that moves steps up or down in a brighter line. Their octaves are tidied so you can follow them.</p>
-        <p>Golden notes belong to the home chord, here and in the sky. The moon is full at home and thins as the music moves away. A small post on the horizon stands where the chord will change.</p>
+        <p>Golden notes belong to the home chord, here and in the sky. The moon is full at home and thins as the music moves away. A small post on the hills stands where the chord will change. The faint ring across the sky carries the notes: a long arc is a note that is held.</p>
       </details>
     </div>
   );
@@ -43,7 +43,7 @@ export function SpaceCard({ onClose }: { onClose: () => void }) {
       <div className="card-head"><h2>{rows[0][2]}</h2><button type="button" className="btn round ghost" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button></div>
       <p>The space this place sounds in. It stays the same until the music moves on.</p>
       <dl className="meters">{rows.map(([name, v, words]) => <div key={name}><dt>{name}</dt><dd>{words}</dd><i style={{ '--v': `${Math.round(Math.max(0.02, v) * 100)}%` } as React.CSSProperties} /></div>)}</dl>
-      <p className="about">The land shows it too. A longer echo adds more far hills, each repeating the one in front, later and fainter. Low clouds grow with the size, and thin high clouds come with shimmer.</p>
+      <p className="about">The sky shows it too. Low clouds grow with the size, and thin high clouds come with shimmer.</p>
     </div>
   );
 }

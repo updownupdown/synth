@@ -63,12 +63,9 @@ export function askClouds(): void {
 /** The same at once, for pictures made without a browser. */
 export const makeClouds = (): void => NAMES.forEach((n) => { if (!shapes.has(n)) keep(n, form(n)); });
 
+/** The clouds of one view. They need an empty layer of their own, because the moon only lights what is there. */
 export class Clouds {
   private readonly dyed = new Map<string, Dyed>();
-  private air: HTMLCanvasElement | null = null;
-  private made = '';
-  private at = -1e9;
-  private since = 0;
 
   private coloured(key: string, s: Shape, shade: Rgb, light: Rgb, much: number): HTMLCanvasElement {
     const k = [shade, light].flat().map((v) => Math.round(v / 4)).join() + much, d = this.dyed.get(key);
@@ -77,21 +74,8 @@ export class Clouds {
     return el;
   }
 
-  /** Paints the clouds of a moment between the top of the picture and the horizon at `line`. */
-  paint(c: Ctx, a: Air): void {
-    const fine = a.w > 900 ? 1 : 1.5, W = Math.ceil(a.w * fine), H = Math.ceil(a.line * fine), key = `${W},${H},${a.p.flat().map((v) => v | 0).join()},${a.room.big.toFixed(3)},${a.room.shine.toFixed(3)}`;
-    // they move a pixel or two in a second, so their layer is renewed ten times a second and simply shown in between
-    if (!this.air || this.made !== key || a.live - this.at > 0.1 || a.live < this.at) {
-      if (!this.air || this.air.width !== W || this.air.height !== H) this.air = blank(W, H);
-      this.made = key; this.at = a.live;
-      const q = this.air.getContext('2d')!;
-      q.setTransform(fine, 0, 0, fine, 0, 0); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1; q.clearRect(0, 0, a.w, a.line);
-      this.wisps(q, a); this.banks(q, a);
-      this.moonlight(q, a);
-    }
-    this.since ||= a.live || 0.001; // they come in over four seconds
-    c.globalAlpha = clamp((a.live - this.since) / 4); c.drawImage(this.air, 0, 0, W, H, 0, 0, a.w, a.line); c.globalAlpha = 1;
-  }
+  /** Paints the clouds of a moment on an empty layer, between the top of the picture and the horizon at `line`. */
+  paint(q: Ctx, a: Air): void { this.wisps(q, a); this.banks(q, a); this.moonlight(q, a); }
 
   /** Clouds near the moon catch its light, and thin out in front of it so its notes stay clear. */
   private moonlight(q: Ctx, a: Air): void {
@@ -115,7 +99,7 @@ export class Clouds {
   private banks(q: Ctx, a: Air): void {
     // three depths: near ones high, large and rare; far ones low, small and pale. A small room has only the low small ones.
     const { p, line } = a, slim = a.w < 640, { big } = a.room, grow = 0.58 + 0.6 * big;
-    for (const [d, up, tall, alpha, pace, gap] of [[2, 0.93, 0.13, 0.5, 0.35, 0.62], [1, 0.72, 0.24, 0.62, 0.75, 1.05], [0, 0.4, 0.36, 0.5, 1.35, 1.9]] as const) {
+    for (const [d, up, tall, alpha, pace, gap] of [[2, 0.8, 0.12, 0.5, 0.35, 0.62], [1, 0.72, 0.24, 0.62, 0.75, 1.05], [0, 0.4, 0.36, 0.5, 1.35, 1.9]] as const) {
       const there = d === 0 ? step(0.3, 0.6, big) : d === 1 ? step(0.02, 0.3, big) : 1;
       if (there < 0.01) continue;
       const high = Math.max(26, line * tall * grow * (slim ? 0.78 : 1)), wide = high * 3.64, every = Math.max(wide * 1.25, a.w * gap), off = a.live * pace * 1.6 + a.drift * 0.5 * pace;
@@ -123,7 +107,7 @@ export class Clouds {
       const n0 = Math.floor((off - wide) / every);
       for (let n = n0; n * every - off < a.w + wide; n++) {
         const id = Math.floor(hash(n, 40 + d) * 5), key = `b${id}`, s = shapes.get(key)!, el = this.coloured(`${key}.${d}`, s, shade, light, 0.92);
-        const k = 0.75 + 0.5 * hash(n, 50 + d), x = n * every - off + hash(n, 60 + d) * every * 0.4, y = line * (up - (d === 2 ? 0.09 * (1 - big) : 0) + 0.1 * (hash(n, 70 + d) - 0.5));
+        const k = 0.75 + 0.5 * hash(n, 50 + d), x = n * every - off + hash(n, 60 + d) * every * 0.4, y = Math.min(line * (up + 0.1 * (hash(n, 70 + d) - 0.5)), line * 0.9 - high * k * 0.28); // open sky between every cloud and the horizon
         q.globalAlpha = there * alpha * (0.7 + 0.3 * hash(n, 80 + d));
         q.save(); q.translate(x + (wide * k) / 2, y); if (hash(n, 90 + d) > 0.5) q.scale(-1, 1);
         q.drawImage(el, (-wide * k) / 2, -high * k * 0.72, wide * k, high * k); q.restore();
@@ -148,13 +132,4 @@ export class Clouds {
     q.globalAlpha = 1;
   }
 
-}
-
-const on = new WeakMap<object, Clouds>();
-/** Paints the clouds of a moment, once their shapes are ready. Every canvas keeps its own layer. */
-export function paintClouds(c: Ctx, a: Air): void {
-  if (!ready()) return;
-  let q = on.get(c.canvas);
-  if (!q) on.set(c.canvas, q = new Clouds());
-  q.paint(c, a);
 }

@@ -46,6 +46,8 @@ export function LandView(props: LandProps) {
     let w = 0, h = 0, dpr = 1, raf = 0, last = 0, active = performance.now(), free = 0, rest = -1, seen = -1;
     let land = s.land, view = s.clock(), trip: Trip | null = null, morph: { from: Land; moved: number; at: number } | null = null;
     let away = land.score.at(view)?.away ?? 0, evening = s.time / s.total, slip = 0, shown = '', looked = '', room = land.players.room(view);
+    let ring = 1;
+    const turnsIn = (a: number, b: number) => land.score.turns(a, b);
     const orbit = new Orbit();
     orbit.step(land.score.at(view), 9);
     let aim: number | null = null, held = false;
@@ -127,6 +129,7 @@ export function LandView(props: LandProps) {
       orbit.step(chord, dt);
       evening += (s.time / s.total - evening) * (1 - Math.exp(-dt * 2.2));
       away += ((chord?.away ?? 0) - away) * (1 - Math.exp(-dt * 3.2));
+      ring += ((trip?.cut || morph ? 0 : 1) - ring) * (1 - Math.exp(-dt * (trip?.cut || morph ? 9 : 1.6))); // it fades while the harmonies around us are others
       const next = land.players.room(here), near = 1 - Math.exp(-dt * 1.4);
       room = { big: room.big + (next.big - room.big) * near, long: room.long + (next.long - room.long) * near, shine: room.shine + (next.shine - room.shine) * near, much: room.much + (next.much - room.much) * near };
       const k = morph ? Math.min(1, (now - morph.at) / 1300) : 1, look = morph && k < 1 ? new Morph(morph.from, land, morph.moved, ease(k)) : cut ?? still(land);
@@ -134,7 +137,7 @@ export function LandView(props: LandProps) {
       const v: SceneView = {
         w, h: free, now: bar, t: view, drift: view - slip, live: now / 1000, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: look.pitch, biome: look.biome, seen: (x, y) => look.seen(x, y),
         away, evening, room, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, here - s.struck) * 0.8), stars: live.current.notes ? orbit.stars : [],
-        turns: live.current.notes && !cut ? land.score.turns(view - bar / speed, view + (w - bar) / speed) : [],
+        turns: live.current.notes && !cut ? turnsIn : undefined, arcs: land.score.arcs, ring, land: trip || morph || sliding ? undefined : land, dpr,
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintScene(c, v);
