@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blend, Conductor, momentOf, perform, pickChord, type Command, type Moment, type PlannedChord } from './core/conductor';
-import { FAMILY, HELD, type Instrument, type Layer, type Note } from './core/model';
+import { FAMILY, HELD, KIND, type Instrument, type Layer, type Note } from './core/model';
 import { BLOCK, SLOTS, SynthCore } from './core/synth';
 import { buildInstrument, DAMPER, filesFor, heldFromClip, madeHeld, struckFromClip, TABLE_SIZE } from './core/tables';
 import { Director } from './director';
@@ -9,11 +9,11 @@ import { writeEvening } from './evening';
 import { keyName, nameChord, notesOfSymbol } from './naming';
 import { DEFAULT_PARAMS } from './params';
 import { finishAt, Route, tidyMix, TURN, type RouteStop } from './route';
-import { paramsOf, rekey, reshape, VOICE_KEYS } from './shape';
+import { paramsOf, rekey, reshape, shown, SINGLE_KEYS, VOICE_KEYS, written } from './shape';
 import songText from './songs.json?raw';
 import { currentMix, SONG_STUDIES, songById } from './studies';
 import { explainChordTheory, getChordVisualSpec } from './theory';
-import { WORLDS } from './worlds';
+import { SINGLE_VOICES, WORLDS } from './worlds';
 
 const RATE = 24000;
 const BUNDLED = new Set(Object.keys(import.meta.glob('/public/samples/*.mp3')).map((f) => f.split('/').pop()));
@@ -216,6 +216,42 @@ describe('sliders', () => {
     expect(off.layers.some((l) => FAMILY[l.inst] === 'droneMix')).toBe(false);
     const on = reshape(m, p, { malletMix: 0.7 });
     expect(on.layers.some((l) => l.inst === 'pan')).toBe(true);
+  });
+  it('has one slider for each instrument, and older worlds still move whole families', () => {
+    expect(new Set(SINGLE_VOICES.map((v) => v.key))).toEqual(new Set(SINGLE_KEYS));
+    for (const k of SINGLE_KEYS) {
+      const on = reshape(m, p, { [k]: 0.7 });
+      expect(on.layers.some((l) => KIND[l.inst] === k), k).toBe(true);
+      if (p[k] < 0.8) expect(paramsOf(on, DEFAULT_PARAMS)[k], k).toBeCloseTo(0.7, 1); // the loudest one sets the scale
+      expect(reshape(m, p, { [k]: 0 }).layers.some((l) => KIND[l.inst] === k && l.inst !== 'air'), k).toBe(false);
+    }
+    // the family goes first, the single instrument lands where its slider says, and the rest stay with the family
+    for (const id of ['atomos', 'moiety-caves', 'all-farewells', 'taco-de-macque']) {
+      const n = momentOf(songById(id), 0), q = paramsOf(n, DEFAULT_PARAMS), t = { subMix: 0.6, droneMix: 0.7, reedMix: 0.5 };
+      const now = shown(q, t), seen = paramsOf(reshape(n, q, t), DEFAULT_PARAMS), lift = Math.max(...SINGLE_KEYS.map((k) => now[k])) - Math.max(...SINGLE_KEYS.map((k) => seen[k]));
+      for (const k of SINGLE_KEYS) if (now[k] > 0.1 && seen[k] > 0.1) expect(Math.abs(now[k] - seen[k] - lift), `${id} ${k}`).toBeLessThan(0.03);
+    }
+  });
+  it('gives one stop its own mode and its own way of moving, in what is written too', () => {
+    for (const { song } of SONG_STUDIES) for (let i = 0; i < song.scenes.length; i++) {
+      const n = momentOf(song, i), q = paramsOf(n, DEFAULT_PARAMS), h = n.harmony;
+      expect(reshape(n, q, { mode: 'song', walk: 'song' }).harmony.chords).toEqual(h.chords);
+      const dark = reshape(n, q, { mode: 'phrygian' }).harmony;
+      expect(dark.scale).toEqual([0, 1, 3, 5, 7, 8, 10]);
+      dark.chords.forEach((c) => { for (const k of [c.bass, ...c.notes]) expect(dark.scale).toContain(mod(k)); expect(c.notes.length).toBeGreaterThan(0); });
+      const slow = reshape(n, q, { walk: 'slow' }).harmony;
+      for (const c of slow.chords) expect(c.sec ?? slow.hold[0]).toBeGreaterThanOrEqual(9);
+      const low = reshape(n, q, { walk: 'pedal' });
+      expect(new Set(low.harmony.chords.map((c) => c.bass))).toEqual(new Set([0]));
+      expect(low.layers.some((l) => l.role === 'bass' || l.role === 'hand'), song.id).toBe(true);
+      low.harmony.chords.forEach((c, j) => { for (const k of h.chords[j].notes) expect(c.notes).toContain(k); });
+    }
+    const stops = [{ mix: { pei: 1 }, minutes: 6, seed: 5 }, { mix: { pei: 1 }, minutes: 6, seed: 6, with: { mode: 'major' as const, walk: 'pedal' as const } }], r = new Route(stops);
+    const all = writeEvening(r, written(stops)), plain = writeEvening(r, (n) => n), turn = r.span(1).arrive;
+    expect(all.filter((c) => c.t < turn - 60)).toEqual(plain.filter((c) => c.t < turn - 60));
+    const late = all.filter((c) => c.t > turn + 1);
+    expect(new Set(late.map((c) => c.bass))).toEqual(new Set([late[0].tonic]));
+    expect(late[0].scale.map((n) => mod(n - late[0].tonic)).sort((a, b) => a - b)).toEqual([0, 2, 4, 5, 7, 9, 11]);
   });
   it('moves music to another mode without leaving notes behind', () => {
     const scale = [0, 1, 3, 5, 7, 8, 10];

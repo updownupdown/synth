@@ -234,6 +234,14 @@ export const FAMILY: Record<Instrument, VoiceKey> = {
   drum: 'percMix', air: 'percMix',
 };
 
+/** The same, one slider for each instrument, for worlds of the listener's own. */
+export const KIND: Record<Instrument, VoiceKey> = {
+  ...FAMILY, strings: 'stringMix', violins: 'stringMix', horn: 'hornMix',
+  bar: 'metalMix', glock: 'metalMix', chime: 'metalMix', bowed: 'metalMix', glass: 'glassMix',
+  choir: 'voiceMix', saw: 'synthMix', hollow: 'synthMix', warm: 'synthMix', synth: 'synthMix',
+  organ: 'organMix', reed: 'reedMix', sub: 'bassMix',
+};
+
 export const HELD: ReadonlySet<Instrument> = new Set<Instrument>([
   'strings', 'violins', 'horn', 'organ', 'reed', 'clarinet', 'glass', 'bowed', 'choir', 'saw', 'hollow', 'warm', 'synth',
 ]);

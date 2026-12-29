@@ -16,7 +16,7 @@ import processorUrl from './live/processor.ts?worker&url';
 import { DEFAULT_PARAMS } from './params';
 import { finishAt, Route, type Mix, type RoutePlace, type RouteStop } from './route';
 import type { SampleBankState } from './samples';
-import { MOOD_SCALE, paramsOf, rekey, reshape, VOICE_KEYS, type Touched } from './shape';
+import { harmonic, MOOD_SCALE, paramsOf, rekey, reshape, shown, written, VOICE_KEYS, type Touched } from './shape';
 import { songById, studyOf } from './studies';
 import type { PlannedChordStep, SessionArcChapter, SessionScope, SynthParams, VoiceKey, ScaleKey } from './types';
 
@@ -163,7 +163,7 @@ export class SynthEngine {
   /** Recomputes what the sliders show. */
   private settle(): Moment {
     const m = this.target();
-    this.params = { ...this.natural, ...this.inForce };
+    this.params = shown(this.natural, this.inForce);
     this.current = m;
     return m;
   }
@@ -253,14 +253,12 @@ export class SynthEngine {
     const r = this.route;
     if (!r) return [];
     // only what may change the harmonies: not levels, not the room
-    const pace = r.stops.map((s) => s.with?.pace ?? this.touched.pace ?? 0);
-    const mark = JSON.stringify([r.stops.map((s, i) => [r.seedOf(i), s.mix, s.minutes, s.cross]), r.scenes, pace, this.keyLock, this.params.toneMood, this.extra]);
+    const ask = r.stops.map((s) => harmonic({ ...this.touched, ...s.with }));
+    const mark = JSON.stringify([r.stops.map((s, i) => [r.seedOf(i), s.mix, s.minutes, s.cross]), r.scenes, ask, this.keyLock, this.params.toneMood, this.extra]);
     if (mark === this.writtenFor) return this.written;
     this.writtenFor = mark;
-    this.written = writeEvening(r, (m, i) => {
-      const cast = this.recast(m);
-      return pace[i] ? reshape(cast, paramsOf(cast, this.params), { pace: pace[i] }) : cast;
-    }, this.extra);
+    const shape = written(r.stops, this.touched);
+    this.written = writeEvening(r, (m, i) => shape(this.recast(m), i), this.extra);
     this.evening = { version: this.evening.version + 1, chords: this.written.map((c, i) => ({ id: c.tag, at: c.t, sec: c.dur, step: describeChord(c, i ? this.written[i - 1] : null) })) };
     return this.written;
   }

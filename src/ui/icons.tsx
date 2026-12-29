@@ -40,7 +40,7 @@ export const INSTRUMENT_ICON: Record<Instrument, IconName> = {
   piano: 'piano', pan: 'pan', marimba: 'wood', wood: 'wood', bar: 'bar', glock: 'bar', chime: 'chime', guitar: 'guitar', harp: 'harp', log: 'log', sub: 'sub', drum: 'drum', air: 'air',
 };
 /** The picture of each slider of a world of one's own. */
-export const VOICE_ICON: Record<VoiceKey, IconName> = { droneMix: 'strings', pianoMix: 'piano', malletMix: 'pan', xyloMix: 'wood', bellMix: 'bar', choirMix: 'choir', clarinetMix: 'clarinet', pluckMix: 'guitar', subMix: 'reed', percMix: 'drum' };
+export const VOICE_ICON: Record<VoiceKey, IconName> = { droneMix: 'strings', pianoMix: 'piano', malletMix: 'pan', xyloMix: 'wood', bellMix: 'bar', choirMix: 'choir', clarinetMix: 'clarinet', pluckMix: 'guitar', subMix: 'reed', percMix: 'drum', stringMix: 'strings', hornMix: 'horn', metalMix: 'bar', glassMix: 'glass', voiceMix: 'choir', synthMix: 'synth', organMix: 'organ', reedMix: 'reed', bassMix: 'sub' };
 
 export function Icon({ name, size = 22, fill = false }: { name: IconName; size?: number; fill?: boolean }) {
   return (

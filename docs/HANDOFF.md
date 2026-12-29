@@ -30,6 +30,7 @@ All of it is on `SynthEngine` (`src/audio/engine.ts`).
 | `getPlace()` | `{ stop, sec, crossing, time, mix }` at this instant, cheap enough for every frame. `EngineStateInfo.place` has it at each change. |
 | `getRoute()` | The stops, with slider changes made there. |
 | `setParams(p, 'everywhere' or 'here')` | A slider move for the whole journey (default) or for the stop we are at. `resetParams` undoes either. |
+| `with: { mode, walk }` | Chord mood and chord movement of one stop (types.ts). Single instruments: `SINGLE_VOICES`; where the sliders stand: `shown()` in shape.ts. |
 | `setKey(key, 'stay' or 'auto')` | Fixes the key, keeps the one sounding, or follows the music. |
 | `onNotes(notes)` | Each pitched note or drum hit up to half a second before it sounds: `at` (performance.now), `midi`, `sec`, `vel`, `inst`, `role`, `id` of its layer, `loud`. Nothing while the page is hidden. |
 | `getSounding()` | The notes held or ringing now, lowest first. For the bar at "now". |

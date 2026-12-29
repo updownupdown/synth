@@ -242,3 +242,8 @@ None of them hears. James does.
 - **Patterns** (`hand.ts`). The figure used to be drawn once and kept for the whole song. Now one thing about it changes at a time and it comes home with the chords; it keeps its pace under a short chord instead of rushing. `tools/sound/again.py` measures how much comes back within a minute: Ballade 71% to 52%, For Steven 29 to 17, Taco 35 to 25.
 - **Drums** with a `tone` are a skin struck by hand. The noise of the old drum rang on for a quarter of a second, a real slap is over in 60 ms.
 - **Wandering** keeps home's key and visits only places that `land/alike.ts` finds close.
+
+### Builds 81 and 82 (Dec 29)
+
+- **Held notes under changing chords only where the record has them.** All Farewells had come to stand on one bass note 70% of the time (record about a third). It goes round its four basses again. Share of chord changes over a low note that stays, record / Dec 28 before the change / now: All Farewells 28 / 26 / 7%, Our Lord Debussy 13 / 37 / 23%, Sometimes 6 / 28 / 1%, Ballade 22 / 31 / 45%. `tools/sound/pedal.py` measures sound, `held-bass.ts` counts the written harmonies.
+- **Worlds of the listener's own.** `KIND` gives every instrument its own slider (`SINGLE_VOICES` in worlds.ts). `FAMILY` and the old family sliders stay for worlds saved earlier, which sound exactly as before (20,000 random ones compared). `mode` recolours a stop's chords, `walk` slows them or puts them over one low note. Both are 'song' unless somebody picks something else.

@@ -30,9 +30,26 @@ export type VoiceKey =
   | 'clarinetMix'
   | 'pluckMix'
   | 'subMix'
-  | 'percMix';
+  | 'percMix'
+  // one instrument each: what a world of the listener's own is made with
+  | 'stringMix'
+  | 'hornMix'
+  | 'metalMix'
+  | 'glassMix'
+  | 'voiceMix'
+  | 'synthMix'
+  | 'organMix'
+  | 'reedMix'
+  | 'bassMix';
+
+/** The colour of the harmony: 'song' leaves the chords as they are, the others move them into that mode. */
+export type ChordMode = 'song' | 'major' | 'lydian' | 'mixolydian' | 'dorian' | 'minor' | 'phrygian';
+/** How the chords move: as in the song, about 12 seconds each, or changing over one low note that stays. */
+export type ChordWalk = 'song' | 'slow' | 'pedal';
 
 export interface SynthParams {
+  // Families of instruments. Worlds saved before Dec 29 hold droneMix, bellMix, choirMix and
+  // subMix; they move the whole family, as they always did. New worlds use the single ones below.
   // 10 Transparent Color-Coded Instrument Voices (0..1)
   /** Bowed Chamber Strings (Cello, Viola, High Violins & Bowed Tremolo). */
   droneMix: number;
@@ -54,6 +71,15 @@ export interface SynthParams {
   subMix: number;
   /** Synthesized Deep Cavern Percussion & Membrane Drums (Riven). */
   percMix: number;
+  stringMix: number;
+  hornMix: number;
+  metalMix: number;
+  glassMix: number;
+  voiceMix: number;
+  synthMix: number;
+  organMix: number;
+  reedMix: number;
+  bassMix: number;
   /** Room Air / Tape Floor (0..1). */
   airMix: number;
 
@@ -84,6 +110,8 @@ export interface SynthParams {
   warmth: number;
 
   // Harmony, Tone & Evolution
+  mode: ChordMode;
+  walk: ChordWalk;
   toneMood: ToneMood;
   scaleKey: ScaleKey;
   /** When true the key follows the music; when false it stays where it is. */

@@ -30,6 +30,25 @@ export const DRY_VOICES: DryVoiceMeta[] = [
   { key: 'percMix', label: 'Deep Percussion', short: 'Deep Perc', color: '#87c49a', hint: 'Synthesized resonant cavern drums & low tom' },
 ];
 
+/** One slider for each instrument, for a world of the listener's own. Goes with SINGLE_KEYS and shown() in shape.ts. */
+export const SINGLE_VOICES: DryVoiceMeta[] = [
+  { key: 'pianoMix', label: 'Felt piano', short: 'Piano', color: '#e6d5b8', hint: 'A close, soft upright piano' },
+  { key: 'stringMix', label: 'Strings', short: 'Strings', color: '#d6b376', hint: 'Cello, viola and violins, bowed' },
+  { key: 'hornMix', label: 'Horn', short: 'Horn', color: '#d9a35f', hint: 'A soft, held horn' },
+  { key: 'clarinetMix', label: 'Clarinet', short: 'Clarinet', color: '#7ab8b2', hint: 'Breathy held notes' },
+  { key: 'voiceMix', label: 'Choir', short: 'Choir', color: '#b49cd9', hint: 'Voices singing one vowel' },
+  { key: 'organMix', label: 'Organ', short: 'Organ', color: '#8c9fc4', hint: 'Pipes that hold the chord' },
+  { key: 'reedMix', label: 'Harmonium', short: 'Harmonium', color: '#a58fb0', hint: 'Reeds pumped by a bellows' },
+  { key: 'glassMix', label: 'Glass', short: 'Glass', color: '#9fd4e6', hint: 'Rubbed glasses, high and still' },
+  { key: 'metalMix', label: 'Metal bars and bells', short: 'Metal bars', color: '#a8b9d9', hint: 'Bars, bells and chimes' },
+  { key: 'malletMix', label: 'Steelpan', short: 'Steelpan', color: '#7fc8d6', hint: 'A soft steelpan pattern' },
+  { key: 'xyloMix', label: 'Xylophone', short: 'Xylophone', color: '#c79b6b', hint: 'Dry, hollow wood' },
+  { key: 'pluckMix', label: 'Guitar and harp', short: 'Guitar', color: '#d99270', hint: 'Plucked strings' },
+  { key: 'synthMix', label: 'Synth', short: 'Synth', color: '#c08fb8', hint: 'Warm, plain synth notes' },
+  { key: 'bassMix', label: 'Deep bass', short: 'Deep bass', color: '#7d8fb8', hint: 'A low note under everything' },
+  { key: 'percMix', label: 'Drums', short: 'Drums', color: '#87c49a', hint: 'Deep, sparse drums' },
+];
+
 export interface ToneMoodSpec {
   id: ToneMood;
   label: string;
