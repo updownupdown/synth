@@ -33,12 +33,14 @@ def look(path, w):
         for i in range(20, len(e)):
             if e[i] > -26:
                 up[(i + 28) % 12] = max(up[(i + 28) % 12], 26 + e[i])
-        rows.append((None if low is None else (low + 28) % 12, up / (np.linalg.norm(up) + 1e-9)))
+        rows.append((None if low is None else (low + 28) % 12, up))
     moved = kept = 0
     for (a, u), (b, v) in zip(rows, rows[1:]):
         if a is None or b is None:
             continue
-        if a != b or u @ v < 0.86:
+        # a note clearly there on one side and gone on the other. Likeness of the whole picture would call it a
+        # change whenever nothing but overtones of the bass is left
+        if a != b or (((u > 11) & (v < 3)) | ((v > 11) & (u < 3))).any():
             moved += 1
             kept += a == b
     return moved, kept, len(rows)

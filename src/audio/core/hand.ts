@@ -244,6 +244,7 @@ export class Hand {
         if (left.length) own.set(`${band}:${at}`, near(left, lo + at * (hi - lo)));
       }
     }
+    const heard = new Map<number, number>();
     const scrap = end - t0 < 0.4 * sec && t0 - c.t > 0.05; // too little is left for another round: the last one rings
     for (const f of this.fingers) {
       if (scrap || t0 + when[f.slot * sub] > end - 0.09) continue;
@@ -267,14 +268,17 @@ export class Hand {
         const have = struck.get(f.slot) ?? [], mine = own.get(`${f.band}:${f.at}`);
         const pool = ladder(tones, Math.max(48, lo), hi).filter((q) => have.every((o) => Math.abs(o - q) > 2 && Math.abs(o - q) !== 13));
         if (!pool.length) continue;
-        m = mine ?? near(pool, Math.max(48, lo) + f.at * (hi - Math.max(48, lo)));
+        // every note of the chord gets its turn before one comes back, or a plain chord may never show whether it is major or minor
+        const aim = Math.max(48, lo) + f.at * (hi - Math.max(48, lo)), cost = (q: number) => Math.abs(q - aim) + 3.5 * (heard.get(mod(q)) ?? 0);
+        m = mine ?? pool.reduce((a, b) => (cost(b) < cost(a) ? b : a));
       }
       const t = t0 + when[f.slot * sub] + (f.bass ? 0 : 0.008 + 0.014 * r());
       struck.set(f.slot, [...(struck.get(f.slot) ?? []), m]);
+      heard.set(mod(m), (heard.get(mod(m)) ?? 0) + (f.band === 0 ? 0.5 : 1));
       if (t < from - 0.02) continue;
       const vel = f.vel * arc * (quiet ? 0.86 : 1) * (0.92 + 0.16 * r()), dur = Math.max(0.3, Math.min(end - t, f.band === 0 ? sec * 1.05 : sec));
       put(t, m, m < 50 && h.soft ? vel * Math.pow(10, -h.soft / 28) : vel, dur);
-      if (f.twin && m + 12 <= reach.hi + 5) put(t + 0.012, m + 12, vel * 0.8, dur);
+      if (f.twin && m + 12 <= reach.hi + 5 && !struck.get(f.slot)!.includes(m + 12)) put(t + 0.012, m + 12, vel * 0.8, dur);
     }
     if (h.tune && sung) this.voice(h, c, sung, t0, sec, when, from, put);
     else if (h.tune) {
