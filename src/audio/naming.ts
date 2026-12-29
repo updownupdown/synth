@@ -18,17 +18,26 @@ export function usesSharps(tonic: number, scale: number[]): boolean {
   return fifths < 6 || (fifths === 6 && tonic === 6);
 }
 
-export const pitchName = (pc: number, sharps: boolean): string => (sharps ? SHARP : FLAT)[mod(pc)];
+const FIFTHS = [0, 7, 2, 9, 4, -1, 6, 1, 8, 3, 10, 5]; // where the plain and the sharp names lie on the line of fifths
+/**
+ * The names of the twelve notes in a key, given its home note: the ones nearest to it, so B♭ and not A♯ in G Mixolydian,
+ * F♯ and not G♭ in C. White keys keep their plain names. A note has one name for as long as the key lasts.
+ */
+export function namesAround(home: string): string[] {
+  const flat = home.includes('♭'), at = FIFTHS[(flat ? FLAT : SHARP).indexOf(home)] - (flat ? 12 : 0);
+  return SHARP.map((name, pc) => (name.length > 1 && FIFTHS[pc] - at > 6 ? FLAT[pc] : name));
+}
+export const namesIn = (tonic: number, scale: number[]): string[] => namesAround((usesSharps(tonic, scale) ? SHARP : FLAT)[mod(tonic)]);
 
 export function keyName(tonic: number, scale: number[]): string {
   const rel = scale.map((s) => mod(s - tonic)).sort((a, b) => a - b).join();
   const mode = MODES.find((m) => m[1].join() === rel)?.[0] ?? '';
-  return `${pitchName(tonic, usesSharps(tonic, scale))} ${mode}`.trim();
+  return `${namesIn(tonic, scale)[mod(tonic)]} ${mode}`.trim();
 }
 
 interface Reading { symbol: string; cost: number; root: number }
 
-function read(root: number, bass: number, pcs: number[], sharps: boolean): Reading {
+function read(root: number, bass: number, pcs: number[], names: string[]): Reading {
   const has = (i: number) => pcs.includes(mod(root + i));
   let cost = root === bass ? 0 : 2.6;
   const extra: string[] = [];
@@ -52,7 +61,7 @@ function read(root: number, bass: number, pcs: number[], sharps: boolean): Readi
   if (!third) {
     cost += has(7) ? 1.2 : 3.2;
     if (four) { s = 'sus4'; four = false; } else if (nine) { s = 'sus2'; nine = false; } else if (!seventh && !six && !extra.length) {
-      return { symbol: `${pitchName(root, sharps)}5${root === bass ? '' : `/${pitchName(bass, sharps)}`}`, cost: cost + (has(7) ? 0 : 1), root };
+      return { symbol: `${names[root]}5${root === bass ? '' : `/${names[bass]}`}`, cost: cost + (has(7) ? 0 : 1), root };
     } else { s = 'no3'; cost += 4; }
     const core = seventh === 'maj7' ? 'maj7' : seventh;
     s = s === 'no3' ? `${core || (six ? '6' : '')}(no3)` : `${core || (six ? '6' : '')}${s}`;
@@ -86,15 +95,15 @@ function read(root: number, bass: number, pcs: number[], sharps: boolean): Readi
   if (four) { extra.push(seventh ? '11' : 'add4'); cost += third === 'M' ? 1.6 : 0.4; }
   cost += extra.length * 0.7;
   const tail = extra.length ? `(${extra.join(',')})` : '';
-  return { symbol: `${pitchName(root, sharps)}${s}${tail}${root === bass ? '' : `/${pitchName(bass, sharps)}`}`, cost, root };
+  return { symbol: `${names[root]}${s}${tail}${root === bass ? '' : `/${names[bass]}`}`, cost, root };
 }
 
 /** Names the harmony of a bass note and the pitch classes above it. */
-export function nameChord(bass: number, notes: number[], sharps = false): { symbol: string; root: number } {
+export function nameChord(bass: number, notes: number[], names = FLAT): { symbol: string; root: number } {
   const pcs = [...new Set([bass, ...notes].map(mod))];
   let best: Reading | null = null;
   for (const r of pcs) {
-    const q = read(r, mod(bass), pcs, sharps);
+    const q = read(r, mod(bass), pcs, names);
     if (!best || q.cost < best.cost - 1e-9) best = q;
   }
   return { symbol: best!.symbol, root: best!.root };

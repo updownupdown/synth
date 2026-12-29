@@ -23,8 +23,8 @@ export function ChordCard({ onClose }: { onClose: () => void }) {
       <details>
         <summary>More about it</summary>
         <p>{root} {kind.join(' ').toLowerCase()}, {AWAY[chord.away]}. {t.whyItSounds}</p>
-        <p>In the picture a held note runs flat, and one that moves turns gold. Their octaves are tidied so you can follow them.</p>
-        <p>In the sky, golden notes belong to the home chord. The moon is full at home and thins as the music moves away. A small post on the horizon stands where the chord will change.</p>
+        <p>In the picture a held note runs flat, and one that moves steps up or down in a brighter line. Their octaves are tidied so you can follow them.</p>
+        <p>Golden notes belong to the home chord, here and in the sky. The moon is full at home and thins as the music moves away. A small post on the horizon stands where the chord will change.</p>
       </details>
     </div>
   );

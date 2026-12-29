@@ -2,9 +2,8 @@
  * Names for what the harmony does, at the moments where it plainly does it. They only describe: nothing here
  * reaches the music. One at a time, the rarer one first, and nothing where nothing stands out.
  */
-import { pitchName } from '../audio/naming';
 import type { Voice } from './parts';
-import { keyHasSharps, type ScoredChord } from './score';
+import type { ScoredChord } from './score';
 
 /** A term and what it means here, in one short sentence. */
 export interface Idea { term: string; says: string }
@@ -21,7 +20,7 @@ const isStep = (v: Voice): boolean => v.from !== null && v.from !== v.midi && Ma
 function ideaAt(chords: ScoredChord[], parts: Voice[][], i: number): Idea | null {
   const q = chords[i], was = chords[i - 1], now = parts[i];
   if (!q || !was || was.key !== q.key || same(q, was)) return null;
-  const name = (n: number) => pitchName(mod(n), keyHasSharps(q.key)), root = rootOf(q.symbol), low = now.find((v) => v.bass)!, above = now.filter((v) => !v.bass), moved = above.filter((v) => v.from !== null && v.from !== v.midi);
+  const name = (n: number) => q.names[mod(n)], root = rootOf(q.symbol), low = now.find((v) => v.bass)!, above = now.filter((v) => !v.bass), moved = above.filter((v) => v.from !== null && v.from !== v.midi);
 
   // a note that kept the third away gives way to it, over the same root
   if (rootOf(was.symbol) === root && !has(was, root + 3) && !has(was, root + 4)) {

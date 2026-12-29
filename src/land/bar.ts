@@ -3,7 +3,7 @@ import { PATHS } from '../ui/icons';
 import type { Players } from './players';
 import { edgeOf, heightOf, type SceneView } from './scene';
 
-const INK = ['#d3e4dc', '#f6f0e4', '#f6f0e4', '#ffd88f'];
+const INK = ['#d3e4dc', '#f6f0e4', '#f6f0e4', '#e3d9f3']; // none is gold: gold is the home chord
 const shapes = new Map<string, Path2D>();
 const shape = (name: keyof typeof PATHS): Path2D => { let p = shapes.get(name); if (!p) shapes.set(name, p = new Path2D(PATHS[name])); return p; };
 

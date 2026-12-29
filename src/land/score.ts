@@ -1,4 +1,5 @@
 /** The harmonies of an evening laid out in time, each with its distance from home. */
+import { namesAround } from '../audio/naming';
 import type { PlannedChordStep } from '../audio/types';
 import { ideasOf, type Told } from './ideas';
 import { partsOf, type Voice } from './parts';
@@ -21,22 +22,15 @@ export interface ScoredChord {
   /** The home note of the key, and the three notes of its home chord. */
   tonic: number;
   home: number[];
+  /** What each of the twelve notes is called in this key. Everything on the screen takes its names from here. */
+  names: string[];
 }
 
 const mod = (n: number): number => ((n % 12) + 12) % 12;
-const PARENT: Record<string, number> = { major: 0, minor: 3, Dorian: 10, Lydian: 7, Mixolydian: 5, Phrygian: 8, 'harmonic minor': 3 };
-/** Whether a key such as "E minor" is written with sharps. Matches usesSharps in naming.ts. */
-export function keyHasSharps(key: string): boolean {
-  const [note, ...mode] = key.split(' ');
-  if (note.includes('♯')) return true;
-  if (note.includes('♭')) return false;
-  return mod((mod('C.D.EF.G.A.B'.indexOf(note[0])) + (PARENT[mode.join(' ')] ?? 0)) * 7) < 6;
-}
-
-/** The home note of a key such as "E minor", and its home chord. */
-export function homeOf(key: string): { tonic: number; home: number[] } {
+/** The home note of a key such as "E minor", its home chord, and what the notes are called around it. */
+export function homeOf(key: string): { tonic: number; home: number[]; names: string[] } {
   const [note, ...mode] = key.split(' '), tonic = mod('C.D.EF.G.A.B'.indexOf(note[0]) + (note.includes('♯') ? 1 : 0) - (note.includes('♭') ? 1 : 0));
-  return { tonic, home: [0, /minor|Dorian|Phrygian/.test(mode.join(' ')) ? 3 : 4, 7].map((n) => mod(tonic + n)) };
+  return { tonic, home: [0, /minor|Dorian|Phrygian/.test(mode.join(' ')) ? 3 : 4, 7].map((n) => mod(tonic + n)), names: namesAround(note) };
 }
 
 const STEPS: Record<string, number> = { I: 0, '♭II': 1, II: 2, '♭III': 3, III: 4, IV: 5, '♯IV': 6, V: 7, '♭VI': 8, VI: 9, '♭VII': 10, VII: 11 };

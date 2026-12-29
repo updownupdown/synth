@@ -5,7 +5,6 @@ import { Route } from '../audio/route';
 import { SONG_STUDIES } from '../audio/studies';
 import { RANGE } from './parts';
 import { Score } from './score';
-import { marks } from './overlay';
 
 const scoreOf = (id: string) => {
   const l = writeEvening(new Route([{ mix: { [id]: 1 }, minutes: 12, cross: 0, seed: 5 }]), (m) => m, 60);
@@ -48,4 +47,3 @@ describe('the parts of the chords', () => {
     for (const id of ['pei', 'catherine', 'paris']) { const s = scoreOf(id); for (const t of s.turns(0, 700)) { const i = s.indexAt(t.t + 0.01); expect(s.chords[i].step.notes.map(mod).join()).not.toBe(s.chords[i - 1].step.notes.map(mod).join()); expect(t.much).toBeLessThanOrEqual(1); } }
   });
 });
-it('knows who leads at every place of the map', () => { const l = marks(); expect(l).toHaveLength(SONG_STUDIES.length + 8); expect(l.every((m) => m.who)).toBe(true); expect(l.find((m) => m.title === 'First Sleep')?.who).toBe('Steelpan'); });

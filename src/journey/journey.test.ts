@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SONG_STUDIES } from '../audio/studies';
 import { Route as EngineRoute } from '../audio/route';
 import { biomeAt, blendAt, keyAt, MOVE_SPOTS, nameAt, placeAt, setOwn, SONG_SPOTS, WORLD_SPOTS, BOX } from '../land/places';
-import { awayOf, homeOf, keyHasSharps, Score } from '../land/score';
+import { awayOf, homeOf, Score } from '../land/score';
 import { arrival, farOf, firstRoute, legsOf, lengthOf, newStop, radiusOf, readRoute, ROUND, spotAt, stopAt, strayed, swapped, wander, wayPoint, WIDE, writeRoute, ENDLESS } from './route';
 import { soundAt, soundOf, spotFor } from './sound';
 import { SINGLE_KEYS } from '../audio/shape';
@@ -198,10 +198,9 @@ describe('the hills', () => {
     for (const k of silent) expect(Math.abs(l.pitch(k, 80) - l.pitch(k, 90))).toBeLessThan(0.01);
   });
   it('are spelled like their key and know how far from home they are', () => {
-    expect(keyHasSharps('E minor')).toBe(true);
-    expect(keyHasSharps('D minor')).toBe(false);
-    expect(keyHasSharps('B♭ minor')).toBe(false);
-    expect(keyHasSharps('A Dorian')).toBe(true);
+    expect(homeOf('E minor').names[6]).toBe('F♯');
+    expect(homeOf('D minor').names[10]).toBe('B♭');
+    expect(homeOf('B♭ minor').names[3]).toBe('E♭');
     expect([awayOf('i'), awayOf('v'), awayOf('♭VI'), awayOf('♭VII')]).toEqual([0, 1, 4, 2]);
   });
   const parts = (seeds: number[], len = 300): Part[] => seeds.map((seed, i) => ({ group: `s${seed}`, seed, at: i * (len + 20), leave: i * (len + 20) + len, cross: i ? 20 : 0 }));
@@ -257,8 +256,8 @@ describe('the hills', () => {
 
 describe('the notes around the moon', () => {
   it('each have a direction, the home note on top and its nearest relatives beside it', () => {
-    expect(homeOf('E♭ minor')).toEqual({ tonic: 3, home: [3, 6, 10] });
-    expect(homeOf('G Mixolydian')).toEqual({ tonic: 7, home: [7, 11, 2] });
+    expect(homeOf('E♭ minor')).toMatchObject({ tonic: 3, home: [3, 6, 10] });
+    expect(homeOf('G Mixolydian')).toMatchObject({ tonic: 7, home: [7, 11, 2] });
     const top = angleOf(0, 0);
     expect(top).toBeCloseTo(-Math.PI / 2, 6);
     expect([angleOf(7, 0) - top, angleOf(6, 0) - top]).toEqual([expect.closeTo(Math.PI / 6, 6), expect.closeTo(Math.PI, 6)]);

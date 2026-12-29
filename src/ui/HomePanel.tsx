@@ -5,7 +5,7 @@ import { MAX_OWN } from '../journey/session';
 import { soundAt } from '../journey/sound';
 import { keyAt, MOVE_SPOTS, placeAt, songsAt, type Point } from '../land/places';
 import { Choice } from './Bar';
-import { Icon } from './icons';
+import { Icon, VOICE_ICON } from './icons';
 import { Still } from './Still';
 import { useSession } from './useSession';
 
@@ -15,7 +15,7 @@ const farText = (far: number): string => (far < STILL ? 'Stays here' : far < 0.7
 /** What a spot is made of, in words. */
 const made = (x: number, y: number): string => { const l = songsAt(x, y).slice(0, 2).map((q) => q.title); return l.length > 1 ? `Between ${l.join(' and ')}.` : `Made from ${l[0]}.`; };
 /**
- * How far the music may wander: one wide slider for a thumb, at the top of the map. It moves with a sideways finger from
+ * How far the music may wander: one wide slider for a thumb, right under the map. It moves with a sideways finger from
  * anywhere on it. The ring on the map follows at once; the music follows when the finger lifts.
  */
 export function FarSlider() {
@@ -95,7 +95,7 @@ function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
   return (
     <div className="now-info">
       <p className="about">{p.sub ? `${p.sub}, ` : ''}{keyAt(...at).label}. {p.study ? p.study.about : made(x, y)}</p>
-      <div className="makeup">{loudest(x, y).map(({ v, n }) => <span key={v.key} style={{ '--c': v.color, '--v': `${Math.round(n * 100)}%` } as React.CSSProperties}>{v.short}</span>)}</div>
+      <div className="makeup">{loudest(x, y).map(({ v, n }) => <span key={v.key} style={{ '--c': v.color, '--v': `${Math.round(n * 100)}%` } as React.CSSProperties}><Icon name={VOICE_ICON[v.key]} size={18} />{v.short}</span>)}</div>
       {kin.length > 1 && (
         <>
           <h3>Variations</h3>
@@ -107,8 +107,8 @@ function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
       {alone && p.study && p.study.sections.length > 1 && (
         <>
           <h3>Parts of this piece</h3>
-          <div className="chips" role="group" aria-label="Parts of this piece">
-            {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={`chip ${part === k ? 'on' : ''}`} aria-pressed={part === k} onClick={() => s.goPart(i, p.study!.sections, k)}>{c.name}</button>)}
+          <div className="piece" role="group" aria-label="Parts of this piece">
+            {p.study.sections.map((c, k) => <button key={c.name + k} type="button" className={part === k ? 'on' : ''} aria-pressed={part === k} onClick={() => s.goPart(i, p.study!.sections, k)}>{c.name}</button>)}
           </div>
         </>
       )}

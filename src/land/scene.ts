@@ -225,7 +225,7 @@ export function paintScene(c: CanvasRenderingContext2D, v: SceneView): void {
     }
     // the edge itself is the voice: clearest at the bar, fading both ways
     c.beginPath(); ys.forEach((y, i) => c[i ? 'lineTo' : 'moveTo']((i - 1) * step, y));
-    const rim = c.createLinearGradient(0, 0, v.w, 0), mid = clamp(v.now / v.w, 0.01, 0.99), tone: Rgb = k === 3 ? [255, 216, 143] : [244, 238, 226];
+    const rim = c.createLinearGradient(0, 0, v.w, 0), mid = clamp(v.now / v.w, 0.01, 0.99), tone: Rgb = k === 3 ? [227, 217, 243] : [244, 238, 226];
     rim.addColorStop(0, css(tone, 0.14)); rim.addColorStop(mid, css(tone, k === 3 ? 0.85 : 0.7)); rim.addColorStop(Math.min(1, mid + 0.35), css(tone, 0.26)); rim.addColorStop(1, css(tone, 0.16));
     c.strokeStyle = rim; c.lineWidth = v.h < 200 ? 0.8 : 1.5; c.lineJoin = 'round'; c.stroke();
     if (k === 3) posts(c, v, p);

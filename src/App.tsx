@@ -145,7 +145,7 @@ function Screens() {
   const mapSide = (
     <section className="map-side" aria-label="Map" hidden={!wide && tab !== 'map'}>
       {map}
-      {s.kept ? <div className="map-head"><h1>{s.kept.name}</h1><p>A saved evening. Press any place to leave it</p></div> : <FarSlider />}
+      {s.kept ? <div className="map-foot"><h1>{s.kept.name}</h1><p>A saved evening. Press any place to leave it</p></div> : <FarSlider />}
       <div className="under"><HomePanel onOwn={openOwn} /></div>
       <button type="button" className="finder" onClick={() => setList('places')}><Icon name="land" size={22} /><span>Worlds and songs</span><Icon name="up" size={20} /></button>
     </section>
