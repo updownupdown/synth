@@ -33,6 +33,10 @@ export interface PlannedChord {
   /** Where harmonies always come in the same order: all of them, a seed for what is made up over them, and which one this is. */
   round?: Round & { seed: number };
   pick?: number;
+  /** Seconds the deep bass may sound here, 0 = it rests. Left out where nothing limits it. */
+  deep?: number;
+  /** The bass goes round these under the held notes. */
+  figure?: Array<{ bass: number; sec: number }>;
 }
 
 export type Command =
@@ -114,19 +118,22 @@ export function spread(classes: number[], lo: number, hi: number): number[] {
 const gist = (h: Harmony): string => JSON.stringify([h.tonic, h.scale, h.home, h.chords.map((c) => [c.bass, c.notes])]);
 
 /** The pitch classes the audible layers of a moment can actually play over a harmony. */
-export function heardIn(m: Moment, c: Pick<PlannedChord, 'bass' | 'notes' | 'home'>): number[] {
+export function heardIn(m: Moment, c: Pick<PlannedChord, 'bass' | 'notes' | 'home' | 'figure'>): number[] {
   const layers = m.layers.filter((l) => l.role !== 'hits' && l.role !== 'air' && l.role !== 'roll');
   const loud = Math.max(...layers.map((l) => l.level));
   const out = new Set<number>();
   for (const l of layers) {
     if (l.level < loud - 26) continue;
-    if (l.role === 'bass') { out.add(l.follow ? c.bass : c.home[0]); continue; }
+    if (l.role === 'bass') { out.add(l.follow ? c.bass : c.home[0]); if (l.follow) for (const q of c.figure ?? []) out.add(q.bass); continue; }
     if (l.role === 'chords' || l.role === 'hand') out.add(c.bass);
     for (const n of spread(l.follow ? [c.bass, ...c.notes] : c.home, l.lo + (l.role === 'chords' ? 9 : 0), l.hi)) out.add(n % 12);
   }
   if (!out.size) for (const n of [c.bass, ...c.notes]) out.add(n);
   return [...out];
 }
+
+/** The moving bass of a chord, in sounding pitch classes. */
+export const figureOf = (c: Chord, tonic: number): Pick<PlannedChord, 'figure'> => (c.figure ? { figure: c.figure.map((q) => ({ bass: mod(q.bass + tonic, 12), sec: q.sec })) } : {});
 
 /** A round is a list of harmonies that always follow one another in that order and close on the last. */
 export const isRound = (h: Harmony): boolean => !!h.loop && h.chords.length > 1 && h.chords.every((c, i) => (c.to?.[(i + 1) % h.chords.length] ?? 0) > 0.99);
@@ -167,11 +174,31 @@ export function holdOf(m: Moment, pick: number, rnd: () => number): number {
 /** Smallest interval that still sounds clear at a pitch. */
 const room = (m: number): number => (m < 43 ? 12 : m < 52 ? 7 : m < 60 ? 3 : 2);
 
+/**
+ * Decides where the deep bass plays. It comes with a harmony, stays a while and leaves, so that it is
+ * something that happens and not a floor of hum.
+ */
+export function rests(rnd: () => number): (m: Moment, dur: number) => number | undefined {
+  let on = false, left = -1;
+  return (m, dur) => {
+    const l = m.layers.reduce<Layer | null>((x, q) => (q.role === 'bass' && (!x || q.level > x.level) ? q : x), null), b = l?.budget;
+    if (!b || b.share >= 0.97) return undefined;
+    const stay = () => b.stay * (0.6 + 0.4 * rnd()), away = () => (b.stay * 0.8 * (1 - b.share)) / b.share * (0.75 + 0.5 * rnd());
+    if (left < 0) { on = rnd() < b.share * 0.6; left = (on ? stay() : away()) * (0.4 + 0.6 * rnd()); }
+    else if (left < Math.min(1.5, dur * 0.3)) { on = !on; left = on ? stay() : away(); }
+    const now = on ? Math.min(dur, Math.max(left, Math.min(dur, 3))) : 0;
+    left = on && dur > left + 1.5 ? 0 : left - dur;
+    if (left <= 0) left = 0;
+    return now;
+  };
+}
+
 export class Conductor {
   private readonly parts = new Map<string, Part>();
   private readonly free: number[] = [];
   private moment: Moment | null = null;
   private rnd: () => number;
+  private low = rests(mulberry(7));
   private chordId = 0;
   private lastPick = -1;
   /** Harmonies already decided, oldest first. */
@@ -187,6 +214,7 @@ export class Conductor {
 
   constructor(private seed = 1, slots = 24) {
     this.rnd = mulberry(seed);
+    this.low = rests(mulberry(seed ^ 0x5bd1));
     for (let i = slots - 1; i >= 0; i--) this.free.push(i);
   }
 
@@ -315,7 +343,7 @@ export class Conductor {
     const next = {
       id: ++this.chordId, t, dur, tonic: h.tonic, scale: h.scale.map((s) => mod(s + h.tonic, 12)),
       bass: mod(c.bass + h.tonic, 12), notes: c.notes.map((n) => mod(n + h.tonic, 12)), home: h.home.map((n) => mod(n + h.tonic, 12)),
-      round: roundOf(h, this.seed), pick,
+      round: roundOf(h, this.seed), pick, deep: this.low(this.moment!, dur), ...figureOf(c, h.tonic),
     };
     this.plan.push({ ...next, sounding: heardIn(this.moment!, next) });
   }
@@ -422,7 +450,7 @@ export class Conductor {
   }
 
   /** A pitch near `near` that leaves the other voices space. */
-  private choose(p: Part, pool: number[], near: number, others: number[]): number {
+  private choose(p: Part, pool: number[], near: number, others: number[], fresh: number[] = []): number {
     let best = pool[0];
     let score = Infinity;
     for (const m of pool) {
@@ -435,9 +463,18 @@ export class Conductor {
         if (d === 1) s += 24; else if ((d === 2 && m < 60) || (d === 13 && m < 72)) s += 9;
       }
       if (m === near) s += 1.5;
+      if (fresh.includes(m % 12) && !others.some((o) => o % 12 === m % 12)) s -= 5;
       if (s < score) { score = s; best = m; }
     }
     return best;
+  }
+
+  /** What the harmony at `t` brings that the one before did not have. Somebody should say it, or the change is only on paper. */
+  private fresh(t: number): number[] {
+    const i = this.plan.findIndex((c) => c.t <= t + 0.3 && c.t + c.dur > t + 0.3), c = this.plan[i], b = this.plan[i - 1];
+    if (!c || !b || t - c.t > 3) return [];
+    const old = [b.bass, ...b.notes];
+    return [c.bass, ...c.notes].filter((n) => !old.includes(n));
   }
 
   private voicing(p: Part, pool: number[], n: number): number[] {
@@ -477,14 +514,14 @@ export class Conductor {
               return dur;
             };
             const longest = Math.max(...pool.map(lasts));
-            const stays = pool.filter((q) => lasts(q) >= longest * 0.75 && Math.abs(q - near) <= 7);
-            const m = this.choose(p, stays.length ? stays : pool, near, others);
+            const stays = pool.filter((q) => lasts(q) >= Math.min(longest, 2.5) && Math.abs(q - near) <= 7);
+            const m = this.choose(p, stays.length ? stays : pool, near, others, this.fresh(t));
             p.held[i] = m;
             const cut = lasts(m) < dur;
             // one voice after another moves to the new chord, each under the end of its old note, so the sound never sinks in between
             if (cut) dur = lasts(m) + r() * 0.5 * Math.min(1, l.attack);
             const rise = Math.min(l.attack, Math.max(0.4, dur * 0.4));
-            if (r() < l.busy) this.put(p, t, m, 0.72 + 0.28 * r(), dur, rise, l.legato || cut ? Math.max(l.release, Math.min(3.5, rise * 1.2)) : undefined); // it lets go as slowly as the next note comes
+            if (r() < l.busy) this.put(p, t, m, 0.72 + 0.28 * r(), dur, rise, cut ? Math.min(2.2, Math.max(l.release, rise * 1.2)) : l.legato ? Math.max(l.release, Math.min(3.5, rise * 1.2)) : undefined); // it lets go as slowly as the next note comes
             p.due[i] = t + dur;
           }
         }
@@ -572,17 +609,17 @@ export class Conductor {
             const others = p.held.filter((_, k) => k !== i && k < n && p.due[k] > t + 0.3);
             const pool = this.pool(l, c);
             const longest = Math.max(...pool.map(lasts));
-            if (longest < want * 0.3) {
+            if (longest < Math.min(1.6, want * 0.3)) {
               // the harmony is about to move on: the last bow is still fading, so this one waits for the new chord instead of a stub of a note
               p.due[i] = Math.max(t + 0.05, t + longest + 0.25 * r());
               continue;
             }
-            const m = this.choose(p, pool.filter((q) => lasts(q) >= Math.min(longest, want * 0.75) - 0.01), near, others);
+            const m = this.choose(p, pool.filter((q) => lasts(q) >= Math.min(longest, want * 0.4) - 0.01), near, others, this.fresh(t));
             p.held[i] = m;
             let len = Math.min(want, lasts(m));
             for (const q of this.plan) { const d = q.t - t; if (d > want * 0.7 && d < want * 1.25 && lasts(m) >= Math.min(d, want) - 0.01) { len = d; break; } } // it turns with the harmony where one is near
             const rise = Math.min(Math.max(l.attack, len * 0.28), 5, len * 0.45);
-            const fall = Math.min(Math.max(l.release, rise * 1.3), 7);
+            const fall = Math.min(Math.max(l.release, rise * 1.3), lasts(m) < want ? 2.2 : 7); // a note the new chord doesn't hold is gone within two seconds
             // together they still swell, in long waves that never come at quite the same distance
             const u = t + len * 0.3;
             const wave = 0.5 + 0.3 * Math.sin((TAU * u) / (l.every * 1.45) + p.slot) + 0.2 * Math.sin((TAU * u) / (l.every * 2.6) + 1.7 * p.slot);
@@ -608,12 +645,26 @@ export class Conductor {
       case 'bass':
         while (p.next < until) {
           const c = this.chordAt(p.next + 0.01)!;
+          const into = p.next - c.t;
+          if (l.budget && c.deep !== undefined && into > c.deep - 0.3) { p.next = c.t + c.dur; continue; } // it rests
+          if (c.figure && l.follow) {
+            // one step of its figure, tied to the next
+            const whole = c.figure.reduce((s, q) => s + q.sec, 0);
+            let at = into % whole, i = 0;
+            if (whole - at < 0.02) at = 0;
+            while (i < c.figure.length - 1 && at >= c.figure[i].sec - 0.02) at -= c.figure[i++].sec;
+            const len = Math.max(0.2, Math.min(c.figure[i].sec - at, c.t + c.dur - p.next));
+            this.put(p, p.next, spread([c.figure[i].bass], l.lo, l.lo + 11)[0] ?? l.lo, i ? 0.82 + 0.08 * r() : 0.92 + 0.08 * r(), len + 0.1, Math.min(l.attack, 0.35), Math.min(l.release, 1.2));
+            p.next += len;
+            continue;
+          }
           const cls = l.follow ? c.bass : c.home[0];
           const low = spread([cls], l.lo, l.lo + 11)[0] ?? l.lo;
           let end = l.follow || !(l.every > 0) ? c.t + c.dur : p.next + l.every;
           const lying = l.step <= 0 && l.attack >= 0.25; // held rather than struck
           // a deep note that the next harmony also stands on simply lies on under the change
-          if (lying && l.follow && !(l.every > 0)) for (const q of this.plan) { if (q.t < end - 0.05) continue; if (q.t > end + 0.05 || q.bass !== c.bass || end - p.next > 60) break; end = q.t + q.dur; }
+          if (lying && l.follow && !(l.every > 0)) for (const q of this.plan) { if (q.t < end - 0.05) continue; if (q.t > end + 0.05 || q.bass !== c.bass || end - p.next > 60 || q.deep !== undefined && q.deep < q.dur) break; end = q.t + q.dur; }
+          if (l.budget && c.deep !== undefined) end = Math.min(end, Math.max(c.t + c.deep, end > c.t + c.dur + 0.1 ? end : 0));
           const len = l.step > 0 ? l.step : Math.max(0.4, Math.min(end - p.next, l.every > 0 ? l.every * (0.9 + 0.2 * r()) : 1e9));
           const beat = l.step > 0 ? p.count % 4 : 0;
           this.put(p, p.next, low, beat ? 0.62 + 0.2 * r() : 0.9 + 0.1 * r(), lying ? len + 0.25 : len * (l.step > 0 ? 0.6 : 0.96));
@@ -895,7 +946,7 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
     const from = offset;
     offset += own.length;
     return own.map((c): Chord => {
-      return { bass: c.bass, notes: c.notes, weight: ((c.weight ?? 1) / total) * x.w * (x === lead ? 1 : 0.8), ...(c.sec ? { sec: c.sec } : {}), ...(c.to ? { to: Array.from({ length: count }, (_, i) => (i >= from && i < from + own.length ? c.to![i - from] ?? 0 : -1)) } : {}) };
+      return { bass: c.bass, notes: c.notes, ...(c.figure ? { figure: c.figure } : {}), weight: ((c.weight ?? 1) / total) * x.w * (x === lead ? 1 : 0.8), ...(c.sec ? { sec: c.sec } : {}), ...(c.to ? { to: Array.from({ length: count }, (_, i) => (i >= from && i < from + own.length ? c.to![i - from] ?? 0 : -1)) } : {}) };
     });
   });
   // now and then the music steps over into another song's harmonies, as often as that song weighs

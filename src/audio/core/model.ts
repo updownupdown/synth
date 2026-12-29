@@ -66,6 +66,8 @@ export type Role =
 export interface Layer {
   /** For the roles 'swell' and 'drone': bows that overlap, so the part never stops and starts. */
   legato?: boolean;
+  /** For the role 'bass': at most this share of the time, and at most so many seconds on end. An upper limit, taken from the song's record. */
+  budget?: { share: number; stay: number };
   /** For the role 'hand'. */
   hand?: HandSpec;
   id: string;
@@ -159,6 +161,8 @@ export interface Chord {
   weight?: number;
   /** How long it usually stays. Without it, the harmony's `hold` decides. */
   sec?: number;
+  /** A bass that steps under notes that hold is one harmony, not several: its notes and their seconds, going round while the chord lasts. */
+  figure?: Array<{ bass: number; sec: number }>;
   /** Which chord tends to come next: a share for each chord of the list. */
   to?: number[];
 }

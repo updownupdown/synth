@@ -88,6 +88,8 @@ class Voice {
   rough = 0;
   rough2 = 0;
   driftRate = 0;
+  /** Each ear hears one reading of the table, not a mix of two. */
+  whole = false;
   age = 0;
   l1 = 0; l2 = 0; r1 = 0; r2 = 0;
   n1 = 0; n2 = 0; n3 = 0; n4 = 0;
@@ -629,7 +631,7 @@ export class SynthCore {
     v.panL = pan;
     if (inst === 'sub') { v.kind = K.Sub; v.pos = 0; v.posR = this.rnd() * TAU * layer.width * layer.width; return; }
     if (inst === 'synth') { v.kind = K.Synth; v.data = wave(layer.tone); v.drift = this.rnd() * 100; for (let o = 0; o < OSC; o++) v.turns[o] = this.rnd() * CYCLE; v.inc = (hz * CYCLE) / this.rate; v.inc2 = Math.pow(2, (layer.beat ?? 0) / 2400) - 1; return; }
-    if (inst === 'drum') { v.kind = K.Drum; v.pos = 0; v.posR = (this.rnd() * NOISE) | 0; return; }
+    if (inst === 'drum') { v.kind = K.Drum; v.pos = 0; v.posR = (this.rnd() * NOISE) | 0; v.panL = this.rnd(); return; }
     if (inst === 'air') { v.kind = K.Air; v.pos = (this.rnd() * NOISE) | 0; v.posR = (this.rnd() * NOISE) | 0; return; }
     const zones = this.tables.get(inst);
     if (!zones || zones.length === 0) { v.kind = K.Off; return; }
@@ -644,7 +646,10 @@ export class SynthCore {
     if (z.kind === 'held') {
       const h = z as HeldTable;
       v.kind = K.Held; v.data = h.data; v.mask = h.data.length - 1;
-      v.pos = this.rnd() * h.data.length; v.posR = this.rnd() * h.data.length;
+      v.pos = this.rnd() * h.data.length;
+      // two moments of one performance laid over each other cancel now and then, which is heard as flutter; one ear a few milliseconds behind the other only sounds wide
+      v.whole = !!h.played;
+      v.posR = h.played ? (v.pos + (0.002 + (0.008 + 0.006 * this.rnd()) * layer.width) * h.rate) % h.data.length : this.rnd() * h.data.length;
     } else {
       const k = z as StruckTable;
       v.kind = K.Struck; v.data = k.left; v.dataR = k.right; v.pos = 1;
@@ -700,8 +705,8 @@ export class SynthCore {
       const size = m + 1;
       let p = v.pos;
       let q = v.posR;
-      const wa = Math.sqrt(1 - width);
-      const wb = Math.sqrt(width);
+      const wa = v.whole ? 0 : Math.sqrt(1 - width);
+      const wb = v.whole ? 1 : Math.sqrt(width);
       const bal = v.panL * width * 0.5;
       const gl = 1 - bal;
       const gr = 1 + bal;
@@ -830,7 +835,7 @@ export class SynthCore {
       // a skin under the hand: the uneven overtones of a drumhead, the high ones gone first, and a slap that is over at once
       const tone = s.layer.tone;
       const tau = Math.max(0.03, s.layer.release / 4.6);
-      const where = 0.6 + 0.8 * ((v.posR & 255) / 255); // no two strokes land on the same spot
+      const where = 0.6 + 0.8 * v.panL; // no two strokes land on the same spot
       const kn = 1 - Math.exp((-TAU * Math.min(fc, 6000)) / rate);
       const m = Math.min(tone.length, SKIN.length);
       for (let o = 0; o < m; o++) {

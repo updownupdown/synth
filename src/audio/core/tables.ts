@@ -19,6 +19,8 @@ const TAIL_SIZE = 1 << 15;
 
 export interface HeldTable {
   kind: 'held';
+  /** A real performance with its own movement, not a steady tone. */
+  played?: boolean;
   midi: number;
   rate: number;
   data: Float32Array;
@@ -168,8 +170,41 @@ export function heldFromClip(clip: Clip, midi: number, seed: number): HeldTable 
   const f0 = 440 * Math.pow(2, (midi - 69) / 12);
   const cut = Math.floor((f0 * 0.55 * TABLE_SIZE) / clip.rate);
   for (let k = 0; k < cut; k++) mag[k] = 0;
-  return { kind: 'held', midi: midi + offPitch(mag, clip.rate / TABLE_SIZE, midi), rate: clip.rate, data: fromMagnitudes(mag, seed) };
+  return { kind: 'held', midi: midi + offPitch(mag, clip.rate / TABLE_SIZE, midi), rate: clip.rate, data: fromMagnitudes(steady(mag), seed) };
 }
+
+/**
+ * Gathers every overtone into one line. Measured in a recording, an overtone is a narrow band, and a band
+ * given random phases is noise: it fades in and out by some 13 dB, about as often as it is wide in Hz.
+ * A line holds still. What is left around it (`LIFE`) keeps the note from being a test tone.
+ */
+function steady(mag: Float64Array): Float64Array {
+  const out = new Float64Array(mag.length), taken = new Uint8Array(mag.length);
+  let top = 0;
+  for (const v of mag) top = Math.max(top, v);
+  const peaks: number[] = [];
+  for (let k = 2; k < mag.length - 2; k++) if (mag[k] > top * 5e-4 && mag[k] >= mag[k - 1] && mag[k] > mag[k + 1]) peaks.push(k);
+  peaks.sort((a, b) => mag[b] - mag[a]);
+  for (const k of peaks) {
+    if (taken[k]) continue;
+    const half = Math.max(3, Math.ceil(k * 0.014)); // about 24 cents
+    const near: number[] = [];
+    for (let j = Math.max(1, k - 4 * half); j <= Math.min(mag.length - 2, k + 4 * half); j += Math.max(1, half >> 3)) near.push(mag[j]);
+    near.sort((a, b) => a - b);
+    if (mag[k] < 4 * near[near.length >> 1]) continue; // only noise
+    let power = 0;
+    for (let j = Math.max(1, k - half); j <= Math.min(mag.length - 2, k + half); j++) {
+      if (taken[j]) continue;
+      power += mag[j] * mag[j];
+      out[j] += mag[j] * Math.sqrt(LIFE); taken[j] = 1;
+    }
+    out[k] = Math.sqrt(power * (1 - LIFE));
+  }
+  for (let k = 1; k < mag.length - 1; k++) if (!taken[k]) out[k] = mag[k] * 0.3; // the hiss between the overtones
+  return out;
+}
+/** Share of an overtone's power that may move. */
+const LIFE = 0.012;
 
 /**
  * Bowed and blown notes keep what makes them real: the bow, the breath and the vibrato of the
@@ -241,9 +276,19 @@ export function playedFromClip(clip: Clip, midi: number, seed: number): HeldTabl
     out[i] = out[i] * Math.sin(up) + out[size + i] * Math.cos(up);
   }
   const data = out.slice(0, size);
+  even(data, Math.floor(0.03 * r), 0.7);
   const g = 0.12 / Math.max(1e-6, rmsOf(data, 0, size));
   for (let i = 0; i < size; i++) data[i] *= g;
-  return { kind: 'held', midi: midi + offPitch(magnitudes(x, Math.max(0, Math.min(lo, x.length - TABLE_SIZE)), TABLE_SIZE), r / TABLE_SIZE, midi), rate: r, data };
+  return { kind: 'held', played: true, midi: midi + offPitch(magnitudes(x, Math.max(0, Math.min(lo, x.length - TABLE_SIZE)), TABLE_SIZE), r / TABLE_SIZE, midi), rate: r, data };
+}
+
+/** Takes most of the flutter out of a loop: `much` of how far each moment lies from the usual loudness. A lone player's vibrato is charming once and a tremble under everything else. */
+function even(x: Float32Array, hop: number, much: number): void {
+  const n = Math.ceil(x.length / hop), env = new Float64Array(n);
+  for (let i = 0; i < n; i++) env[i] = rmsOf(x, (i - 0.75) * hop, (i + 1.75) * hop);
+  const usual = [...env].sort((a, b) => a - b)[n >> 1];
+  for (let i = 0; i < n; i++) env[i] = Math.min(3, Math.pow(usual / Math.max(env[i], usual * 0.05), much));
+  for (let i = 0; i < x.length; i++) { const p = i / hop - 0.5, j = Math.floor(p), a = env[(j + n) % n], b = env[(j + 1) % n]; x[i] *= a + (b - a) * (p - j); }
 }
 
 /** Harmonic loudness of the sounds that no recording covers. */
@@ -264,10 +309,13 @@ function madeSpectrum(inst: HeldInstrument, midi: number): (h: number, hz: numbe
 
 export function madeHeld(inst: HeldInstrument, midi: number, rate: number, seed: number): HeldTable {
   const mag = new Float64Array(TABLE_SIZE / 2 + 1);
-  const f0 = 440 * Math.pow(2, (midi - 69) / 12);
   const loud = madeSpectrum(inst, midi);
   const cents = inst === 'choir' ? 26 : inst === 'saw' ? 9 : 6;
   const hzPerBin = rate / TABLE_SIZE;
+  // tuned so that every overtone falls on a line of the loop
+  const root = Math.round((440 * Math.pow(2, (midi - 69) / 12)) / hzPerBin);
+  const f0 = root * hzPerBin;
+  const life = inst === 'choir' ? 0.022 : inst === 'saw' ? 0.016 : LIFE;
   for (let h = 1; h * f0 < Math.min(rate * 0.42, 12000); h++) {
     const hz = h * f0;
     const a = loud(h, hz);
@@ -275,10 +323,11 @@ export function madeHeld(inst: HeldInstrument, midi: number, rate: number, seed:
     const c = hz / hzPerBin;
     const lo = Math.max(1, Math.floor(c - 4 * sd));
     const hi = Math.min(mag.length - 2, Math.ceil(c + 4 * sd));
-    const norm = a / Math.sqrt(sd);
+    const norm = a * Math.sqrt(life / (sd * Math.sqrt(Math.PI)));
     for (let k = lo; k <= hi; k++) mag[k] += norm * Math.exp(-0.5 * Math.pow((k - c) / sd, 2));
+    mag[h * root] += a * Math.sqrt(1 - life);
   }
-  return { kind: 'held', midi, rate, data: fromMagnitudes(mag, seed) };
+  return { kind: 'held', midi: 69 + 12 * Math.log2(f0 / 440), rate, data: fromMagnitudes(mag, seed) };
 }
 
 function rmsOf(x: Float32Array, a: number, b: number): number {

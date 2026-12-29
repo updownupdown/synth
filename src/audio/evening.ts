@@ -6,7 +6,7 @@
  * stop therefore leaves the others as they were. Only the harmony that leads into a stop looks
  * at the stop before.
  */
-import { heardIn, holdOf, isRound, pickChord, roundOf, type Moment, type PlannedChord } from './core/conductor';
+import { figureOf, heardIn, holdOf, isRound, pickChord, rests, roundOf, type Moment, type PlannedChord } from './core/conductor';
 import { mulberry, type Harmony } from './core/model';
 import type { Route } from './route';
 
@@ -20,10 +20,12 @@ const PATIENCE = 75;
 const lengthOf = (m: Moment): number => m.harmony.chords.reduce((s, c) => s + (c.sec ?? 0), 0);
 const mod = (a: number): number => ((a % 12) + 12) % 12;
 
+const same = (a: PlannedChord, b: PlannedChord): boolean => a.bass === b.bass && a.tonic === b.tonic && a.notes.length === b.notes.length && a.notes.every((n) => b.notes.includes(n)) && !a.figure === !b.figure;
+
 function spell(m: Moment, h: Harmony, pick: number, t: number, dur: number, id: number, tag: string, seed: number): EveningChord {
   const c = h.chords[pick] ?? { bass: 0, notes: [0, 7] };
   const up = (n: number) => mod(n + h.tonic);
-  const chord = { id, tag, t, dur, tonic: h.tonic, scale: h.scale.map(up), bass: up(c.bass), notes: c.notes.map(up), home: h.home.map(up), round: roundOf(h, seed), pick };
+  const chord = { id, tag, t, dur, tonic: h.tonic, scale: h.scale.map(up), bass: up(c.bass), notes: c.notes.map(up), home: h.home.map(up), round: roundOf(h, seed), pick, ...figureOf(c, h.tonic) };
   return { ...chord, sounding: heardIn(m, chord) };
 }
 
@@ -37,7 +39,7 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
   route.stops.forEach((_, i) => {
     const { arrive, cross, leave, end } = route.span(i);
     const seed = route.seedOf(i);
-    const rnd = mulberry(seed);
+    const rnd = mulberry(seed), begin = out.length;
     let last = -1;
     const seen = new Map<string, Moment>();
     const at = (t: number): Moment => {
@@ -80,6 +82,13 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
       out.push(spell(m, m.harmony, pick, t, d, out.length + 1, `${seed}-${n}`, seed));
       t += d;
     }
+    // the same harmony written twice is one that stays: nothing is struck or spread anew in the middle of it
+    for (let k = Math.max(1, begin); k < out.length; k++) {
+      const a = out[k - 1], b = out[k];
+      if (k > begin && !a.tag.endsWith('-in') && !a.round && !b.round && same(a, b)) { a.dur += b.dur; out.splice(k--, 1); }
+    }
+    const low = rests(mulberry(seed ^ 0x5bd1));
+    for (let k = begin; k < out.length; k++) { const c = out[k], deep = low(at(Math.max(arrive, Math.min(c.t + 0.5, leave - 0.01))), c.dur); if (deep !== undefined) c.deep = deep; c.id = k + 1; }
   });
   return out;
 }
