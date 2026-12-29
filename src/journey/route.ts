@@ -5,7 +5,7 @@
  * Everything here is arithmetic on time, so the map, the landscape and the sound always agree on where we are.
  */
 import type { SynthParams } from '../audio/types';
-import { BOX, MOVE_SPOTS, movedSpot, nameAt, OWN_SPOTS, placeAt, SONG_SPOTS, spotOf, WORLD_SPOTS, type Point } from '../land/places';
+import { BOX, MAP, MOVE_SPOTS, movedSpot, nameAt, OWN_SPOTS, placeAt, SONG_SPOTS, spotOf, WORLD_SPOTS, type Point } from '../land/places';
 import { hash } from '../land/sow';
 
 export type Settings = Partial<SynthParams>;
@@ -212,11 +212,11 @@ export function swapped(r: Route, i: number, home: Stop, far: number, rnd: () =>
 
 /** Reads a stored route, or null when it isn't one. `mine` turns sliders changed at a stop, which older versions allowed, into a world of its own. */
 export function readRoute(raw: unknown, mine?: (name: string, at: Point, set: Settings) => Point): Route | null {
-  const r = raw as { v?: number; stops?: Array<Partial<Stop> & { set?: Settings }>; all?: Settings } | null;
+  const r = raw as { v?: number; map?: number; stops?: Array<Partial<Stop> & { set?: Settings }>; all?: Settings } | null;
   if (!r || !Array.isArray(r.stops)) return null;
-  const isMap = (o: unknown): o is Settings => !!o && typeof o === 'object';
+  const map = r.map ?? ((r.v ?? 0) >= 2 ? 2 : 1), isMap = (o: unknown): o is Settings => !!o && typeof o === 'object';
   const stops = r.stops.filter((s) => Number.isFinite(s?.x) && Number.isFinite(s?.y) && Number.isFinite(s?.min)).slice(0, MAX_STOPS).map((s) => {
-    let [x, y]: Point = (r.v ?? 0) >= 2 ? (s.at && spotOf(s.at)) || [s.x!, s.y!] : movedSpot(s.x!, s.y!);
+    let [x, y]: Point = (s.at && spotOf(s.at)) || movedSpot(s.x!, s.y!, map);
     const set = { ...(isMap(r.all) ? r.all : {}), ...(isMap(s.set) ? s.set : {}) };
     if (mine && Object.keys(set).length) [x, y] = mine(`My ${placeAt(x, y).title}`, [x, y], set);
     const q = newStop(x, y, clamp(Math.round(s.min!), MIN_STAY, MAX_STAY));
@@ -224,4 +224,4 @@ export function readRoute(raw: unknown, mine?: (name: string, at: Point, set: Se
   });
   return stops.length ? { stops } : null;
 }
-export const writeRoute = (r: Route): unknown => ({ v: 2, ...r });
+export const writeRoute = (r: Route): unknown => ({ v: 2, map: MAP, ...r });

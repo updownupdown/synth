@@ -1,132 +1,96 @@
 /**
- * Lays out the map from what the songs are made of. Run it again after the songs change:
+ * Lays out the map so that neighbours sound alike (land/alike.ts). Run it again after the songs change much:
  *   npx vite-node tools/map/layout.ts          writes src/land/layout.json
  *   npx vite-node tools/map/layout.ts check    only measures the map as it is
- *   npx vite-node tools/map/layout.ts 2 4 out.json    two tries from the fifth on, written elsewhere
+ *   npx vite-node tools/map/layout.ts 8 4 out.json    eight tries from the fifth on, written elsewhere
+ * When it moves places, keep the old file as the next layout-N.json and raise MAP in land/places.ts, so that
+ * spots people saved find their way.
  *
- * It wants three things. From anywhere, a short way should lead to many instruments. Any two instruments
- * should meet somewhere. And a song stays with its world, clear of its neighbours, near songs in a related key.
+ * Worlds, movements and songs all lie where their sound belongs. The rules besides that: nothing lies on top of
+ * another, worlds keep some distance, a movement stays in the country of its world, and the whole sheet is used.
  */
 import { writeFileSync } from 'node:fs';
-import { momentOf } from '../../src/audio/core/conductor';
 import { mulberry } from '../../src/audio/core/model';
-import { DEFAULT_PARAMS } from '../../src/audio/params';
-import { paramsOf, VOICE_KEYS } from '../../src/audio/shape';
 import { SONG_STUDIES } from '../../src/audio/studies';
 import { WORLDS } from '../../src/audio/worlds';
-import layout from '../../src/land/layout.json';
-import { BOX, HOMES, pull } from '../../src/land/places';
+import { apartIn, KIN, traitsOf, type Kin } from '../../src/land/alike';
+import { BOX, MOVE_SPOTS, SONG_SPOTS, WORLD_SPOTS } from '../../src/land/places';
 
-type P = [number, number];
-const V = VOICE_KEYS.length, S = SONG_STUDIES.length, W = WORLDS.length, ids = SONG_STUDIES.map((s) => s.song.id);
-const SPAN = 48, FULL = 0.8, amp = (v: number) => (v > 0 ? 10 ** (((v - FULL) * SPAN) / 20) : 0);
-/** How loud each instrument is in each song, over the whole of it. */
-const LOUD = SONG_STUDIES.map(({ song }) => {
-  const all = song.scenes.reduce((a, c) => a + c.dur, 0), p = song.scenes.map((_, i) => paramsOf(momentOf(song, i), DEFAULT_PARAMS));
-  return VOICE_KEYS.map((k) => p.reduce((a, q, i) => a + (song.scenes[i].dur / all) * amp(q[k]), 0));
-});
-const TONIC = SONG_STUDIES.map(({ song: { harmony: h } }) => (h.tonic + (h.scale.includes(3) ? 3 : 0)) % 12); // of the major key with the same notes, roughly
-const fifths = (a: number, b: number) => { const d = (((a - b) * 7) % 12 + 12) % 12; return Math.min(d, 12 - d); };
-/** The world a song belongs to: the one whose movements use it most, or else the one it lay in. */
-const OWN = ids.map((id, i) => {
-  const use = WORLDS.map((w) => w.recipes.reduce((a, r) => a + (r.blend[id] ?? 0), 0)), most = Math.max(...use);
-  if (most > 0) return use.indexOf(most);
-  const p = layout.songs[id as keyof typeof layout.songs] as P | undefined ?? [420, 370 + i], d = HOMES.map((h) => Math.hypot(h[0] - p[0], h[1] - p[1]));
-  return d.indexOf(Math.min(...d));
-});
-const MOVES = WORLDS.flatMap((w, wi) => w.recipes.map((r, k) => ({ wi, k, parts: Object.entries(r.blend).map(([id, v]) => [ids.indexOf(id), v] as P), extra: VOICE_KEYS.map((key) => r.with?.[key] ?? 0) })));
+const songs = SONG_STUDIES.map((s) => s.song), S = songs.length, W = WORLDS.length, ids = songs.map((s) => s.id);
+const FAR = songs.map((a) => songs.map((b) => apartIn(a, b)));
+/** Songs, then the worlds, then their other movements. Each is a mix of songs. */
+const moves = WORLDS.flatMap((w, wi) => w.recipes.slice(1).map((r) => ({ wi, id: `${w.id}/${r.id}`, name: r.name, blend: r.blend })));
+const mixes = [...ids.map((id) => ({ [id]: 1 }) as Record<string, number>), ...WORLDS.map((w) => w.recipes[0].blend), ...moves.map((m) => m.blend)].map((b) => { const e = Object.entries(b).map(([id, v]): [number, number] => [ids.indexOf(id), v]).filter(([i]) => i >= 0), s = e.reduce((a, [, v]) => a + v, 0); return e.map(([i, v]): [number, number] => [i, v / s]); });
+const N = mixes.length, across = (a: Array<[number, number]>, b: Array<[number, number]>) => a.reduce((s, [i, v]) => s + b.reduce((t, [j, w]) => t + v * w * FAR[i][j], 0), 0), own = mixes.map((m) => across(m, m));
+/** How unlike any two of them sound. */
+const D = mixes.map((a, i) => mixes.map((b, j) => (i === j ? 0 : Math.max(0.02, across(a, b) - (own[i] + own[j]) / 2))));
+const names = [...SONG_STUDIES.map((s) => s.title), ...WORLDS.map((w) => w.name), ...moves.map((m) => m.name)];
+const isWorld = (i: number) => i >= S && i < S + W, homeOf = (i: number) => (i >= S + W ? S + moves[i - S - W].wi : -1);
 
-const STEP = 38, GRID: P[] = [];
-for (let x = BOX.x0 + 10; x < BOX.x1; x += STEP) for (let y = BOX.y0 + 10; y < BOX.y1; y += STEP) GRID.push([x, y]);
-const NEAR = GRID.map((g, i) => GRID.flatMap((h, j) => (i !== j && Math.hypot(g[0] - h[0], g[1] - h[1]) < 112 ? [j] : [])));
+/** How far every song is from what a world stands for, all its movements taken together, over what the best world for it would be. */
+const whole = WORLDS.map((w) => { const all: Array<[number, number]> = []; for (const r of w.recipes) { const s = Object.values(r.blend).reduce((a, b) => a + b, 0); for (const [id, v] of Object.entries(r.blend)) all.push([ids.indexOf(id), v / s / w.recipes.length]); } return all; });
+/** What the name of a world promises. A song without it belongs somewhere else. */
+const PROMISE: Record<string, Kin> = { 'cathedral-strings': 'bowed', 'orbital-steelpan': 'pan', 'midnight-felt': 'piano', 'tape-clarinet': 'blown', 'shadowed-vault': 'voices', 'minimalist-organ': 'pipes', 'dusty-salon': 'piano' };
+const STRAY = songs.map((s, i) => { const c = whole.map((m, w) => { const k = PROMISE[WORLDS[w].id]; return across([[i, 1]], m) - across(m, m) / 2 + (k && traitsOf(s).kin[KIN.indexOf(k)] < 0.08 ? 0.12 : 0); }), low = Math.min(...c); return c.map((v) => v - low); });
 
-interface Map { songs: P[]; homes: P[] }
-interface Marks { heard: number; near: number; met: number; keys: number; broken: number; total: number }
-const lev = new Float64Array(GRID.length * V), land = new Uint8Array(GRID.length);
-function mark(m: Map): Marks {
-  const at = MOVES.map((q): P => {
-    const h = m.homes[q.wi];
-    if (!q.k) return h;
-    let x = 0, y = 0, s = 0;
-    for (const [i, w] of q.parts) { x += w * m.songs[i][0]; y += w * m.songs[i][1]; s += w; }
-    return [(x / s) * 0.45 + h[0] * 0.55, (y / s) * 0.45 + h[1] * 0.55];
-  });
-  const mix = new Float64Array(S);
-  let heard = 0, spots = 0;
-  for (let g = 0; g < GRID.length; g++) {
-    const [x, y] = GRID[g];
-    mix.fill(0);
-    let sum = 0, close = 1e9;
-    for (let i = 0; i < S; i++) { const d2 = (m.songs[i][0] - x) ** 2 + (m.songs[i][1] - y) ** 2, w = pull(d2); mix[i] = w; sum += w; if (d2 < close) close = d2; }
-    const w2 = at.map((p) => pull((p[0] - x) ** 2 + (p[1] - y) ** 2));
-    w2.forEach((w, k) => { sum += w; for (const [i, v] of MOVES[k].parts) mix[i] += v * w; });
-    const top: number[] = [];
-    for (let i = 0; i < S; i++) { if (top.length < 4 || mix[i] > mix[top[3]]) { top.push(i); top.sort((a, b) => mix[b] - mix[a]); top.length = Math.min(4, top.length); } }
-    const all = top.reduce((a, i) => a + mix[i], 0);
-    let loud = 0;
-    const o = g * V;
-    for (let v = 0; v < V; v++) { let a = 0; for (const i of top) a += (mix[i] / all) * LOUD[i][v]; lev[o + v] = a; if (a > loud) loud = a; }
-    for (let v = 0; v < V; v++) lev[o + v] = Math.max(0, FULL + (20 * Math.log10(lev[o + v] / loud + 1e-9)) / SPAN);
-    w2.forEach((w, k) => { const s = w / sum; if (s > 0.12) MOVES[k].extra.forEach((e, v) => { if (e) lev[o + v] = Math.max(lev[o + v], e * Math.min(1, s * 1.6)); }); });
-    land[g] = close < 62 * 62 ? 1 : 0;
-    if (!land[g]) continue;
-    spots++;
-    for (let v = 0; v < V; v++) heard += Math.min(1, Math.max(0, (lev[o + v] - 0.4) / 0.2));
-  }
-  let near = 0;
-  const pair = new Float64Array(V * V);
-  for (let g = 0; g < GRID.length; g++) {
-    if (!land[g]) continue;
-    for (let v = 0; v < V; v++) { let b = lev[g * V + v]; for (const j of NEAR[g]) if (land[j] && lev[j * V + v] > b) b = lev[j * V + v]; near += Math.min(1, Math.max(0, (b - 0.4) / 0.2)); }
-    for (let a = 0; a < V; a++) for (let b = 0; b < a; b++) { const q = Math.min(lev[g * V + a], lev[g * V + b]); if (q > pair[a * V + b]) pair[a * V + b] = q; }
-  }
-  let met = 0;
-  for (let a = 0; a < V; a++) for (let b = 0; b < a; b++) met += Math.min(1, Math.max(0, (pair[a * V + b] - 0.25) / 0.35));
-  let broken = 0, keys = 0;
-  for (let i = 0; i < S; i++) {
-    const p = m.songs[i], h = m.homes[OWN[i]], d = Math.hypot(p[0] - h[0], p[1] - h[1]);
-    broken += Math.max(0, d - 92) / 20 + Math.max(0, BOX.x0 + 18 - p[0], p[0] - BOX.x1 + 18, BOX.y0 + 26 - p[1], p[1] - BOX.y1 + 18) / 6 + Math.max(0, 27 - d) / 8;
-    for (let k = 0; k < W; k++) if (k !== OWN[i]) broken += Math.max(0, d + 14 - Math.hypot(p[0] - m.homes[k][0], p[1] - m.homes[k][1])) / 14;
-    for (let j = 0; j < i; j++) { const q = Math.hypot(p[0] - m.songs[j][0], p[1] - m.songs[j][1]); if (q < 40) broken += (40 - q) / 8; if (q < 90) keys += (1 - q / 90) * fifths(TONIC[i], TONIC[j]); }
-  }
-  // a movement lies in its own world's country
-  MOVES.forEach((q, n) => { if (q.k) for (let k = 0; k < W; k++) if (k !== q.wi) broken += Math.max(0, Math.hypot(at[n][0] - m.homes[q.wi][0], at[n][1] - m.homes[q.wi][1]) + 12 - Math.hypot(at[n][0] - m.homes[k][0], at[n][1] - m.homes[k][1])) / 14; });
-  // the whole sheet is used: every corner has a world not far away
-  for (const x of [BOX.x0 + 90, (BOX.x0 + BOX.x1) / 2, BOX.x1 - 90]) for (const y of [BOX.y0 + 80, BOX.y1 - 80]) broken += Math.max(0, Math.min(...m.homes.map((h) => Math.hypot(h[0] - x, h[1] - y))) - 105) / 30;
-  for (let i = 0; i < W; i++) {
-    const h = m.homes[i];
-    broken += Math.max(0, BOX.x0 + 74 - h[0], h[0] - BOX.x1 + 74, BOX.y0 + 62 - h[1], h[1] - BOX.y1 + 62) / 6;
-    for (let j = 0; j < i; j++) broken += Math.max(0, 176 - Math.hypot(h[0] - m.homes[j][0], (h[1] - m.homes[j][1]) * 1.05)) / 7;
-  }
-  const r = { heard: heard / Math.max(1, spots), near: near / Math.max(1, spots), met: met / 45, keys: keys / S, broken };
-  return { ...r, total: r.heard * 0.5 + r.near * 1.6 + r.met * 9 - r.keys * 0.35 - broken * 1.2 };
-}
-const show = (n: string, k: Marks) => console.log(n.padEnd(8), `clear at a spot ${k.heard.toFixed(2)}, within a short way ${k.near.toFixed(2)} of ${V}, pairs that meet ${(k.met * 100).toFixed(0)}%, keys apart ${k.keys.toFixed(2)}, broken ${k.broken.toFixed(2)}, total ${k.total.toFixed(2)}`);
-
-const start: Map = { songs: ids.map((id, i) => (layout.songs[id as keyof typeof layout.songs] as P | undefined) ?? [HOMES[OWN[i]][0] + 40, HOMES[OWN[i]][1] + 40]), homes: HOMES.map((h) => [...h] as P) };
-show('now', mark(start));
-if (process.argv[2] !== 'check') {
-  let champion = start, high = mark(start).total;
-  const from = Number(process.argv[3] ?? 0);
-  for (let run = from; run < from + Number(process.argv[2] ?? 4); run++) {
-    const rnd = mulberry(11 + run * 97), N = 26000;
-    let cur: Map = { songs: start.songs.map((p) => [...p] as P), homes: start.homes.map((p) => [...p] as P) }, sc = mark(cur).total;
-    for (let n = 0; n < N; n++) {
-      const heat = 1 - n / N, temp = 0.9 * heat * heat + 0.004, next: Map = { songs: cur.songs.slice(), homes: cur.homes.slice() }, u = rnd();
-      const shift = (w: number, dx: number, dy: number) => { next.homes[w] = [next.homes[w][0] + dx, next.homes[w][1] + dy]; next.songs = next.songs.map((p, i) => (OWN[i] === w ? [p[0] + dx, p[1] + dy] : p)); };
-      if (u < 0.05 * heat) { const a = Math.floor(rnd() * W), b = Math.floor(rnd() * W), [p, q] = [next.homes[a], next.homes[b]]; shift(a, q[0] - p[0], q[1] - p[1]); if (a !== b) shift(b, p[0] - q[0], p[1] - q[1]); }
-      else if (u < 0.17) shift(Math.floor(rnd() * W), (rnd() - 0.5) * (12 + 90 * heat), (rnd() - 0.5) * (12 + 90 * heat));
-      else if (u < 0.3) { const i = Math.floor(rnd() * S), l = ids.map((_, j) => j).filter((j) => OWN[j] === OWN[i]), j = l[Math.floor(rnd() * l.length)]; [next.songs[i], next.songs[j]] = [next.songs[j], next.songs[i]]; }
-      else if (u < 0.36) { const w = Math.floor(rnd() * W), a = rnd() * 6.3, h = next.homes[w], c = Math.cos(a), s = Math.sin(a); next.songs = next.songs.map((p, i) => (OWN[i] === w ? [h[0] + (p[0] - h[0]) * c - (p[1] - h[1]) * s, h[1] + (p[0] - h[0]) * s + (p[1] - h[1]) * c] : p)); }
-      else { const i = Math.floor(rnd() * S), z = 10 + 110 * heat, p = next.songs[i]; next.songs[i] = [p[0] + (rnd() - 0.5) * z, p[1] + (rnd() - 0.5) * z]; }
-      const t = mark(next).total;
-      if (t > sc || rnd() < Math.exp((t - sc) / temp)) { cur = next; sc = t; }
+const SCALE = 780, REACH = 92;
+function mark(x: Float64Array, y: Float64Array) {
+  let near = 0, much = 0, shape = 0, broken = 0, abroad = 0;
+  const people = new Array<number>(W).fill(0);
+  for (let i = 0; i < N; i++) {
+    const wall = Math.max(0, BOX.x0 + (isWorld(i) ? 74 : 18) - x[i], x[i] - BOX.x1 + (isWorld(i) ? 74 : 18)) + Math.max(0, BOX.y0 + (isWorld(i) ? 50 : 26) - y[i], y[i] - BOX.y1 + (isWorld(i) ? 50 : 18));
+    broken += wall / 5;
+    for (let j = 0; j < i; j++) {
+      const d = Math.hypot(x[i] - x[j], y[i] - y[j]), u = D[i][j], k = Math.exp(-((d / REACH) ** 2));
+      near += k * u * u; much += k;
+      const e = d - u * SCALE;
+      shape += (e * e) / (u * SCALE + 60);
+      const least = isWorld(i) && isWorld(j) ? 158 : i < S && j < S ? 41 : 33;
+      if (d < least) broken += (least - d) / 7;
     }
-    show(`run ${run + 1}`, mark(cur));
-    if (sc > high) { high = sc; champion = cur; }
+    if (i < S) { let w = 0, d = 1e9; for (let k = 0; k < W; k++) { const q = Math.hypot(x[i] - x[S + k], y[i] - y[S + k]); if (q < d) { d = q; w = k; } } abroad += STRAY[i][w]; people[w]++; broken += Math.max(0, d - 125) / 20; }
+    const h = homeOf(i);
+    if (h >= 0) { const d = Math.hypot(x[i] - x[h], y[i] - y[h]); for (let k = S; k < S + W; k++) if (k !== h) broken += Math.max(0, d + 14 - Math.hypot(x[i] - x[k], y[i] - y[k])) / 10; }
   }
-  const r = (p: P): P => [Math.round(p[0]), Math.round(p[1])];
-  const out = { worlds: Object.fromEntries(WORLDS.map((w, i) => [w.id, r(champion.homes[i])])), songs: Object.fromEntries(ids.map((id, i) => [id, r(champion.songs[i])])) };
-  writeFileSync(process.argv[4] ?? 'src/land/layout.json', JSON.stringify(out).replace(/("[^"]+":\[[^\]]+\],?)/g, '\n  $1').replace(/\}/g, '\n}') + '\n');
-  show('written', mark({ songs: champion.songs.map(r), homes: champion.homes.map(r) }));
+  for (const cx of [BOX.x0 + 70, (BOX.x0 + BOX.x1) / 2, BOX.x1 - 70]) for (const cy of [BOX.y0 + 60, BOX.y1 - 60]) { let d = 1e9; for (let i = S; i < S + W; i++) d = Math.min(d, Math.hypot(x[i] - cx, y[i] - cy)); broken += Math.max(0, d - 120) / 25; }
+  for (const n of people) broken += Math.max(0, 2 - n) + Math.max(0, n - 6) * 0.3;
+  const r = { near: Math.sqrt(near / much), shape: shape / (N * (N - 1) / 2), abroad, broken };
+  return { ...r, total: r.near * 60 + r.shape * 0.09 + abroad * 2.6 + broken };
 }
+type Map = { x: Float64Array; y: Float64Array };
+/** For every song, how unlike its three nearest are on the map, and the best any map could do. */
+const around = (m: Map) => { let a = 0, b = 0, all = 0; for (let i = 0; i < S; i++) { const o = ids.map((_, j) => j).filter((j) => j !== i), l = [...o].sort((p, q) => Math.hypot(m.x[p] - m.x[i], m.y[p] - m.y[i]) - Math.hypot(m.x[q] - m.x[i], m.y[q] - m.y[i])).slice(0, 3), t = [...o].sort((p, q) => D[i][p] - D[i][q]).slice(0, 3); a += l.reduce((s, j) => s + D[i][j], 0) / 3; b += t.reduce((s, j) => s + D[i][j], 0) / 3; all += o.reduce((s, j) => s + D[i][j], 0) / o.length; } return [a / S, b / S, all / S]; };
+const show = (n: string, m: Map) => { const k = mark(m.x, m.y), a = around(m); console.log(n.padEnd(8), `a song and its three nearest ${a[0].toFixed(3)} apart (best possible ${a[1].toFixed(3)}, by chance ${a[2].toFixed(3)}), songs out of their world ${k.abroad.toFixed(2)}, broken ${k.broken.toFixed(2)}, total ${k.total.toFixed(2)}`); };
+
+const spots = [...SONG_SPOTS, ...WORLD_SPOTS, ...MOVE_SPOTS.filter((m) => m.index)], start: Map = { x: Float64Array.from(spots.map((s) => s.x)), y: Float64Array.from(spots.map((s) => s.y)) };
+show('now', start);
+let best = start;
+if (process.argv[2] !== 'check') {
+  let high = Infinity;
+  const from = Number(process.argv[3] ?? 0);
+  for (let run = from; run < from + Number(process.argv[2] ?? 6); run++) {
+    const rnd = mulberry(29 + run * 97), T = 60000, m: Map = run % 2 ? { x: start.x.slice(), y: start.y.slice() } : { x: Float64Array.from({ length: N }, () => BOX.x0 + 40 + rnd() * (BOX.x1 - BOX.x0 - 80)), y: Float64Array.from({ length: N }, () => BOX.y0 + 40 + rnd() * (BOX.y1 - BOX.y0 - 80)) };
+    let sc = mark(m.x, m.y).total;
+    for (let n = 0; n < T; n++) {
+      const heat = 1 - n / T, temp = 1.4 * heat ** 3 + 0.002, i = Math.floor(rnd() * N), j = Math.floor(rnd() * N), u = rnd(), ox = m.x[i], oy = m.y[i], px = m.x[j], py = m.y[j];
+      if (u < 0.22 && i !== j) { m.x[i] = px; m.y[i] = py; m.x[j] = ox; m.y[j] = oy; }
+      else if (u < 0.4 && i !== j) { m.x[i] = px + (rnd() - 0.5) * 110; m.y[i] = py + (rnd() - 0.5) * 110; } // beside another
+      else { const z = 8 + 240 * heat; m.x[i] += (rnd() - 0.5) * z; m.y[i] += (rnd() - 0.5) * z; }
+      const t = mark(m.x, m.y).total;
+      if (t < sc || rnd() < Math.exp((sc - t) / temp)) sc = t; else { m.x[i] = ox; m.y[i] = oy; if (i !== j) { m.x[j] = px; m.y[j] = py; } }
+    }
+    show(`run ${run + 1}`, m);
+    if (sc < high) { high = sc; best = m; }
+  }
+  const at = (i: number) => [Math.round(best.x[i]), Math.round(best.y[i])];
+  const out = { worlds: Object.fromEntries(WORLDS.map((w, i) => [w.id, at(S + i)])), moves: Object.fromEntries(moves.map((q, i) => [q.id, at(S + W + i)])), songs: Object.fromEntries(ids.map((id, i) => [id, at(i)])) };
+  writeFileSync(process.argv[4] ?? 'src/land/layout.json', JSON.stringify(out).replace(/("[^"]+":\[[^\]]+\],?)/g, '\n  $1').replace(/\}/g, '\n}') + '\n');
+}
+const dist = (i: number, j: number) => Math.hypot(best.x[i] - best.x[j], best.y[i] - best.y[j]);
+for (let k = S; k < S + W; k++) {
+  const l = ids.map((_, i) => i).filter((i) => WORLDS.every((_, q) => dist(i, k) <= dist(i, S + q)));
+  console.log(`${names[k]} (${Math.round(best.x[k])}, ${Math.round(best.y[k])}): ${l.sort((a, b) => dist(a, k) - dist(b, k)).map((i) => names[i]).join(', ')}`);
+}
+const close: Array<[number, number, number]> = [];
+for (let i = 0; i < S; i++) for (let j = 0; j < i; j++) if (dist(i, j) < 95) close.push([D[i][j], i, j]);
+console.log('strangers side by side:', close.sort((a, b) => b[0] - a[0]).slice(0, 8).map(([d, i, j]) => `${names[i]} / ${names[j]} ${d.toFixed(2)}`).join('; '));

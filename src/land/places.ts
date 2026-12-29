@@ -1,20 +1,24 @@
 /**
  * Where everything lies on the map, and what any spot on it sounds and looks like.
- * The positions are computed from what the songs are made of (tools/map/layout.ts), so that from anywhere
- * a short way leads to many instruments. Nothing stored may rely on them: a stop keeps the name of its place.
+ * The positions are computed from what the songs are made of (tools/map/layout.ts), so that neighbours
+ * sound alike (alike.ts). Nothing stored may rely on them: a stop keeps the name of its place.
  */
 import { keyName } from '../audio/naming';
 import { currentMix, SONG_STUDIES, songById, type SongStudyDef } from '../audio/studies';
 import type { RecipeDef, SynthParams, WorldDef } from '../audio/types';
 import { WORLDS } from '../audio/worlds';
 import layout from './layout.json';
-import before from './layout-1.json';
+import first from './layout-1.json';
+import second from './layout-2.json';
 
 export type Point = [number, number];
 
 /** The part of the map everything lies in. */
 export const BOX = { x0: 28, x1: 812, y0: 70, y1: 676 };
-const HOME = layout.worlds as unknown as Record<string, Point>, SONG_AT = layout.songs as unknown as Record<string, Point>;
+/** The layout of the map in use. Spots saved on an older one find their way with `movedSpot`. */
+export const MAP = 3;
+type Places = Record<string, Point>;
+const HOME = layout.worlds as unknown as Places, SONG_AT = layout.songs as unknown as Places, MOVE_AT = layout.moves as unknown as Places;
 /** World positions in the order of WORLDS. */
 export const HOMES: Point[] = WORLDS.map((w) => HOME[w.id]);
 
@@ -29,12 +33,8 @@ export const SONG_SPOTS: SongSpot[] = SONG_STUDIES.map((study, i) => {
 });
 const songSpot = (id: string): SongSpot => SONG_SPOTS.find((s) => s.study.song.id === id)!;
 export const MOVE_SPOTS: MoveSpot[] = WORLDS.flatMap((world) => world.recipes.map((recipe, index) => {
-  const [hx, hy] = HOME[world.id];
-  if (index === 0) return { world, recipe, index, x: hx, y: hy };
-  let x = 0, y = 0, s = 0;
-  for (const [id, w] of Object.entries(recipe.blend)) { const p = songSpot(id); x += w * p.x; y += w * p.y; s += w; }
-  // between its songs, drawn toward its world so it still belongs there
-  return { world, recipe, index, x: Math.round((x / s) * 0.45 + hx * 0.55), y: Math.round((y / s) * 0.45 + hy * 0.55) };
+  const [x, y] = (index && MOVE_AT[`${world.id}/${recipe.id}`]) || [HOME[world.id][0] + index * 34, HOME[world.id][1]];
+  return { world, recipe, index, x, y };
 }));
 
 // ---- places with a name
@@ -58,9 +58,10 @@ export function spotOf(at: string): Point | null {
   const q = at.startsWith('own:') ? OWN_SPOTS.find((o) => `own:${o.id}` === at) : NAMED.find((n) => n.at === at);
   return q ? [q.x, q.y] : null;
 }
-/** Where a spot of the first layout of the map is now. */
-export function movedSpot(x: number, y: number): Point {
-  const songs = before.songs as unknown as Record<string, Point>, homes = before.worlds as unknown as Record<string, Point>;
+/** Where a spot of an older layout of the map is now. In the first two, a movement lay between its songs, drawn toward its world. */
+export function movedSpot(x: number, y: number, map: number): Point {
+  if (map >= MAP) return [x, y];
+  const before = map < 2 ? first : second, songs = before.songs as unknown as Places, homes = before.worlds as unknown as Places;
   const old = named(Object.entries(songs).map(([id, p]) => ({ id, x: p[0], y: p[1] })), WORLDS.flatMap((w) => w.recipes.map((q, i) => {
     const parts = Object.entries(q.blend), s = parts.reduce((a, [, v]) => a + v, 0), mean = (k: 0 | 1) => parts.reduce((a, [id, v]) => a + v * (songs[id]?.[k] ?? homes[w.id][k]), 0) / s;
     return { world: w.id, id: q.id, x: i ? Math.round(mean(0) * 0.45 + homes[w.id][0] * 0.55) : homes[w.id][0], y: i ? Math.round(mean(1) * 0.45 + homes[w.id][1] * 0.55) : homes[w.id][1] };

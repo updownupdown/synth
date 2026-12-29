@@ -6,7 +6,9 @@ import { awayOf, homeOf, keyHasSharps, Score } from '../land/score';
 import { arrival, farOf, firstRoute, legsOf, lengthOf, newStop, radiusOf, readRoute, ROUND, spotAt, stopAt, strayed, swapped, wander, wayPoint, WIDE, writeRoute, ENDLESS } from './route';
 import { soundAt, soundOf, spotFor } from './sound';
 import { VOICE_KEYS } from '../audio/shape';
+import { apartIn } from '../land/alike';
 import before from '../land/layout-1.json';
+import second from '../land/layout-2.json';
 import { Cut, Land, Morph, type Part } from '../land/land';
 import { angleOf, INNER, Orbit, OUTER } from '../land/orbit';
 import { hillOf, playOf } from '../land/players';
@@ -44,9 +46,12 @@ describe('the map', () => {
     }
   });
   it('keeps every movement in the country of its world', () => { for (const m of MOVE_SPOTS) expect(placeAt(m.x + 0.1, m.y).world.id).toBe(m.world.id); });
-  it('leads from any song to most instruments within a short way', () => {
-    const near = SONG_SPOTS.map((q) => VOICE_KEYS.filter((k) => [[0, 0], [70, 0], [-70, 0], [0, 70], [0, -70], [100, 60], [-100, 60], [100, -60], [-100, -60]].some(([dx, dy]) => soundAt(q.x + dx, q.y + dy)[k] >= 0.5)).length);
-    expect(near.reduce((a, b) => a + b, 0) / near.length).toBeGreaterThan(5.5);
+  it('has neighbours that sound alike', () => {
+    const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length, far = SONG_SPOTS.map((a) => SONG_SPOTS.filter((b) => b !== a).map((b) => ({ d: Math.hypot(a.x - b.x, a.y - b.y), u: apartIn(a.study.song, b.study.song) })).sort((p, q) => p.d - q.d));
+    const near = mean(far.flatMap((l) => l.slice(0, 3).map((q) => q.u))), all = mean(far.flatMap((l) => l.map((q) => q.u)));
+    // when this fails after songs were tuned, lay the map out again: tools/map/layout.ts
+    expect(near).toBeLessThan(all * 0.68);
+    for (const l of far) for (const q of l) if (q.d < 60) expect(q.u).toBeLessThan(0.45);
   });
   it('names the key of a spot', () => {
     expect(keyAt(...([503, 411] as const)).label).toMatch(/^[A-G]/);
@@ -151,6 +156,15 @@ describe('worlds of one’s own', () => {
     expect(r.stops[0].at).toBe('song:first-sleep');
     expect(placeAt(r.stops[1].x, r.stops[1].y).title).toBe('Dusty Salon');
     expect(made).toEqual(['My Dusty Salon {"pianoMix":0.2}']);
+  });
+  it('finds the same places after the second layout of the map, by name or by what lay around', () => {
+    const [x, y] = second.songs.pei, [u, v] = second.songs['atrus-theme'], [a, b] = second.songs.gateroom, base = { min: 18, stray: 0, seed: 5 };
+    const r = readRoute({ v: 2, stops: [{ ...base, x, y, at: 'song:pei' }, { ...base, x, y }, { ...base, x: (u + a) / 2, y: (v + b) / 2 }] })!;
+    for (const i of [0, 1]) expect(r.stops[i].at).toBe('song:pei');
+    expect(placeAt(r.stops[2].x, r.stops[2].y).world.name).toBe('Shadowed Vault');
+    // what is stored now stays where it is
+    const s = newStop(301, 333), again = readRoute(JSON.parse(JSON.stringify(writeRoute({ stops: [s] }))))!.stops[0];
+    expect([again.x, again.y]).toEqual([301, 333]);
   });
 });
 
