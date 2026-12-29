@@ -1,7 +1,7 @@
 /** What a spot on the map sounds like as slider positions, and which spot sounds most like some sliders. */
 import { blend, momentOf } from '../audio/core/conductor';
 import { DEFAULT_PARAMS } from '../audio/params';
-import { paramsOf, VOICE_KEYS } from '../audio/shape';
+import { paramsOf, shown, SINGLE_KEYS } from '../audio/shape';
 import { songById } from '../audio/studies';
 import type { SynthParams } from '../audio/types';
 import { blendAt, BOX, MOVE_SPOTS, OWN_SPOTS, setOwn, SONG_SPOTS, type Point } from '../land/places';
@@ -16,7 +16,7 @@ export function soundAt(x: number, y: number): SynthParams {
   const b = blendAt(x, y), k = JSON.stringify(b);
   let p = heard.get(k);
   if (!p) {
-    p = { ...soundOf(b.mix), ...b.with };
+    p = shown(soundOf(b.mix), b.with);
     if (heard.size > 300) heard.clear();
     heard.set(k, p);
   }
@@ -34,7 +34,7 @@ export function spotFor(want: SynthParams, keep?: string): Point {
     grid = [];
     for (let x = BOX.x0 + 14; x < BOX.x1; x += 18) for (let y = BOX.y0 + 22; y < BOX.y1; y += 18) {
       const near = Math.min(...[...SONG_SPOTS, ...MOVE_SPOTS].map((q) => Math.hypot(q.x - x, q.y - y)));
-      if (near > 20 && near < 66) { const b = blendAt(x, y); grid.push({ p: [x, y], v: { ...soundOf(b.mix), ...b.with } }); }
+      if (near > 20 && near < 66) { const b = blendAt(x, y); grid.push({ p: [x, y], v: shown(soundOf(b.mix), b.with) }); }
     }
     setOwn(own);
   }
@@ -43,7 +43,7 @@ export function spotFor(want: SynthParams, keep?: string): Point {
     if (OWN_SPOTS.some((q) => q.id !== keep && Math.hypot(q.x - p[0], q.y - p[1]) < 26)) continue;
     let d = 0;
     // a quiet instrument matters less than a loud one, and a missing one most of all
-    for (const k of VOICE_KEYS) d += (Math.max(want[k], 0.3) - Math.max(v[k], 0.3)) ** 2;
+    for (const k of SINGLE_KEYS) d += (Math.max(want[k], 0.3) - Math.max(v[k], 0.3)) ** 2;
     for (const [k, w] of FEEL) d += w * (want[k] - v[k]) ** 2;
     if (d < low) { low = d; best = p; }
   }

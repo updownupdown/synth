@@ -5,7 +5,7 @@ import { biomeAt, blendAt, keyAt, MOVE_SPOTS, nameAt, placeAt, setOwn, SONG_SPOT
 import { awayOf, homeOf, keyHasSharps, Score } from '../land/score';
 import { arrival, farOf, firstRoute, legsOf, lengthOf, newStop, radiusOf, readRoute, ROUND, spotAt, stopAt, strayed, swapped, wander, wayPoint, WIDE, writeRoute, ENDLESS } from './route';
 import { soundAt, soundOf, spotFor } from './sound';
-import { VOICE_KEYS } from '../audio/shape';
+import { SINGLE_KEYS } from '../audio/shape';
 import { apartIn } from '../land/alike';
 import before from '../land/layout-1.json';
 import second from '../land/layout-2.json';
@@ -147,7 +147,7 @@ describe('worlds of one’s own', () => {
     expect(soundAt(x, y).pianoMix).toBe(0.8);
     expect(nameAt(x, y)).toBe('own:a');
     setOwn([]);
-    const v = soundAt(x, y), far = VOICE_KEYS.reduce((a, k) => a + (v[k] - want[k]) ** 2, 0), rnd = WORLD_SPOTS.map((w) => VOICE_KEYS.reduce((a, k) => a + (soundAt(w.x, w.y)[k] - want[k]) ** 2, 0));
+    const v = soundAt(x, y), far = SINGLE_KEYS.reduce((a, k) => a + (v[k] - want[k]) ** 2, 0), rnd = WORLD_SPOTS.map((w) => SINGLE_KEYS.reduce((a, k) => a + (soundAt(w.x, w.y)[k] - want[k]) ** 2, 0));
     expect(far).toBeLessThan(rnd.reduce((a, b) => a + b, 0) / rnd.length);
   });
   it('take over what older versions had changed at a stop, and a stop stays with its place when the map moves', () => {

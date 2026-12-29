@@ -8,6 +8,7 @@ import { Conductor, type Moment } from '../audio/core/conductor';
 import type { Layer, Phrase } from '../audio/core/model';
 import { writeEvening } from '../audio/evening';
 import { Route, type RouteStop } from '../audio/route';
+import { written } from '../audio/shape';
 
 /** Seconds per step of the curve. */
 const BIN = 0.5, HOP = 4;
@@ -102,8 +103,9 @@ const FULL = -2;
 /** `music` is what plays at a time (musicOf in players.ts). It gives the same object for as long as nothing changes. */
 export function hear(stops: RouteStop[], music: (t: number) => Moment, hillOf: (l: Layer) => number): Heard {
   const route = new Route(stops);
-  let written = 1200, plan = writeEvening(route, (m) => m, written);
-  const chords = (t: number) => { while (t + 700 > plan[plan.length - 1].t + plan[plan.length - 1].dur && written < 60000) { written *= 3; plan = writeEvening(route, (m) => m, written); } return plan; };
+  const asked = written(stops); // a world of the listener's own may ask for other chords
+  let reach = 1200, plan = writeEvening(route, asked, reach);
+  const chords = (t: number) => { while (t + 700 > plan[plan.length - 1].t + plan[plan.length - 1].dur && reach < 60000) { reach *= 3; plan = writeEvening(route, asked, reach); } return plan; };
   const parts = stops.map((_, i) => {
     const s = route.span(i), zero = s.arrive, next = i + 1 < stops.length ? route.span(i + 1) : null, from = zero - s.cross / 2, to = next ? next.arrive - next.cross / 2 : from + 36000;
     let made: Stretch | null = null, full = 0;
