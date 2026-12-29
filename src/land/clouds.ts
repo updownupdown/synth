@@ -20,11 +20,16 @@ const step = (a: number, b: number, v: number): number => { const t = clamp((v -
 
 /** A cloud in the colours of a land. */
 interface Dyed { of: Shape; key: string; el: HTMLCanvasElement }
-function dye(s: Shape, shade: Rgb, light: Rgb, much: number): HTMLCanvasElement {
-  const el = blank(s.w, s.h), c = el.getContext('2d')!, one = (m: HTMLCanvasElement, col: Rgb, a: number) => {
-    const t = blank(s.w, s.h), q = t.getContext('2d')!;
-    q.drawImage(m, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = css(col); q.fillRect(0, 0, s.w, s.h);
-    c.globalAlpha = a; c.drawImage(t, 0, 0);
+let tray: HTMLCanvasElement | null = null;
+/** Colours a cloud. Given the canvas it was drawn on before it uses that again, so a slow change of colour doesn't fill the memory. */
+function dye(s: Shape, shade: Rgb, light: Rgb, much: number, el = blank(s.w, s.h)): HTMLCanvasElement {
+  const c = el.getContext('2d')!;
+  if (!tray || tray.width < s.w || tray.height < s.h) tray = blank(Math.max(s.w, tray?.width ?? 0), Math.max(s.h, tray?.height ?? 0));
+  const t = tray, q = t.getContext('2d')!;
+  c.globalAlpha = 1; c.clearRect(0, 0, el.width, el.height);
+  const one = (m: HTMLCanvasElement, col: Rgb, a: number) => {
+    q.globalCompositeOperation = 'copy'; q.drawImage(m, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = css(col); q.fillRect(0, 0, t.width, t.height);
+    c.globalAlpha = a; c.drawImage(t, 0, 0, s.w, s.h, 0, 0, s.w, s.h);
   };
   one(s.mass, shade, 1); one(s.lit, light, much);
   return el;
@@ -68,7 +73,7 @@ export class Clouds {
   private coloured(key: string, s: Shape, shade: Rgb, light: Rgb, much: number): HTMLCanvasElement {
     const k = [shade, light].flat().map((v) => Math.round(v / 4)).join() + much, d = this.dyed.get(key);
     if (d && d.key === k && d.of === s) return d.el;
-    const el = dye(s, shade, light, much); this.dyed.set(key, { of: s, key: k, el });
+    const el = dye(s, shade, light, much, d?.of === s ? d.el : undefined); this.dyed.set(key, { of: s, key: k, el });
     return el;
   }
 
