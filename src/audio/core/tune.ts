@@ -43,7 +43,7 @@ function bars(round: Round, bar: number): Bar[] {
 }
 
 /** One note for every bar, the cheapest way through all of them together. */
-function frame(b: Bar[], { lo, hi }: Range, rnd: () => number): number[] {
+function frame(b: Bar[], { lo, hi }: Range, rnd: () => number, line?: number[]): number[] {
   const n = b.length, peak = 0.5 + 0.25 * rnd();
   const pitches = b.map((x, i) => {
     const pcs = new Set([x.stay.bass, ...x.stay.notes].map((v) => mod(v)));
@@ -52,8 +52,8 @@ function frame(b: Bar[], { lo, hi }: Range, rnd: () => number): number[] {
       if (!pcs.has(mod(m))) continue;
       const over = mod(m - x.stay.bass);
       const k = n > 1 ? i / (n - 1) : 0;
-      const arch = k < peak ? 0.35 + 0.55 * (k / peak) : 0.9 - 0.75 * ((k - peak) / (1 - peak));
-      out.push({ m, cost: (home ? [0, 9, 9, 0.2, 0.2, 9, 9, 0.3, 4, 4, 9, 9][over] : OVER[over]) + 0.14 * Math.abs(m - (lo + arch * (hi - lo))) + rnd() * 1.1 });
+      const arch = line ? line[i] : k < peak ? 0.35 + 0.55 * (k / peak) : 0.9 - 0.75 * ((k - peak) / (1 - peak));
+      out.push({ m, cost: (home ? [0, 9, 9, 0.2, 0.2, 9, 9, 0.3, 4, 4, 9, 9][over] : OVER[over]) + (line ? 0.3 : 0.14) * Math.abs(m - (lo + arch * (hi - lo))) + rnd() * 1.1 });
     }
     return out.length ? out : [{ m: Math.round((lo + hi) / 2), cost: 0 }];
   });
@@ -114,6 +114,59 @@ function way(from: number, to: number, count: number, steps: number[], tones: Se
   return best;
 }
 
+/**
+ * A tune with nothing under it, as somebody plays who is only beginning to: a few quick notes that
+ * fall into a long one, a breath, and again. Even spacing is what makes such a line sound like
+ * notes at random; here every note either leads somewhere or is where it led.
+ *
+ * Four phrases: said, answered, said higher, and brought home. The first, second and last share
+ * their gesture, each phrase begins high and sinks, and no breath is much longer than three seconds.
+ */
+function unaccompanied(round: Round, range: Range, rnd: () => number): Sung[] {
+  const starts: number[] = [];
+  const total = round.chords.reduce((t, c) => { starts.push(t); return t + c.sec; }, 0);
+  const at = (t: number) => { let i = starts.length - 1; while (i > 0 && starts[i] > t + 1e-6) i--; return i; };
+  const quick = 0.4 + 0.12 * rnd(), phrase = total / Math.max(1, Math.round(total / 12)), many = Math.round(total / phrase);
+  // how many notes lead into each long one, and how the time of a phrase is shared among its gestures
+  const said = [[3, 2, 3], [2, 3, 3], [4, 2, 3], [3, 3, 2]][(rnd() * 4) | 0], other = [[2, 4, 3], [4, 2, 2]][(rnd() * 2) | 0];
+  const share = [[0.32, 0.3, 0.38], [0.34, 0.27, 0.39], [0.3, 0.33, 0.37]][(rnd() * 3) | 0];
+  interface Move { t: number; land: number; lead: number; high: boolean; line: number; loud: number; shape: number[]; until: number }
+  const moves: Move[] = [];
+  for (let k = 0; k < many; k++) {
+    const third = k % 4 === 2, last = k === many - 1, leads = third ? other : said, fall = third ? [1, 0.72, 0.5] : last ? [0.8, 0.5, 0.15] : k % 4 === 1 ? [0.75, 0.62, 0.32] : [0.88, 0.66, 0.42];
+    let t = k * phrase;
+    leads.forEach((lead, g) => {
+      const span = phrase * share[g], slow = g === 2 ? 1.22 : 1; // the end of a phrase takes its time
+      moves.push({ t, land: t + lead * quick * slow * (0.8 + 0.6 * rnd()), lead, high: g === 0, line: fall[g], loud: (third ? 1 : last ? 0.86 : 0.93) - 0.05 * g, shape: leads, until: t + span });
+      t += span;
+    });
+  }
+  const b: Bar[] = moves.map((m, i) => ({ of: at(m.land), from: 0, to: 1, stay: round.chords[at(m.land)], close: i === moves.length - 1 }));
+  const long = frame(b, range, rnd, moves.map((m) => m.line)), out: Sung[] = [], shapes = new Map<string, number[]>();
+  const put = (t: number, until: number, midi: number, rank: 0 | 1, loud: number) => { const of = at(t), c = round.chords[of]; out.push({ of, at: (t - starts[of]) / c.sec, len: (until - t) / c.sec, midi, rank, loud }); };
+  moves.forEach((m, i) => {
+    const stay = b[i].stay, tones = new Set([stay.bass, ...stay.notes].map((v) => mod(v))), steps = ladderOf(round.scale, tones, range);
+    const key = `${m.shape.join()}:${i % 3}`, old = shapes.get(key) ?? null;
+    // a phrase opens above the note it sinks to; the other gestures walk on from the last long note
+    const above = steps.filter((q) => tones.has(mod(q)) && q <= range.hi && q - long[i] >= 3 && q - long[i] <= 9 && q - long[i] !== 6);
+    const from = m.high ? (above.length ? above[(rnd() * Math.min(3, above.length)) | 0] : long[i]) : long[i - 1];
+    const walk = m.high ? [from, ...way(from, long[i], m.lead - 1, steps, tones, old, rnd)] : way(from, long[i], m.lead, steps, tones, old, rnd);
+    if (!old) shapes.set(key, (m.high ? walk.slice(1) : walk).map((q, j, l) => q - (j ? l[j - 1] : from)));
+    const gap = (m.land - m.t) / Math.max(1, walk.length);
+    // it leans into the gesture and lets go toward the long note
+    walk.forEach((q, j) => { const t = m.t + gap * (j - 0.08 * Math.sin((Math.PI * j) / Math.max(1, walk.length))); put(t, t + gap * 1.6, q, 1, m.loud * (0.78 + 0.08 * (j / walk.length))); });
+    put(m.land, m.until + 0.4, long[i], 0, m.loud);
+  });
+  return out;
+}
+/** The scale around a range. Where the harmony has a note from outside it, that note takes its neighbour's place. */
+function ladderOf(degrees: number[], tones: Set<number>, range: Range): number[] {
+  const scale = new Set(degrees.map((v) => mod(v))), steps: number[] = [];
+  for (const t of tones) if (!scale.has(t)) { for (const d of [1, 11]) if (!tones.has(mod(t + d))) scale.delete(mod(t + d)); scale.add(t); }
+  for (let m = range.lo - 4; m <= range.hi + 3; m++) if (scale.has(mod(m))) steps.push(m);
+  return steps;
+}
+
 const known = new Map<string, Sung[]>();
 /** `bar` = about how many seconds lie between two arrivals; `bare` = nothing else is heard, so a breath may not become a hole. */
 export function tuneFor(round: Round, seed: number, range: Range, bar = 4, bare = false): Sung[] {
@@ -121,18 +174,15 @@ export function tuneFor(round: Round, seed: number, range: Range, bar = 4, bare 
   const have = known.get(key);
   if (have) return have;
   const rnd = mulberry(seed);
+  if (bare) { const line = unaccompanied(round, range, rnd); known.set(key, line); return line; }
   const b = bars(round, bar), top = frame(b, range, rnd), out: Sung[] = [];
   const one = CELLS[(rnd() * CELLS.length) | 0], other = CELLS[(rnd() * CELLS.length) | 0];
   // said, answered, said again, and a breath: every fourth bar only arrives
-  const cells = b.map((x, i) => (x.close || i === b.length - 1 ? [0] : i % 4 === 3 ? (bare ? [0, 8] : [0]) : i % 4 === 1 ? other : one));
+  const cells = b.map((x, i) => (x.close || i === b.length - 1 ? [0] : i % 4 === 3 ? [0] : i % 4 === 1 ? other : one));
   const shapes = new Map<number[], number[]>();
   b.forEach((x, i) => {
     const cell = cells[i], span = x.to - x.from, tones = new Set([x.stay.bass, ...x.stay.notes].map((v) => mod(v)));
-    const scale = new Set(round.scale.map((v) => mod(v)));
-    // where the harmony has a note from outside the scale, it takes its neighbour's place
-    for (const t of tones) if (!scale.has(t)) { for (const d of [1, 11]) if (!tones.has(mod(t + d))) scale.delete(mod(t + d)); scale.add(t); }
-    const steps: number[] = [];
-    for (let m = range.lo - 4; m <= range.hi + 3; m++) if (scale.has(mod(m))) steps.push(m);
+    const steps = ladderOf(round.scale, tones, range);
     const to = top[i + 1] ?? top[i], mid = way(top[i], to, cell.length - 1, steps, tones, shapes.get(cell) ?? null, rnd);
     if (!shapes.has(cell) && mid.length) shapes.set(cell, mid.map((m, k) => m - (k ? mid[k - 1] : top[i])));
     [top[i], ...mid].forEach((midi, k) => {

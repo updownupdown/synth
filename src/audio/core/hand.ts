@@ -126,7 +126,7 @@ export class Hand {
   }
 
   private figure(h: HandSpec, reach: Reach): Finger[] {
-    if (h.alone) return [{ slot: 0, band: 0, at: 0, bass: true, vel: 0.4, twin: false }, { slot: 0, band: 1, at: 0.6, bass: false, vel: 0.32, twin: false }];
+    if (h.alone) return []; // nothing under the tune
     if (h.set) return h.set.map(([slot, band, at, since]) => ({ slot, band, at, bass: band === 0, vel: band === 0 ? 0.56 : slot % 4 === 0 ? 0.5 : 0.43, twin: false, since }));
     const r = this.rnd, out: Finger[] = [], octaves = reach.hi - reach.lo >= 19 && r() < 0.5;
     let way = r() < 0.5 ? 1 : -1, at = 0.2 + 0.3 * r(), lows = 0;
