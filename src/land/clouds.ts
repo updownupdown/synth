@@ -7,6 +7,7 @@
  *   Wisps   thin high strands
  */
 import { form, NAMES, type Raw } from './cloudforms';
+import { makeSkin, type Skin } from './moonskin';
 import { css, mixRgb, type Palette, type Rgb } from './places';
 import { hash } from './sow';
 
@@ -48,20 +49,23 @@ function keep(name: string, raw: Raw): void {
   shapes.set(name, { w: raw.w, h: raw.h, mass: put(raw.mass), lit: put(raw.lit) });
 }
 export const ready = (): boolean => shapes.size === NAMES.length;
+let skin: Skin | null = null;
+/** The ground of the moon, once it is there. */
+export const moonSkin = (): Skin | null => skin;
 let asked = false;
-/** Has the clouds worked out, once. Until all are there the sky has none, and then they come in softly. */
+/** Has the moon and the clouds worked out, once. Until all are there the sky has none, and then they come in softly. */
 export function askClouds(): void {
   if (asked) return;
   asked = true;
-  const here = () => { const next = NAMES.find((n) => !shapes.has(n)); if (next) { keep(next, form(next)); setTimeout(here, 60); } };
+  const here = () => { if (!skin) { skin = makeSkin(); setTimeout(here, 60); return; } const next = NAMES.find((n) => !shapes.has(n)); if (next) { keep(next, form(next)); setTimeout(here, 60); } };
   try {
     const w = new Worker(new URL('./clouds.worker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (e: MessageEvent<{ name: string; raw: Raw }>) => keep(e.data.name, e.data.raw);
+    w.onmessage = (e: MessageEvent<{ skin: Skin } | { name: string; raw: Raw }>) => { if ('skin' in e.data) skin = e.data.skin; else keep(e.data.name, e.data.raw); };
     w.onerror = here;
   } catch { here(); }
 }
 /** The same at once, for pictures made without a browser. */
-export const makeClouds = (): void => NAMES.forEach((n) => { if (!shapes.has(n)) keep(n, form(n)); });
+export const makeClouds = (): void => { skin ??= makeSkin(); NAMES.forEach((n) => { if (!shapes.has(n)) keep(n, form(n)); }); };
 
 /** The clouds of one view. They need an empty layer of their own, because the moon only lights what is there. */
 export class Clouds {
@@ -74,7 +78,7 @@ export class Clouds {
     return el;
   }
 
-  /** Paints the clouds of a moment on an empty layer, between the top of the picture and the horizon at `line`. */
+  /** Paints the clouds of a moment on an empty layer, between the top of the picture and `line`, which the hills stay below. */
   paint(q: Ctx, a: Air): void { this.wisps(q, a); this.banks(q, a); this.moonlight(q, a); }
 
   /** Clouds near the moon catch its light, and thin out in front of it so its notes stay clear. */
@@ -107,7 +111,7 @@ export class Clouds {
       const n0 = Math.floor((off - wide) / every);
       for (let n = n0; n * every - off < a.w + wide; n++) {
         const id = Math.floor(hash(n, 40 + d) * 5), key = `b${id}`, s = shapes.get(key)!, el = this.coloured(`${key}.${d}`, s, shade, light, 0.92);
-        const k = 0.75 + 0.5 * hash(n, 50 + d), x = n * every - off + hash(n, 60 + d) * every * 0.4, y = Math.min(line * (up + 0.1 * (hash(n, 70 + d) - 0.5)), line * 0.9 - high * k * 0.28); // open sky between every cloud and the horizon
+        const k = 0.75 + 0.5 * hash(n, 50 + d), x = n * every - off + hash(n, 60 + d) * every * 0.4, y = Math.min(line * (up + 0.1 * (hash(n, 70 + d) - 0.5)), line * 0.9 - high * k * 0.28); // open sky between every cloud and the hills
         q.globalAlpha = there * alpha * (0.7 + 0.3 * hash(n, 80 + d));
         q.save(); q.translate(x + (wide * k) / 2, y); if (hash(n, 90 + d) > 0.5) q.scale(-1, 1);
         q.drawImage(el, (-wide * k) / 2, -high * k * 0.72, wide * k, high * k); q.restore();

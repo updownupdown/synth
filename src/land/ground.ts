@@ -1,6 +1,6 @@
 /**
  * The four hills with all that stands on them. The land lies still, so while nothing changes it is painted once, a little
- * wider than the screen, and then only slides by. The lines of the hills and the posts are a second picture, because they are
+ * wider than the screen, and then only slides by. The lines of the hills are a second picture, because they are
  * brightest at the bar and fade to both sides. While the land changes shape everything is painted afresh.
  */
 import { blank } from './clouds';
@@ -9,8 +9,8 @@ import { clamp, CLARINET, disc, edgeOf, halo, heightOf, type SceneView } from '.
 import { hash, type Kind } from './sow';
 
 type Ctx = CanvasRenderingContext2D;
-const TAU = Math.PI * 2, GOLD: Rgb = [255, 216, 143];
-/** How bright a hill's line and a post are across the screen, for a line that is 1 at the bar. */
+const TAU = Math.PI * 2;
+/** How bright a hill's line is across the screen, for a line that is 1 at the bar. */
 const FADE: Array<[number, number]> = [[0, 0.18], [1, 0.34], [2, 0.2]];
 /** A window or lamp that brightens when a note is struck. */
 interface Lamp { t: number; y: number; r: number; col: Rgb; hill: number }
@@ -49,7 +49,7 @@ function stand(c: CanvasRenderingContext2D, kind: Kind, x: number, z: number, s:
 
 const SCALE = [1, 0.66, 0.46];
 
-/** Paints a stretch of land into a view. `rim` is where the lines and posts go, or null to have them right away, as they fade on the screen. */
+/** Paints a stretch of land into a view. `rim` is where the lines go, or null to have them right away, as they fade on the screen. */
 function hills(c: Ctx, rim: Ctx | null, v: SceneView, glow: number, lamps: Lamp[] | null): void {
   const tAt = (x: number) => v.t + (x - v.now) / v.speed, from = tAt(-60), to = tAt(v.w + 60), all = v.seen(from, to), near = new Map<number, Palette>();
   const palette = (t: number) => { const k = Math.round(t / 2); let q = near.get(k); if (!q) near.set(k, q = paletteOf(v.biome(k * 2))); return q; };
@@ -95,22 +95,11 @@ function hills(c: Ctx, rim: Ctx | null, v: SceneView, glow: number, lamps: Lamp[
     r.globalCompositeOperation = 'source-over'; r.lineWidth = v.h < 200 ? 0.8 : 1.5; r.lineJoin = 'round';
     if (rim) r.strokeStyle = css(tone, peak); else { const g = c.createLinearGradient(0, 0, v.w, 0); for (const [at, a] of fades(v)) g.addColorStop(at, css(tone, peak * a)); r.strokeStyle = g; }
     r.stroke(line);
-    if (k === 3 && v.turns) posts(r, v, from, to, palette, !rim);
   }
 }
 /** Where on the screen a line has which strength. */
 const fades = (v: SceneView): Array<[number, number]> => { const mid = clamp(v.now / v.w, 0.01, 0.99), far = Math.min(1, mid + 0.35); return [[0, FADE[0][1]], [mid, 1], [far === 1 ? 0.999 : far, FADE[1][1]], [1, FADE[2][1]]]; };
 const strength = (l: Array<[number, number]>, x: number): number => { for (let i = 1; i < l.length; i++) if (x <= l[i][0]) { const [a, u] = l[i - 1], [b, w] = l[i]; return u + ((w - u) * (x - a)) / (b - a); } return l[l.length - 1][1]; };
-
-/** Where the chord changes, a post with a small lamp stands on the far hill: taller for a bigger change, golden where it comes home. */
-function posts(c: Ctx, v: SceneView, from: number, to: number, palette: (t: number) => Palette, faded: boolean): void {
-  const z = Math.min(1.25, v.size), l = fades(v);
-  for (const { t, much, home } of v.turns!(from, to)) {
-    const x = v.now + (t - v.t) * v.speed, y = edgeOf(v, 3, t), h = (8 + 13 * much) * z, a = faded ? strength(l, clamp(x / v.w)) : 1, col = home ? GOLD : mixRgb(palette(t)[6], [255, 255, 255], 0.3);
-    c.strokeStyle = css(col, a * 0.75); c.lineWidth = 1.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y + 1); c.lineTo(x, y - h); c.stroke();
-    c.fillStyle = css(col, a); disc(c, x, y - h, 1.9 * z);
-  }
-}
 
 /** How far beyond the screen the picture goes. */
 const MORE = 256;
@@ -124,7 +113,7 @@ class Ground {
   private lamps: Lamp[] = [];
   show(c: Ctx, v: SceneView): void {
     if (!v.land) { this.of = null; hills(c, null, v, v.glow, null); return; }
-    const W = v.w + MORE, top = Math.floor(heightOf(v, 77) - 34 * v.size), H = Math.ceil(v.h - top), s = Math.min(v.dpr ?? 1, 4000 / W), left = v.t - v.now / v.speed, key = [W, H, s, v.now, v.px, v.size, v.floor, !!v.turns].join();
+    const W = v.w + MORE, top = Math.floor(heightOf(v, 77) - 34 * v.size), H = Math.ceil(v.h - top), s = Math.min(v.dpr ?? 1, 4000 / W), left = v.t - v.now / v.speed, key = [W, H, s, v.now, v.px, v.size, v.floor].join();
     let off = (left - this.from) * v.speed;
     if (this.of !== v.land || this.key !== key || off < 0 || off > MORE || !this.land || !this.rim) {
       const w = Math.ceil(W * s), h = Math.ceil(H * s);

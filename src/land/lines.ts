@@ -1,12 +1,13 @@
 /** Draws the parts of the chords as lines in time. */
+import { noteMark } from './notes';
 import { RANGE } from './parts';
 import type { Score } from './score';
 
-const GOLD = '#ffd88f', PALE = '#ded8e4', INK = '#f6f0e4';
+const INK = '#f6f0e4';
 
 /**
  * The chord as parts, moving past the line that marks now: a held note runs flat and quiet, one that moves steps up or
- * down, bright and a little stronger. Gold is the home chord, as around the moon and on the posts, and nothing else.
+ * down, bright and a little stronger. A full golden letter is a note of the home chord, as around the moon.
  */
 export function paintParts(c: CanvasRenderingContext2D, w: number, h: number, score: Score, t: number, speed: number): void {
   const now = Math.round(w * 0.36), X = (at: number) => now + (at - t) * speed, a = Math.max(0, score.indexAt(t - now / speed) - 1), b = Math.min(score.chords.length - 1, score.indexAt(t + (w - now) / speed) + 1), all = score.parts;
@@ -40,11 +41,9 @@ export function paintParts(c: CanvasRenderingContext2D, w: number, h: number, sc
   const names = [...all[k]].sort((m, n) => m.midi - n.midi).map((v) => ({ v, y: Y(v.midi, v.bass) }));
   for (let n = 0; n < 6; n++) for (let i = 0; i + 1 < names.length; i++) { const over = 18.5 - (names[i].y - names[i + 1].y); if (over > 0) { names[i].y += over / 2; names[i + 1].y -= over / 2; } }
   const high = Math.min(0, ...names.map((q) => q.y - 11)); // none leaves the picture at the top
-  c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const { v, y: at } of names) {
     const y = v.bass ? at : at - high;
     const pc = ((v.midi % 12) + 12) % 12, s = q.names[pc];
-    c.fillStyle = q.home.includes(pc) ? GOLD : PALE; c.beginPath(); c.arc(now, y, 9.2, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#18141f'; c.font = `600 ${s.length > 1 ? 10.8 : 12.2}px "Outfit Variable", system-ui, sans-serif`; c.fillText(s, now, y + 0.8);
+    noteMark(c, now, y, 9.4, s, q.home.includes(pc) ? 1 : 0);
   }
 }

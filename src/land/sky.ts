@@ -1,15 +1,21 @@
-/** The sky down to the horizon, and the horizon itself. It changes slowly, so it is a picture that is renewed ten times a second. */
+/** The sky down to behind the hills. It changes slowly, so it is a picture that is renewed ten times a second. */
 import { blank, Clouds, ready } from './clouds';
-import { css, mixRgb, type Palette } from './places';
-import { paintBands, paintNotes } from './ring';
+import { css, mixRgb, type Palette, type Rgb } from './places';
 import { CATHEDRAL, clamp, FELT, heightOf, moonAt, ORBITAL, ORGAN, SALON, VAULT, type SceneView } from './scene';
 import { hash } from './sow';
 
 type Ctx = CanvasRenderingContext2D;
-/** Where the earth ends. The loudest far hill stays just below it. */
-export const horizonAt = (v: SceneView): number => heightOf(v, 77);
-/** The world is round, a little: how much lower the horizon lies at both sides than in the middle. */
-const sag = (w: number): number => Math.min(16, (w * w) / 90000);
+/** The loudest far hill stays just below this, and so every cloud stays above it. */
+export const crownAt = (v: SceneView): number => heightOf(v, 77);
+/** The air from top to bottom: the last light lies behind the hills. */
+const SHADES: Array<[number, number, number]> = [[0, 0, 0], [0.5, 0.5, 0], [0.84, 1, 0], [1, 1, 0.06]];
+const shade = (p: Palette, [, k, light]: [number, number, number]): Rgb => mixRgb(mixRgb(p[0], p[1], k), p[6], light);
+const footAt = (v: SceneView): number => heightOf(v, 66);
+/** The colour of the air at a height. */
+export function airAt(v: SceneView, p: Palette, y: number): Rgb {
+  const at = clamp(y / footAt(v)), i = Math.max(1, SHADES.findIndex((q) => q[0] >= at)), a = SHADES[i - 1], b = SHADES[i];
+  return mixRgb(shade(p, a), shade(p, b), (at - a[0]) / (b[0] - a[0]));
+}
 
 /** Stars, more of them and clearer over dark country. The largest few flicker slowly. */
 function stars(c: Ctx, v: SceneView, line: number, w: number[]): void {
@@ -23,8 +29,8 @@ function stars(c: Ctx, v: SceneView, line: number, w: number[]): void {
   c.globalAlpha = 1;
 }
 function air(c: Ctx, v: SceneView, p: Palette, w: number[], line: number, h: number): void {
-  const g = c.createLinearGradient(0, 0, 0, line);
-  g.addColorStop(0, css(p[0])); g.addColorStop(0.52, css(mixRgb(p[0], p[1], 0.5))); g.addColorStop(0.86, css(p[1])); g.addColorStop(1, css(mixRgb(p[1], p[6], 0.24))); // the last light lies on the horizon
+  const g = c.createLinearGradient(0, 0, 0, footAt(v));
+  for (const q of SHADES) g.addColorStop(q[0], css(shade(p, q)));
   c.fillStyle = g; c.fillRect(0, 0, v.w, h);
   stars(c, v, line, w);
 }
@@ -50,22 +56,21 @@ class Layer {
 }
 
 class Sky {
-  /** Air, stars and the empty bands of the ring; the clouds; and all of it together with the notes on the ring. */
+  /** Air and stars; the clouds; and all of it together. */
   private readonly base = new Layer(0.5);
   private readonly drift = new Layer(0.25);
   private readonly all = new Layer(0.1);
   private readonly clouds = new Clouds();
   private since = 0;
   show(c: Ctx, v: SceneView, p: Palette, w: number[]): void {
-    const line = horizonAt(v), h = Math.ceil(line + sag(v.w) + 3);
+    const line = crownAt(v), h = Math.ceil(heightOf(v, 56));
     if (!v.room) { air(c, v, p, w, line, v.h); return; } // the small still pictures
     const fine = Math.min(v.w > 900 ? 1.5 : 2, v.dpr ?? 1), key = v.px.toFixed(2), all = this.all.due(v.w, h, fine, key, v.live, false);
     if (all) {
-      const moon = moonAt(v), ring = { w: v.w, line, px: v.px, clear: v.clear ?? 0, moon, p }, on = v.ring ?? 1;
+      const moon = moonAt(v);
       const base = this.base.due(v.w, h, fine, `${key},${p.flat().map((n) => Math.round(n)).join()}`, v.live, false);
-      if (base) { air(base, v, p, w, line, h); if (v.arcs) paintBands(base, ring); }
+      if (base) air(base, v, p, w, line, h);
       this.base.put(all, fine);
-      if (v.arcs && on > 0.01) paintNotes(all, { ...ring, t: v.t, arcs: v.arcs, on });
       if (ready()) {
         this.since ||= v.live || 0.001; // they come in over four seconds
         const q = this.drift.due(v.w, h, fine, key, v.live, true);
@@ -79,14 +84,3 @@ class Sky {
 const skies = new WeakMap<object, Sky>();
 /** Every canvas keeps its own sky. */
 export const skyOf = (c: Ctx): Sky => { let s = skies.get(c.canvas); if (!s) skies.set(c.canvas, s = new Sky()); return s; };
-
-/** Where the earth ends: wide level country, darker than the last light above it, with a thin bright edge. */
-export function horizon(c: Ctx, v: SceneView, p: Palette): void {
-  const y = horizonAt(v), low = sag(v.w), foot = heightOf(v, 60), g = c.createLinearGradient(0, y, 0, foot);
-  const edge = () => { c.beginPath(); c.moveTo(-2, y + low); c.quadraticCurveTo(v.w / 2, y - low, v.w + 2, y + low); };
-  g.addColorStop(0, css(mixRgb(p[1], p[2], 0.62))); g.addColorStop(1, css(mixRgb(p[1], p[2], 0.34)));
-  edge(); c.lineTo(v.w + 2, v.h + 2); c.lineTo(-2, v.h + 2); c.closePath(); c.fillStyle = g; c.fill();
-  const lit = c.createLinearGradient(0, 0, v.w, 0), at = clamp(v.now / v.w, 0.05, 0.95), col = mixRgb(p[6], p[1], 0.25);
-  lit.addColorStop(0, css(col, 0.35)); lit.addColorStop(at, css(col, 0.7)); lit.addColorStop(1, css(col, 0.3));
-  edge(); c.strokeStyle = lit; c.lineWidth = v.h < 200 ? 0.6 : 1; c.stroke();
-}
