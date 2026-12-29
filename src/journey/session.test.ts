@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SONG_SPOTS, WORLD_SPOTS } from '../land/places';
 import { farOf, firstRoute, newStop, radiusOf, WIDE, writeRoute } from './route';
+import { piecesOf } from './pieces';
 import { Session } from './session';
 
 const store = new Map<string, string>();
@@ -101,5 +102,23 @@ describe('home and the slider', () => {
     start();
     expect(s.route.stops.map((q) => q.id)).toEqual(way);
     expect([s.home.at, s.far, radiusOf(s.far) > WIDE]).toEqual([`song:${a.study.song.id}`, 0.8, true]);
+  });
+});
+
+describe('the parts of a song', () => {
+  it('are few, plainly named, and a press lands where it says, in the round that is playing', () => {
+    start();
+    for (const { x, y, study } of SONG_SPOTS) {
+      const list = piecesOf(study), round = study.sections.reduce((n, q) => n + q.sec, 0);
+      expect(list.every((q, k) => !/\d/.test(q.name) && q.name !== list[k - 1]?.name), study.title).toBe(true);
+      expect(list.length, study.title).toBeLessThanOrEqual(10);
+      s.setHome(x, y); s.playing = true;
+      for (const now of [5, 1400]) for (const q of list) {
+        s.time = now; s.goPart(0, study.sections, q.first);
+        expect(s.part(0, study.sections), `${study.title}, ${q.name}`).toBe(q.first);
+        if (now > 1000 && q.first) expect(Math.abs(s.time - now), `${study.title}, ${q.name}`).toBeLessThan(1.6 * round);
+      }
+    }
+    s.playing = false;
   });
 });

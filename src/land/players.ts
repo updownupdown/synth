@@ -38,6 +38,8 @@ export const roomOf = ({ size, decay, shimmer, level }: Moment['space']): Room =
 export interface Player { name: string; icon: IconName }
 
 const GRID = 4;
+/** So many steps to each side decide together who leads. */
+const STAY = 3;
 /** Where a hill lies when nothing plays on it, and how high it can rise. */
 const BASE = [35, 44.5, 54, 62.5], RISE = [14, 13.5, 12, 11];
 /** A bell curve of weights, `wide` seconds to each side of its middle. */
@@ -93,9 +95,18 @@ export class Players {
   room(t: number): Room { return roomOf(this.play.moment(Math.max(0, t)).space); }
   /** The same as the engine has it: seconds, dB and so on. */
   space(t: number): Moment['space'] { return this.play.moment(Math.max(0, t)).space; }
-  /** Who is heard most on a hill, or nobody. */
+  private readonly names: Array<Map<number, Player | null>> = Array.from({ length: HILLS }, () => new Map());
+  /** Who is heard most on a hill, or nobody. Someone who leads for a few seconds only isn't named, so that the names stay readable. */
   who(hill: number, t: number): Player | null {
-    const m = this.play.moment(Math.max(0, Math.round(t / GRID) * GRID));
+    const i = Math.max(0, Math.round(t / GRID)), known = this.names[hill].get(i);
+    if (known !== undefined) return known;
+    const near = Array.from({ length: 2 * STAY + 1 }, (_, k) => this.lead(hill, i + k - STAY)), votes = near.map((a) => near.filter((b) => a?.name === b?.name).length), most = Math.max(...votes);
+    const best = votes[STAY] === most ? near[STAY] : near[votes.indexOf(most)];
+    this.names[hill].set(i, best);
+    return best;
+  }
+  private lead(hill: number, i: number): Player | null {
+    const m = this.play.moment(Math.max(0, i * GRID));
     let b = this.of.get(m);
     if (!b) {
       const list = m.layers.filter((l) => l.role !== 'air' && l.level > -60), top = Math.max(-60, ...list.map((l) => l.level));

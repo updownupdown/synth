@@ -167,11 +167,13 @@ strong { font-weight: 600; }
 .makeup { display: flex; gap: 6px; }
 .makeup span { flex: 1; display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-radius: 12px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 55%, var(--raise)) var(--v), var(--raise) var(--v)); text-shadow: 0 0 4px rgba(0, 0, 0, .5); }
 /* one long pill cut into the parts of a piece, like a line one plays along */
+.piece-head { display: flex; justify-content: space-between; align-items: baseline; }
+.piece-head span { color: var(--ink); }
 .piece { display: flex; gap: 2px; border-radius: 22px; overflow: hidden; }
-.piece button { flex: 1 1 auto; min-width: min-content; min-height: 46px; padding: 4px 7px; background: var(--raise); font-size: 13.5px; font-weight: 600; line-height: 1.15; }
-.piece button:first-child { padding-left: 13px; }
-.piece button:last-child { padding-right: 13px; }
-.piece .on { background: var(--ink); color: var(--dark); }
+.piece button { position: relative; flex: 1 1 0; min-width: 24px; height: 44px; background: var(--raise); }
+.piece button::before { content: ''; position: absolute; inset: 0; clip-path: var(--shape); background: color-mix(in srgb, var(--ink) 26%, var(--raise)); }
+.piece .on { background: color-mix(in srgb, var(--ink) 20%, var(--raise)); }
+.piece .on::before { background: var(--ink); }
 .piece button:focus-visible { outline-offset: -4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { min-height: 42px; padding: 0 14px; border-radius: 21px; background: var(--raise); font-size: 14.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
