@@ -869,15 +869,13 @@ export class Conductor {
         break;
       case 'hits':
         while (l.voices > 1 && p.next < until) {
-          // a hand drummer: `voices` beats to the bar, leaning on the first, never the same bar twice, and resting now and then
+          // a hand drummer with one figure: the bar's first beat, an answer at its half, a soft stroke leading
+          // back in. The figure stays for eight bars, and only the soft strokes change with the next eight.
           const beats = Math.round(l.voices);
-          const beat = p.count % beats;
-          if (beat === 0) p.cycles = [r() < 0.2 ? 0.25 : 0.75 + 0.35 * r(), ...Array.from({ length: beats }, () => r())];
-          const lean = beat === 0 ? 1 : beat % 2 ? 0.75 : 0.9;
-          if (beat === 0 || p.cycles[beat + 1] < l.busy * lean * p.cycles[0]) {
-            const low = beat === 0 || r() < 0.2;
-            this.put(p, p.next + (r() - 0.5) * 0.02, low ? l.lo : l.hi - ((r() * 2) | 0), low ? 0.75 + 0.2 * r() : 0.35 + 0.35 * r(), l.release * 2);
-          }
+          const beat = p.count % beats, bar = Math.floor(p.count / beats);
+          if (p.cycles.length !== 2 || (beat === 0 && bar % 8 === 0)) p.cycles = [Math.round(beats * (r() < 0.5 ? 0.75 : 0.875)), l.busy > 0.3 && r() < 0.7 ? Math.round(beats * 0.375) : -1];
+          const vel = beat === 0 ? 0.86 : beat === Math.round(beats / 2) ? 0.6 : beat === p.cycles[0] ? 0.4 : beat === p.cycles[1] && bar % 2 ? 0.34 : 0;
+          if (vel) this.put(p, p.next + (r() - 0.5) * 0.008, beat === 0 ? l.lo : l.hi - (beat === p.cycles[1] ? 2 : 0), vel * (0.96 + 0.08 * r()), l.release * 2);
           p.count++;
           p.next += Math.max(0.1, l.every / beats);
         }

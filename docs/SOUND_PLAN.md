@@ -249,3 +249,15 @@ None of them hears. James does.
 - **A hand shows the whole chord** (`hand.ts`). Its figure picked the nearest chord note for each finger, so Ballade's home chord often came without its third and with the same note struck twice. Every note of the chord now gets its turn before one comes back.
 - **Held notes under changing chords only where the record has them.** All Farewells had come to stand on one bass note 70% of the time (record about a third). It goes round its four basses again. Share of changes over a low note that stays, record / Dec 28 before the change / now: All Farewells 30 / 26 / 7%, Our Lord Debussy 33 / 45 / 30%, Sometimes 0 / 32 / 1%, Ballade 45 / 46 / 40%. (A first version of the count compared whole pictures and took a chord of nothing but overtones of its bass for a change; it said 22 and 45% for Ballade. It now asks for a note that is clearly there on one side and gone on the other.) `tools/sound/pedal.py` measures sound, `held-bass.ts` counts the written harmonies.
 - **Worlds of the listener's own.** `KIND` gives every instrument its own slider (`SINGLE_VOICES` in worlds.ts). `FAMILY` and the old family sliders stay for worlds saved earlier, which sound exactly as before (20,000 random ones compared). `mode` recolours a stop's chords, `walk` slows them or puts them over one low note. Both are 'song' unless somebody picks something else.
+
+## Round 87: the faults every song shared
+
+Heard in build 86 and traced to shared causes. Measured, not listened to.
+
+- **Held notes hold still.** Tones made from recordings were bands of noise with random phases, so a single note swung by up to 16 dB about once a second. `steady()` in `tables.ts` gathers each overtone into one line and leaves only a trace of the band.
+- **Drums without clicks.** The place a drum is struck is now chosen once for each stroke, not again every block. A drum with several beats to the bar plays one figure for eight bars.
+- **Chords that are heard.** A held part now prefers a note the new chord brings, and a note the new chord lacks is gone within about two seconds. The same chord written twice in a row is one long chord. A bass that steps under held notes is `figure` on the chord, not three chords.
+- **A deep bass that rests.** `budget: { share, stay }` on a bass layer is an upper limit, taken from the recording with `tools/sound/deep.py`. Songs without a bass get none.
+- **No added noise.** All noise layers and tape hiss are out, apart from a quiet wind in the two caves.
+
+Catherine's Theme and Moiety Caves play the same notes as before.
