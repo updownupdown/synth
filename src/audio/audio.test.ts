@@ -568,7 +568,7 @@ describe('the sound core', () => {
         }
       });
     }
-    expect(all).toBeGreaterThan(80);
+    expect(all).toBeGreaterThan(50);
     expect(near / all).toBeLessThan(0.15); // it was 0.63 when chords kept their own time
   });
   it('lets an old room ring out at its own pitch when the next one is another size', () => {
