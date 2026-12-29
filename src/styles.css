@@ -63,7 +63,7 @@ svg { flex: none; }
 @media (hover: hover) { .moon:hover { background: rgba(255, 250, 240, .15); } }
 @keyframes rise { from { opacity: 0; transform: translateY(7px); } }
 .look-tip { position: absolute; left: 0; top: 0; padding: 5px 11px 6px; border-radius: 10px; background: rgba(18, 16, 26, .86); white-space: nowrap; pointer-events: none; display: grid; justify-items: center; line-height: 1.25; }
-.land-card { position: absolute; left: 12px; right: 12px; top: calc(var(--top) + 78px); max-height: calc(100% - 90px - var(--top)); overflow-y: auto; overscroll-behavior: contain; background: rgba(27, 27, 38, .96); border-radius: 20px; padding: 10px 16px 16px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .4); z-index: 2; animation: rise .2s ease-out; }
+.land-card { position: absolute; left: 12px; right: 12px; top: calc(var(--top) + 78px); max-height: calc(100% - 90px - var(--top)); overflow-y: auto; overscroll-behavior: contain; background: var(--card); border-radius: 20px; padding: 10px 16px 16px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .4); z-index: 2; animation: rise .2s ease-out; }
 .land-card h2 { font-size: 24px; font-weight: 600; }
 .land-card p { color: var(--dim); font-size: 15px; }
 .land-card .moves { min-height: 63px; }
@@ -90,13 +90,13 @@ svg { flex: none; }
 .map-head p { color: var(--dim); font-size: 15px; }
 .songs circle { fill: var(--ink); opacity: .62; }
 .names text { font-size: 13.5px; font-weight: 600; fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: rgba(20, 19, 27, .62); stroke-width: 4px; stroke-linejoin: round; }
-.names.faint text { opacity: .55; font-size: 12.5px; }
+.names.faint text { opacity: .4; font-size: 12.5px; }
 .marks.instruments circle { fill: rgba(18, 16, 26, .88); stroke: rgba(255, 250, 240, .5); stroke-width: 1; }
 .marks.instruments path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
 .marks.rooms circle { fill: #cfc8dc; }
 .marks.rooms ellipse { fill: none; stroke: var(--ink); stroke-width: 1.1; opacity: .75; }
 .map-views { position: absolute; z-index: 1; left: 0; right: 0; bottom: 6px; display: grid; justify-items: center; gap: 4px; pointer-events: none; }
-.map-views small { font-size: 13px; text-shadow: 0 1px 5px #14131b; }
+.map-views small { font-size: 13px; padding: 2px 11px; border-radius: 11px; background: rgba(13, 13, 20, .78); }
 .map-views .seg { pointer-events: auto; background: rgba(13, 13, 20, .72); padding: 3px; }
 .map-views .seg button { min-height: 32px; padding: 0 13px; font-size: 13.5px; }
 .map-views .seg .on { background: rgba(255, 250, 240, .2); color: var(--ink); }

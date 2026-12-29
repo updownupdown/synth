@@ -14,10 +14,11 @@ export function ChordCard({ onClose }: { onClose: () => void }) {
   const s = useSession(), chord = s.chord(), now = chord?.step, next = s.coming(5), t = useMemo(() => (now ? explainChordTheory(now.symbol, now.midi) : null), [now?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!chord || !now || !t) return null;
   const sharps = keyHasSharps(now.key), { score } = s.land, moves = tell(score.parts[score.indexAt(s.clock())] ?? [], now.key);
+  const [root, ...kind] = t.qualityName.split(' ');
   return (
     <div className="land-card" role="dialog" aria-label={`About ${now.symbol}`}>
       <div className="card-head"><h2>{now.symbol}</h2><button type="button" className="btn round ghost" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button></div>
-      <p>{t.qualityName} in {now.key}, {AWAY[chord.away]}. Notes: {now.notes.map((n) => pitchName(n, sharps)).join(', ')}.</p>
+      <p>{root} {kind.join(' ').toLowerCase()} in {now.key}, {AWAY[chord.away]}. Notes: {now.notes.map((n) => pitchName(n, sharps)).join(', ')}.</p>
       <PartsView />
       <p className="moves" aria-live="off"><strong>{moves.change || 'Each line is one note.'}</strong> {moves.pedal}</p>
       <div className="chips">
@@ -34,13 +35,13 @@ export function ChordCard({ onClose }: { onClose: () => void }) {
   );
 }
 
-const sized = (v: number, words: string[]): string => words[Math.min(words.length - 1, Math.floor(v * words.length))];
+const sized = (v: number, words: string[]): string => words[v < 0.05 ? 0 : 1 + Math.min(words.length - 2, Math.floor(v * (words.length - 1)))];
 /** The room the music sounds in. */
 export function SpaceCard({ onClose }: { onClose: () => void }) {
   const s = useSession(), t = s.clock(), r = s.land.players.room(t), q = s.land.players.space(t);
   const rows: Array<[string, number, string]> = [
-    ['Size', r.big, sized(r.big, ['Small room', 'Room', 'Hall', 'Large hall', 'Cathedral'])], ['Echo', r.long, `${q.decay < 10 ? q.decay.toFixed(1) : Math.round(q.decay)} seconds`],
-    ['Shimmer', r.shine, sized(r.shine, ['None', 'A little', 'Some', 'A lot'])], ['Depth', r.much, sized(r.much, ['Close and dry', 'Near', 'Set back', 'Far away'])],
+    ['Size', r.big, sized(r.big, ['Small room', 'Small room', 'Room', 'Hall', 'Large hall', 'Cathedral'])], ['Echo', r.long, `${q.decay < 10 ? q.decay.toFixed(1) : Math.round(q.decay)} seconds`],
+    ['Shimmer', r.shine, sized(r.shine, ['None', 'A little', 'Some', 'A lot'])], ['Depth', r.much, sized(r.much, ['Dry', 'Close', 'Set back', 'Deep in the room'])],
   ];
   return (
     <div className="land-card" role="dialog" aria-label="The space">
