@@ -3,7 +3,7 @@ import { describeChord } from '../audio/engine-view';
 import { writeEvening } from '../audio/evening';
 import { Route } from '../audio/route';
 import { SONG_STUDIES } from '../audio/studies';
-import { tell, type Voice } from './parts';
+import { RANGE } from './parts';
 import { Score } from './score';
 import { marks } from './overlay';
 
@@ -31,10 +31,18 @@ describe('the parts of the chords', () => {
     const s = scoreOf('shade-wings'), down = s.parts.slice(4, 40).filter((v) => { const b = v.find((q) => q.bass)!; return b.from !== null && b.from > b.midi && b.from - b.midi <= 2 && v.filter((q) => !q.bass && q.from === q.midi).length >= 2; });
     expect(down.length).toBeGreaterThan(15);
   });
-  it('say in words what moves', () => {
-    const v = (id: number, midi: number, from: number | null, stays = 1, bass = false): Voice => ({ id, midi, from, stays, bass });
-    expect(tell([v(0, 36, 38, 1, true), v(1, 53, 53, 5), v(2, 60, 60, 2)], 'F minor')).toEqual({ change: 'The bass steps down to C while F and C stay.', pedal: 'F has stayed through five chords. That is a pedal point.' });
-    expect(tell([v(0, 38, 36, 1, true), v(1, 55, 53)], 'C major').change).toBe('The bass and F step up to D and G, and nothing stays.');
+  it('stay in a range that never changes, so the picture need not stretch', () => {
+    for (const { song } of SONG_STUDIES) for (const v of scoreOf(song.id).parts.flat()) { const [a, b] = v.bass ? RANGE.bass : RANGE.above; expect(v.midi, song.id).toBeGreaterThanOrEqual(a); expect(v.midi, song.id).toBeLessThanOrEqual(b); }
+  });
+  it('are given a name where they do something, one at a time and not all the time', () => {
+    const seen = new Set<string>();
+    for (const { song } of SONG_STUDIES) {
+      const { ideas, chords } = scoreOf(song.id), end = chords[chords.length - 1].at;
+      ideas.forEach((d, i) => { seen.add(d.term); expect(d.until - d.at).toBeGreaterThan(8.99); if (i) expect(d.at).toBeGreaterThan(ideas[i - 1].until); });
+      expect(ideas.reduce((a, d) => a + d.until - d.at, 0) / end, song.id).toBeLessThan(0.4);
+    }
+    expect([...seen].sort()).toEqual(['Cadence', 'Contrary motion', 'Descending bass', 'Inversion', 'Parallel motion', 'Pedal point', 'Resolution', 'Suspension']);
+    expect(scoreOf('shade-wings').ideas.map((d) => d.term)).toContain('Descending bass');
   });
   it('mark a change only where a note changes', () => {
     for (const id of ['pei', 'catherine', 'paris']) { const s = scoreOf(id); for (const t of s.turns(0, 700)) { const i = s.indexAt(t.t + 0.01); expect(s.chords[i].step.notes.map(mod).join()).not.toBe(s.chords[i - 1].step.notes.map(mod).join()); expect(t.much).toBeLessThanOrEqual(1); } }

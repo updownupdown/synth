@@ -1,5 +1,6 @@
 /** The harmonies of an evening laid out in time, each with its distance from home. */
 import type { PlannedChordStep } from '../audio/types';
+import { ideasOf, type Told } from './ideas';
 import { partsOf, type Voice } from './parts';
 
 /** A harmony of the evening as the engine wrote it, in real seconds from the beginning. */
@@ -67,4 +68,16 @@ export class Score {
   private voices: Voice[][] | null = null;
   /** The parts during each chord: which notes stay and which move. Worked out when somebody first looks. */
   get parts(): Voice[][] { return (this.voices ??= partsOf(this.chords)); }
+  private readonly views = new Map<string, number>();
+  /** How many seconds a picture of the chords shows at the place that plays at a time: a few changes, slow or quick. */
+  view(t: number): number {
+    const at = placeOf(this.chords[this.indexAt(t)]?.uid ?? '');
+    let v = this.views.get(at);
+    if (v === undefined) { const l = this.chords.filter((q) => placeOf(q.uid) === at).map((q) => q.sec).sort((a, b) => a - b); this.views.set(at, v = Math.max(20, Math.min(80, (l[l.length >> 1] ?? 8) * 4.6))); }
+    return v;
+  }
+  private told: Told[] | null = null;
+  /** What stands out in the harmony at a time, if anything does. */
+  idea(t: number): Told | null { return (this.told ??= ideasOf(this.chords, this.parts)).find((q) => t >= q.at && t < q.until) ?? null; }
+  get ideas(): Told[] { this.idea(0); return this.told!; }
 }

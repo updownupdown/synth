@@ -1,8 +1,5 @@
 import { useMemo } from 'react';
 import { explainChordTheory } from '../audio/theory';
-import { pitchName } from '../audio/naming';
-import { tell } from '../land/parts';
-import { keyHasSharps } from '../land/score';
 import { Icon } from './icons';
 import { PartsView } from './PartsView';
 import { useSession } from './useSession';
@@ -13,23 +10,21 @@ const AWAY = ['the home chord', 'one step from home', 'two steps from home', 'th
 export function ChordCard({ onClose }: { onClose: () => void }) {
   const s = useSession(), chord = s.chord(), now = chord?.step, next = s.coming(5), t = useMemo(() => (now ? explainChordTheory(now.symbol, now.midi) : null), [now?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!chord || !now || !t) return null;
-  const sharps = keyHasSharps(now.key), { score } = s.land, moves = tell(score.parts[score.indexAt(s.clock())] ?? [], now.key);
-  const [root, ...kind] = t.qualityName.split(' ');
+  const idea = s.land.score.idea(s.clock()), [root, ...kind] = t.qualityName.split(' ');
   return (
     <div className="land-card" role="dialog" aria-label={`About ${now.symbol}`}>
       <div className="card-head"><h2>{now.symbol}</h2><button type="button" className="btn round ghost" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button></div>
-      <p>{root} {kind.join(' ').toLowerCase()} in {now.key}, {AWAY[chord.away]}. Notes: {now.notes.map((n) => pitchName(n, sharps)).join(', ')}.</p>
       <PartsView />
-      <p className="moves" aria-live="off"><strong>{moves.change || 'Each line is one note.'}</strong> {moves.pedal}</p>
+      <p className="idea" key={idea?.at}>{idea && <><strong>{idea.term}:</strong> {idea.says}</>}</p>
       <div className="chips">
         {next.map((c) => <button key={c.uid} type="button" className="chip" onClick={() => s.visit(c.at + 0.05)} aria-label={`Go to ${c.symbol} now`}>{c.step.short ?? c.symbol}</button>)}
         <button type="button" className="chip" onClick={() => s.reseed()}><Icon name="swap" size={16} />Other chords</button>
       </div>
       <details>
-        <summary>What the picture shows</summary>
-        <p>{t.whyItSounds}</p>
-        <p>Above, a held note runs flat and a note that moves turns gold. Their octaves are tidied so you can follow them.</p>
-        <p>In the sky, the notes of the chord come close to the moon and light up. Golden ones belong to the home chord. The moon is full at home and thins as the music moves away. On the horizon, a small post stands where the chord will change.</p>
+        <summary>More about it</summary>
+        <p>{root} {kind.join(' ').toLowerCase()}, {AWAY[chord.away]}. {t.whyItSounds}</p>
+        <p>In the picture a held note runs flat, and one that moves turns gold. Their octaves are tidied so you can follow them.</p>
+        <p>In the sky, golden notes belong to the home chord. The moon is full at home and thins as the music moves away. A small post on the horizon stands where the chord will change.</p>
       </details>
     </div>
   );

@@ -66,8 +66,9 @@ svg { flex: none; }
 .land-card { position: absolute; left: 12px; right: 12px; top: calc(var(--top) + 66px); max-height: calc(100% - 78px - var(--top)); overflow-y: auto; overscroll-behavior: contain; background: var(--card); border-radius: 20px; padding: 10px 16px 16px; display: grid; gap: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .4); z-index: 2; animation: rise .2s ease-out; }
 .land-card h2 { font-size: 24px; font-weight: 600; }
 .land-card p { color: var(--dim); font-size: 15px; }
-.land-card .moves { min-height: 63px; }
-.land-card .moves strong { color: var(--ink); font-weight: 500; }
+.land-card .idea { min-height: 45px; animation: come .5s ease-out; }
+.land-card .idea strong { color: var(--ink); font-weight: 600; }
+@keyframes come { from { opacity: 0; } }
 .land-card summary { color: var(--dim); font-size: 15px; cursor: pointer; padding: 6px 0; }
 .land-card details p { padding-bottom: 8px; }
 .parts { width: 100%; border-radius: 14px; background: rgba(10, 10, 17, .5); }
@@ -269,3 +270,5 @@ select { flex: 0 1 250px; }
   .tabs { padding-block: 6px calc(6px + var(--bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .puck-ring, .play.wait, .moon span { animation: none; } .sheet, .land-head, .tabs { transition: none !important; } }
+.again { display: grid; gap: 6px; font-weight: 500; }
+.again select { flex: none; width: 100%; }

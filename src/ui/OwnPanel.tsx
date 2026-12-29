@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReverbSpace, SynthParams } from '../audio/types';
-import { DRY_VOICES } from '../audio/worlds';
+import { SONG_STUDIES } from '../audio/studies';
+import { DRY_VOICES, WORLDS } from '../audio/worlds';
 import { placeAt } from '../land/places';
 import { Bar, Choice } from './Bar';
 import { Icon, VOICE_ICON } from './icons';
@@ -23,6 +24,13 @@ export function OwnPanel({ id, onGone }: { id: string; onGone: () => void }) {
       {here ? <p className="about">You hear every change as you make it. The land is from {land}, the closest match.</p> : (
         <div className="row"><button type="button" className="btn main" onClick={() => s.setHome(o.x, o.y)}><Icon name="play" size={18} fill />Play it to hear changes</button></div>
       )}
+      <label className="again">Start again from
+        <select value="" onChange={(e) => s.restart(id, e.target.value)}>
+          <option value="" disabled>Choose a world or song</option>
+          {WORLDS.map((w) => <optgroup key={w.id} label={w.name}>{w.recipes.map((r, i) => <option key={r.id} value={`move:${w.id}/${r.id}`}>{i ? r.name : w.name}</option>)}</optgroup>)}
+          <optgroup label="Songs">{SONG_STUDIES.map((q) => <option key={q.id} value={`song:${q.song.id}`}>{q.title}</option>)}</optgroup>
+        </select>
+      </label>
       <h3>Instruments</h3>
       {DRY_VOICES.map((v) => <Bar key={v.key} label={v.short} icon={VOICE_ICON[v.key]} color={v.color} value={p[v.key]} onChange={set(v.key)} />)}
       <h3>Space</h3>

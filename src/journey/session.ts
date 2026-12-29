@@ -419,6 +419,15 @@ export class Session {
     this.later = window.setTimeout(() => this.settle(id), 700);
     this.changed();
   }
+  /** Begins a world again from a song or a movement: its instruments, chords and space, with nothing changed yet. */
+  restart(id: string, from: string): void {
+    const p = spotOf(from);
+    if (!p) return;
+    const b = blendAt(p[0], p[1]);
+    setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, mix: b.mix, set: clean(b.with) } : o)));
+    window.clearTimeout(this.later);
+    this.settle(id);
+  }
   private settle(id: string): void {
     this.place(id); this.follow(id); this.keepOwn(); this.keep(); this.keepSaved();
     this.where(); this.travel(this.time, 0.5); this.changed();

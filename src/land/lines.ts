@@ -1,5 +1,6 @@
 /** Draws the parts of the chords as lines in time. */
 import { pitchName } from '../audio/naming';
+import { RANGE } from './parts';
 import { keyHasSharps, type Score } from './score';
 
 const GOLD = '#ffd88f', INK = '#f6f0e4';
@@ -8,11 +9,9 @@ const GOLD = '#ffd88f', INK = '#f6f0e4';
 export function paintParts(c: CanvasRenderingContext2D, w: number, h: number, score: Score, t: number, speed: number): void {
   const now = Math.round(w * 0.36), X = (at: number) => now + (at - t) * speed, a = Math.max(0, score.indexAt(t - now / speed) - 1), b = Math.min(score.chords.length - 1, score.indexAt(t + (w - now) / speed) + 1), all = score.parts;
   c.clearRect(0, 0, w, h);
-  // the pitches in view fill the height, the bass a little apart at the bottom
-  let lo = 200, hi = 0, bl = 200, bh = 0;
-  for (let i = a; i <= b; i++) for (const v of all[i]) if (v.bass) { bl = Math.min(bl, v.midi); bh = Math.max(bh, v.midi); } else { lo = Math.min(lo, v.midi); hi = Math.max(hi, v.midi); }
-  const many = hi >= lo, up = many ? Math.max(5, hi - lo) : 0, down = Math.max(5, bh - bl), unit = (h - (many ? 62 : 36)) / (up + down), floor = h - 18;
-  const Y = (midi: number, bass: boolean) => (bass ? floor - (midi - bl) * unit : floor - (down + midi - lo) * unit - 26);
+  // one scale for all music: it never stretches, so the same step always looks the same. The bass stands a little apart.
+  const [bl, bh] = RANGE.bass, [lo, hi] = RANGE.above, unit = (h - 56) / (hi - lo + bh - bl), floor = h - 16;
+  const Y = (midi: number, bass: boolean) => (bass ? floor - (midi - bl) * unit : floor - (bh - bl + midi - lo) * unit - 24);
   c.lineCap = 'butt'; c.lineJoin = 'round';
   // where the chord changes
   c.fillStyle = 'rgba(255,250,240,.1)';
@@ -37,11 +36,13 @@ export function paintParts(c: CanvasRenderingContext2D, w: number, h: number, sc
   const k = score.indexAt(t), q = score.chords[k];
   if (!q) return;
   const sharps = keyHasSharps(q.key), names = [...all[k]].sort((m, n) => m.midi - n.midi).map((v) => ({ v, y: Y(v.midi, v.bass) }));
-  for (let n = 0; n < 6; n++) for (let i = 0; i + 1 < names.length; i++) { const over = 21 - (names[i].y - names[i + 1].y); if (over > 0) { names[i].y += over / 2; names[i + 1].y -= over / 2; } }
+  for (let n = 0; n < 6; n++) for (let i = 0; i + 1 < names.length; i++) { const over = 18.5 - (names[i].y - names[i + 1].y); if (over > 0) { names[i].y += over / 2; names[i + 1].y -= over / 2; } }
+  const high = Math.min(0, ...names.map((q) => q.y - 11)); // none leaves the picture at the top
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const { v, y } of names) {
+  for (const { v, y: at } of names) {
+    const y = v.bass ? at : at - high;
     const moved = v.from !== null && v.from !== v.midi, s = pitchName(v.midi, sharps);
-    c.fillStyle = moved ? GOLD : '#d9d3de'; c.beginPath(); c.arc(now, y, 10, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#18141f'; c.font = `600 ${s.length > 1 ? 11.5 : 13}px "Outfit Variable", system-ui, sans-serif`; c.fillText(s, now, y + 0.8);
+    c.fillStyle = moved ? GOLD : '#d9d3de'; c.beginPath(); c.arc(now, y, 9.2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#18141f'; c.font = `600 ${s.length > 1 ? 10.8 : 12.2}px "Outfit Variable", system-ui, sans-serif`; c.fillText(s, now, y + 0.8);
   }
 }
