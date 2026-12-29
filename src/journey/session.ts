@@ -21,7 +21,7 @@ export interface Prefs { fade: boolean; awake: boolean; hide: boolean; notes: bo
 
 const KEY = 'synth.evening.v1', SAVED = 'synth.evenings.v1', PREFS = 'synth.prefs.v1', OWN = 'synth.own.v1', ASIDE = 'synth.aside.v1', OLD = 'synth.patches.v3';
 /** What is stored of where the music is. */
-interface Stored { v: number; home: Stop; far: number; dice: number; kept: string | null }
+interface Stored { v: number; /** The layout of the map its places are on. */ map?: number; home: Stop; far: number; dice: number; kept: string | null }
 const PREFS0: Prefs = { fade: true, awake: true, hide: true, notes: true, volume: 0.74, muted: false };
 const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
 /** Says whether it worked: storage can be full or blocked, and the music plays all the same. */
@@ -90,7 +90,7 @@ export class Session {
     const mine = (name: string, at: Point, set: Settings): Point => { const o = this.adopt(name, blendAt(...at).mix, { ...blendAt(...at).with, ...set }); return o ? [o.x, o.y] : at; };
     const list = read(SAVED);
     this.saved = Array.isArray(list) ? (list as SavedEvening[]).flatMap((e) => { const route = readRoute(e?.route, mine); return route ? [{ id: String(e.id), name: String(e.name), savedAt: Number(e.savedAt) || 0, route }] : []; }) : [];
-    const now = read(KEY) as Stored | null, route = readRoute(now, mine), home = (now?.v ?? 0) >= 3 && now ? readRoute({ v: 2, stops: [now.home] })?.stops[0] : undefined;
+    const now = read(KEY) as Stored | null, route = readRoute(now, mine), home = (now?.v ?? 0) >= 3 && now ? readRoute({ v: 2, map: now.map, stops: [now.home] })?.stops[0] : undefined;
     if (home) {
       this.home = home;
       this.far = Number.isFinite(now!.far) ? Math.max(0, Math.min(1, now!.far)) : 0;
