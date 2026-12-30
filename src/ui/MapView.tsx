@@ -56,6 +56,8 @@ export function MapView() {
   /** Everything a name on the map should stay clear of. */
   const stops = [...(kept ? [] : [{ x: home[0], y: home[1] }]), ...dots];
   const here = s.spot();
+  /** From home to the furthest corner. A ring nearly that wide holds the whole map, and the bit of it left in a corner would only puzzle. */
+  const reach = 0.93 * Math.hypot(Math.max(X(home[0]), size.w - X(home[0])), Math.max(Y(home[1]), size.h - Y(home[1])));
 
   const down = (e: React.PointerEvent) => {
     if (e.button) return;
@@ -113,13 +115,13 @@ export function MapView() {
           <g className="hearts" pointerEvents="none">{WORLD_SPOTS.map((w) => <circle key={w.world.id} cx={X(w.x)} cy={Y(w.y)} r={2.8} style={{ fill: css(lightAt(w.x, w.y)) }} />)}</g>
           <g className="songs" pointerEvents="none">{SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.6} />)}</g>
           <g className="changed-spots" pointerEvents="none">{s.changes.map((c) => { const q = c.at.startsWith('own:') ? null : pointOf(c.at); return q && <circle key={c.at} cx={X(q[0])} cy={Y(q[1])} r={2.6} />; })}</g>
+          {!kept && s.radius > 0 && s.radius * m.k < reach && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" mask="url(#above-slider)" />}
           <g pointerEvents="none">
             <path d={way} className="way-under" />
             <path d={way} className="way" />
           </g>
           <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
           {s.own.map((o) => { const at = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} />{at && <text x={at[0]} y={at[1]}>{short(o.name)}</text>}</g>; })}
-          {!kept && s.radius > 0 && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" mask="url(#above-slider)" />}
           <g className="soon" pointerEvents="none">{dots.map((q) => <circle key={q.id} cx={X(q.x)} cy={Y(q.y)} r={5.2} />)}</g>
           {s.playing && !drag && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={13} pointerEvents="none" />}
           {!kept && (
