@@ -59,15 +59,18 @@ export function HomePanel({ onTune }: { onTune: (save?: boolean) => void }) {
   return (
     <div ref={el} className="home-panel">
       <div className={`now ${open ? 'open' : ''}`}>
-        <button type="button" className="now-card" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <Still x={q.x} y={q.y} w={88} h={60} />
-          <span className="route-text"><small>{home && <Icon name="home" size={17} />}{home ? 'Home' : 'Now'}</small><strong>{p.title}</strong></span>
-          <Icon name="down" size={20} />
-        </button>
+        <div className="now-top">
+          <button type="button" className="now-card" onClick={() => setOpen(!open)} aria-expanded={open}>
+            <Still x={q.x} y={q.y} w={88} h={60} />
+            <span className="route-text"><small>{home && <Icon name="home" size={17} />}{home ? 'Home' : 'Now'}</small><strong>{p.title}</strong></span>
+            <Icon name="down" size={20} />
+          </button>
+          <button type="button" className="btn round" onClick={() => onTune()} aria-label="Change the sound" title="Change the sound"><Icon name="sliders" size={21} /></button>
+        </div>
         {s.isChanged(s.here) && (
           <div className="unsaved"><span className="changed">Changed, not saved</span><button type="button" className="btn plain" onClick={() => s.putBack(s.here)}><Icon name="undo" size={18} />Original</button><button type="button" className="btn plain" onClick={() => onTune(true)}>Save</button></div>
         )}
-        {open && <PlaceInfo onTune={onTune} />}
+        {open && <PlaceInfo />}
       </div>
       {next.length > 0 && (
         <>
@@ -105,18 +108,15 @@ function Piece({ study, part, go }: { study: SongStudyDef; part: number; go: (k:
   );
 }
 
-/** What the place we are at is made of, the way to change it, and its variations or parts. */
-function PlaceInfo({ onTune }: { onTune: (save?: boolean) => void }) {
+/** What the place we are at is made of, and its variations or parts. */
+function PlaceInfo() {
   const s = useSession(), i = s.stop, { x, y } = s.route.stops[i], p = placeAt(x, y), at: Point = [x, y], alone = s.endless && !s.radius, part = alone && p.study ? s.part(i, p.study.sections) : -1;
   const kin = p.move && !s.kept && i === 0 ? MOVE_SPOTS.filter((m) => m.world.id === p.world.id) : [];
   return (
     <div className="now-info">
       <p className="about">{p.sub ? `${p.sub}, ` : ''}{keyAt(...at).label}. {p.study ? p.study.about : made(x, y)}</p>
       <div className="makeup">{loudest(x, y).map(({ v, n }) => <span key={v.key} style={{ '--c': v.color, '--v': `${Math.round(n * 100)}%` } as React.CSSProperties}><Icon name={VOICE_ICON[v.key]} size={18} />{v.short}</span>)}</div>
-      <div className="row">
-        <button type="button" className="btn" onClick={() => onTune()}><Icon name="sliders" size={18} />Change the sound</button>
-        {(i > 0 || s.kept) && <button type="button" className="btn main" onClick={() => s.setHome(x, y)}><Icon name="home" size={18} />Make this home</button>}
-      </div>
+      {(i > 0 || s.kept) && <div className="row"><button type="button" className="btn main" onClick={() => s.setHome(x, y)}><Icon name="home" size={18} />Make this home</button></div>}
       {kin.length > 1 && (
         <>
           <h3>Variations</h3>

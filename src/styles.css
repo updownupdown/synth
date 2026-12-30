@@ -123,15 +123,17 @@ svg { flex: none; }
 .still { width: 100%; border-radius: 12px; }
 .still.wide { height: 92px; object-fit: cover; border-radius: 14px; }
 
-.under { overflow-y: auto; overscroll-behavior: contain; padding: 8px; }
+/* what goes on below fades out, so it reads as more to scroll to */
+.under { overflow-y: auto; overscroll-behavior: contain; padding: 8px 8px 20px; mask-image: linear-gradient(#000 calc(100% - 14px), transparent); }
 .home-panel { display: grid; gap: 10px; padding: 2px 6px 10px; }
 .home-panel ul { list-style: none; margin: 0; padding: 0; }
 .home-panel li { display: flex; align-items: center; gap: 8px; }
 .now { border-radius: 16px; }
-.now-card { width: 100%; display: flex; align-items: center; gap: 13px; text-align: left; border-radius: 14px; }
+.now-top { display: flex; align-items: center; gap: 10px; }
+.now-card { flex: 1; display: flex; align-items: center; gap: 13px; text-align: left; border-radius: 14px; }
 .now-card .still { flex: none; width: 88px; height: 60px; }
 .now-card .route-text { flex: 1; }
-.now-card strong { font-size: 19px; line-height: 1.25; }
+.now-card .route-text strong { font-size: 19px; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .now-card small { color: var(--hot); font-weight: 600; display: flex; align-items: center; gap: 5px; }
 .now-card > svg { color: var(--low); transition: transform .2s; }
 .now.open .now-card > svg { transform: rotate(180deg); }
@@ -294,7 +296,7 @@ select { flex: 0 1 250px; }
 .wide .land-head p { justify-content: flex-start; font-size: 16px; }
 .wide .land-card { left: auto; right: 24px; top: 84px; width: 390px; max-height: calc(100% - 200px); }
 .wide .land-tools { right: 24px; top: 24px; }
-.wide .under { padding: 10px 6px 10px 12px; scrollbar-gutter: stable; }
+.wide .under { padding: 10px 6px 20px 12px; scrollbar-gutter: stable; }
 /* over the land, which keeps its width */
 .sound-side { position: absolute; right: 18px; bottom: 98px; width: 380px; max-width: calc(100% - 36px); max-height: calc(100% - 116px); overflow-y: auto; background: var(--card); border-radius: 20px; box-shadow: 0 10px 44px rgba(0, 0, 0, .5); padding: 10px 20px 18px; display: grid; gap: 8px; align-content: start; z-index: 3; animation: rise .2s ease-out; }
 .dock { position: absolute; inset: auto 0 0; height: 124px; display: flex; align-items: flex-end; gap: 20px; padding: 0 26px 12px; background: linear-gradient(rgba(14, 13, 20, 0), rgba(14, 13, 20, .78)); pointer-events: none; }
