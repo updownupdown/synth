@@ -5,7 +5,7 @@ import { SynthEngine, type EngineStateInfo, type RouteStop, type SoundingNote } 
 import type { Role } from '../audio/core/model';
 import { DEFAULT_PARAMS } from '../audio/params';
 import type { SynthParams } from '../audio/types';
-import { biomeAt, blendAt, keyAt, nameAt, OWN_SPOTS, placeAt, setOwn, spotOf, WORLD_SPOTS, type OwnWorld, type Point } from '../land/places';
+import { biomeAt, blendAt, CHANGES, changeAt, heardAt, keyAt, MAP, movedSpot, nameAt, OWN_SPOTS, placeAt, placeKey, pointOf, setChanges, setOwn, spotOf, WORLD_SPOTS, type Change, type OwnWorld, type Point } from '../land/places';
 import layout from '../land/layout.json';
 import { Land, type Part } from '../land/land';
 import { playOf } from '../land/players';
@@ -13,14 +13,14 @@ import type { ScoredChord } from '../land/score';
 import { setPlaying } from '../pwa/updates';
 import { arrival, endless, farOf, firstRoute, legsOf, lengthOf, newStop, radiusOf, readRoute, spotAt, starts, STILL, stopAt, swapped, wander, writeRoute, type Leg, type Route, type Settings, type Spot, type Stop } from './route';
 import { shown } from '../audio/shape';
-import { soundOf, spotFor } from './sound';
+import { madeAt, soundOf, spotFor } from './sound';
 
 /** An evening of stops, from when the app still had them. */
 export interface SavedEvening { id: string; name: string; savedAt: number; route: Route }
 /** Preferences of this device. */
 export interface Prefs { fade: boolean; awake: boolean; hide: boolean; notes: boolean; volume: number; muted: boolean }
 
-const KEY = 'synth.evening.v1', SAVED = 'synth.evenings.v1', PREFS = 'synth.prefs.v1', OWN = 'synth.own.v1', ASIDE = 'synth.aside.v1', OLD = 'synth.patches.v3';
+const KEY = 'synth.evening.v1', SAVED = 'synth.evenings.v1', PREFS = 'synth.prefs.v1', OWN = 'synth.own.v1', ASIDE = 'synth.aside.v1', OLD = 'synth.patches.v3', CHANGED = 'synth.changes.v1';
 /** What is stored of where the music is. */
 interface Stored { v: number; /** The layout of the map its places are on. */ map?: number; home: Stop; far: number; dice: number; kept: string | null }
 const PREFS0: Prefs = { fade: true, awake: true, hide: true, notes: true, volume: 0.74, muted: false };
@@ -34,6 +34,8 @@ const GLOBAL = new Set<string>(['master', 'toneMood', 'scaleKey', 'evolveKeys'])
 const clean = (p: Settings): Settings => Object.fromEntries(Object.entries(p).filter(([k, v]) => !GLOBAL.has(k) && k in DEFAULT_PARAMS && typeof v === typeof DEFAULT_PARAMS[k as keyof SynthParams]));
 const STRUCK = new Set<Role>(['pulse', 'run', 'line', 'chords', 'hand']);
 export const MAX_OWN = 30;
+/** Changed places kept at once; past it the one left alone longest goes. */
+const MAX_CHANGES = 60;
 /** Changes when the map is laid out anew, so the listener's worlds find their places again. */
 const LAYOUT = 1 + JSON.stringify(layout).length + Object.values(layout.songs).reduce((a, p, i) => a + p[0] * (i + 1) + p[1] * (i + 3), 0);
 
@@ -88,6 +90,7 @@ export class Session {
     this.engine.onParamsDrift = (p) => { this.params = p; };
     this.engine.onNotes = (n) => this.notes(n);
     this.recall();
+    this.recallChanges();
     const mine = (name: string, at: Point, set: Settings): Point => { const o = this.adopt(name, blendAt(...at).mix, { ...blendAt(...at).with, ...set }); return o ? [o.x, o.y] : at; };
     const list = read(SAVED);
     this.saved = Array.isArray(list) ? (list as SavedEvening[]).flatMap((e) => { const route = readRoute(e?.route, mine); return route ? [{ id: String(e.id), name: String(e.name), savedAt: Number(e.savedAt) || 0, route }] : []; }) : [];
@@ -229,14 +232,15 @@ export class Session {
     this.time = time;
     this.lay(time - was);
   }
-  /** What sounds at a place of a stop. A world of one's own keeps its character where it strays to. */
+  /** What sounds at a place of a stop. A world of one's own keeps its character where it strays to, and so do unsaved changes. */
   private heard(q: Stop, x: number, y: number): { mix: Record<string, number>; with: Settings } {
-    const b = blendAt(x, y), o = placeAt(q.x, q.y).own;
-    if (!o || (x === q.x && y === q.y)) return b;
+    const b = heardAt(x, y), o = placeAt(q.x, q.y).own, c = changeAt(q.x, q.y);
+    if ((!o && !c) || (x === q.x && y === q.y)) return b;
+    if (!o) return { mix: b.mix, with: { ...b.with, ...c!.set } };
     const mix: Record<string, number> = {};
     for (const [id, w] of Object.entries(o.mix)) mix[id] = 0.6 * w;
     for (const [id, w] of Object.entries(b.mix)) mix[id] = (mix[id] ?? 0) + 0.4 * w;
-    return { mix, with: o.set };
+    return { mix, with: { ...o.set, ...c?.set } };
   }
   private tick = (): void => {
     this.where();
@@ -408,44 +412,102 @@ export class Session {
     this.place(id);
     return OWN_SPOTS.find((o) => o.id === id)!;
   }
-  /** A new world that begins as a copy of a spot. It becomes home, so it is heard while it changes. */
-  makeOwn(x: number, y: number): OwnWorld | null {
-    const b = blendAt(x, y), p = placeAt(x, y), o = this.adopt(p.own ? p.own.name : `My ${p.title}`, b.mix, b.with);
-    if (!o) return null;
-    this.keepOwn();
-    this.setHome(o.x, o.y);
-    return o;
-  }
   /** Everything that remembers a place: the way, home and the saved evenings. */
   private stopsAt(id: string): Stop[] { return [...this.route.stops, this.home, ...this.saved.flatMap((e) => e.route.stops)].filter((q) => q.at === `own:${id}`); }
   /** They follow a world when it finds a new place. */
   private follow(id: string): void { const p = spotOf(`own:${id}`); if (p) for (const q of this.stopsAt(id)) { q.x = p[0]; q.y = p[1]; } }
-  isHere(id: string): boolean { return this.route.stops[this.stop].at === `own:${id}`; }
-  soundOfOwn(o: OwnWorld): SynthParams { return shown(soundOf(o.mix), o.set); }
-  /** One slider of a world. It is heard at once when the music is there; the map learns of it when the finger rests. */
-  tune<K extends keyof SynthParams>(id: string, k: K, v: SynthParams[K]): void {
-    setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, set: { ...o.set, [k]: v } } : o)));
-    if (this.isHere(id)) { this.engine.setParams({ ...this.engine.getParams(), [k]: v }, 'here'); this.params = this.engine.getParams(); }
+
+  // ---- changing what plays
+
+  private recallChanges(): void {
+    const r = read(CHANGED) as { map?: number; list?: Change[] } | null, map = r?.map ?? MAP;
+    setChanges((Array.isArray(r?.list) ? r!.list : []).flatMap((c) => {
+      const p = typeof c?.at === 'string' && c.set && typeof c.set === 'object' ? pointOf(c.at) : null, set = p ? clean(c.set) : {};
+      if (!p || !Object.keys(set).length) return [];
+      return [{ at: c.at.includes(':') ? c.at : placeKey(...movedSpot(...p, map)), set }];
+    }));
+  }
+  private keepChanges(): void { write(CHANGED, { map: MAP, list: CHANGES }); }
+  /** The place of a stop, as changes know it. */
+  keyOf(i: number): string { const q = this.route.stops[i]; return placeKey(q.x, q.y); }
+  /** The place that plays. */
+  get here(): string { return this.keyOf(this.stop); }
+  isHere(at: string): boolean { return this.here === at; }
+  isChanged(at: string): boolean { return CHANGES.some((c) => c.at === at); }
+  get changes(): readonly Change[] { return CHANGES; }
+  /** What the last press on Original took away, until something else is changed. */
+  private dropped: Change | null = null;
+  canBringBack(at: string): boolean { return this.dropped?.at === at && !this.isChanged(at); }
+
+  /** Moves one slider of a place. Nothing is saved: the place keeps the change until it is saved as a world or put back. */
+  tune<K extends keyof SynthParams>(at: string, k: K, v: SynthParams[K]): void {
+    const p = pointOf(at);
+    if (!p) return;
+    const set: Settings = { ...CHANGES.find((c) => c.at === at)?.set, [k]: v };
+    if (madeAt(...p)[k] === v) delete set[k];
+    this.dropped = null;
+    this.change(at, set);
+    if (this.isHere(at)) { this.engine.setParams({ ...this.engine.getParams(), [k]: v }, 'here'); this.params = this.engine.getParams(); }
     window.clearTimeout(this.later);
-    this.later = window.setTimeout(() => this.settle(id), 700);
+    this.later = window.setTimeout(() => this.settle(0.5), 700); // the land learns of it when the finger rests
     this.changed();
   }
-  /** Begins a world again from a song or a movement: its instruments, chords and space, with nothing changed yet. */
-  restart(id: string, from: string): void {
-    const p = spotOf(from);
-    if (!p) return;
-    const b = blendAt(p[0], p[1]);
-    setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, mix: b.mix, set: clean(b.with) } : o)));
-    window.clearTimeout(this.later);
-    this.settle(id);
+  private change(at: string, set: Settings): void {
+    const rest = CHANGES.filter((c) => c.at !== at);
+    setChanges(Object.keys(set).length ? [...rest, { at, set }].slice(-MAX_CHANGES) : rest);
+    this.keepChanges();
   }
-  private settle(id: string): void {
-    this.place(id); this.follow(id); this.keepOwn(); this.keep(); this.keepSaved();
-    this.where(); this.travel(this.time, 0.5); this.changed();
+  /** The place as it was made. */
+  putBack(at: string): void {
+    const c = CHANGES.find((q) => q.at === at);
+    if (!c) return;
+    this.dropped = c;
+    this.change(at, {});
+    this.settle(0.6);
   }
-  renameOwn(id: string, name: string): void { setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, name: name.slice(0, 40) } : o))); this.keepOwn(); this.changed(); }
+  bringBack(): void {
+    const c = this.dropped;
+    if (!c) return;
+    this.dropped = null;
+    this.change(c.at, c.set);
+    this.settle(0.6);
+  }
+  /**
+   * Saves a place as it is heard now as a world of the listener's own, and the place is as it was made again. The music
+   * goes on in the new world without a break. Returns null when there is no room.
+   */
+  saveAs(at: string, name: string): OwnWorld | null {
+    const p = pointOf(at);
+    if (!p || OWN_SPOTS.length >= MAX_OWN) return null;
+    const on = new Set([...this.route.stops, this.home].filter((q) => placeKey(q.x, q.y) === at).map((q) => q.id)), here = this.isHere(at);
+    const b = heardAt(...p), o = this.adopt(name.trim().slice(0, 40) || `My ${placeAt(...p).title}`, b.mix, b.with);
+    if (!o) return null;
+    this.change(at, {});
+    this.keepOwn();
+    if (this.kept) { if (here) this.settleAt(newStop(o.x, o.y)); else this.settle(0.5); return o; } // an old evening stays as it is
+    const move = (q: Stop): Stop => (on.has(q.id) ? { ...q, x: o.x, y: o.y, at: `own:${o.id}` } : q);
+    this.route = { stops: this.route.stops.map(move) };
+    this.home = move(this.home);
+    this.settle(0.5);
+    return o;
+  }
+  /** Puts the changes to a world of the listener's own into that world. */
+  update(id: string, name?: string): void {
+    const at = `own:${id}`, set = CHANGES.find((c) => c.at === at)?.set;
+    if (name?.trim()) setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, name: name.trim().slice(0, 40) } : o)));
+    if (set) {
+      setOwn(OWN_SPOTS.map((o) => (o.id === id ? { ...o, set: clean({ ...o.set, ...set }) } : o)));
+      this.change(at, {});
+      this.place(id); this.follow(id); this.keepSaved();
+    }
+    this.keepOwn();
+    if (set) this.settle(0.5); else this.changed();
+  }
+  /** Gives the engine and the land what the places sound like now. */
+  private settle(sec: number): void { this.keep(); this.where(); this.travel(this.time, sec); this.changed(); }
   /** What was at it stays where it is and sounds like the map there. */
   removeOwn(id: string): void {
+    this.change(`own:${id}`, {});
     setOwn(OWN_SPOTS.filter((o) => o.id !== id));
     for (const q of this.stopsAt(id)) delete q.at;
     this.keepOwn(); this.keep(); this.keepSaved();

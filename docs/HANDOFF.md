@@ -11,7 +11,7 @@ Where things stand, for whoever picks this up next. Sound is explained in
 - **Songs:** 32, in `src/audio/songs.json`. That file is generated. Change `tools/sound/author.ts`
   (what a song is built from) or run the tuning, never the JSON by hand.
 - **Interface:** rebuilt on December 28, 2026 from the mockups James approved. **Map** picks one home
-  and how far the music may go from it, **Landscape** shows what plays, **Settings** is a sheet over either. At distance 0 one place plays without end; further out the music strolls inside the ring, and from there on it makes a round trip of eight places. Listeners can make worlds of their own with their own instruments. Code is in
+  and how far the music may go from it, **Landscape** shows what plays, **Settings** is a sheet over either. At distance 0 one place plays without end; further out the music strolls inside the ring, and from there on it makes a round trip of eight places. Any place can be changed while it plays, and saved by hand as a world of the listener's own. Code is in
   `src/journey/`, `src/land/` and `src/ui/`; the map is the only place that knows where a song sits
   (`src/land/places.ts`). The screens no longer offer a mood or a fixed key; the engine still can. The land of the whole evening is laid out ahead
   and scrolled through, from the harmonies the engine writes (`getEvening()`).

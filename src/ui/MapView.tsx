@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { wayPoint } from '../journey/route';
 import { fitMap, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
-import { biomeAt, css, MOVE_SPOTS, OWN_SPOTS, paletteOf, placeAt, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
+import { biomeAt, CHANGES, css, MOVE_SPOTS, OWN_SPOTS, paletteOf, placeAt, pointOf, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
+import { FarSlider } from './HomePanel';
 import { Still } from './Still';
 import { useSession } from './useSession';
 
 const SNAP = 15;
+/** Height of the ground under the land, where the slider lies, and the air round the land. */
+const FOOT = 56, AIR = 12;
 /** Holds a finger's spot to a song or a world when it is close to one. */
 export function snap(x: number, y: number): Point {
   let best: Point = [x, y], d = SNAP;
   for (const p of [...WORLD_SPOTS, ...OWN_SPOTS, ...SONG_SPOTS, ...MOVE_SPOTS]) { const q = Math.hypot(p.x - x, p.y - y); if (q < d) { d = q; best = [p.x, p.y]; } }
+  // a changed spot without a name can be found again
+  for (const c of CHANGES) { const p = c.at.includes(':') ? null : pointOf(c.at), q = p ? Math.hypot(p[0] - x, p[1] - y) : d; if (p && q < d) { d = q; best = p; } }
   return best;
 }
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -23,7 +28,7 @@ export function MapView() {
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, size.top + 2, 12), [size]);
+  const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, size.top, FOOT, AIR), [size]);
   useEffect(() => {
     if (!size.w) return;
     const el = ground.current!, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -60,7 +65,7 @@ export function MapView() {
   const move = (e: React.PointerEvent) => {
     const g = grab.current;
     if (!g || (!g.to && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6)) return;
-    const b = box.current!.getBoundingClientRect(), p = mapInv(m, clamp(e.clientX - b.left - g.dx, 14, size.w - 14), clamp(e.clientY - b.top - g.dy, 14, size.h - 14));
+    const b = box.current!.getBoundingClientRect(), p = mapInv(m, clamp(e.clientX - b.left - g.dx, 14, size.w - 14), clamp(e.clientY - b.top - g.dy, 14, size.h - FOOT));
     g.to = snap(...p);
     setDrag(g.to);
   };
@@ -100,15 +105,18 @@ export function MapView() {
       <canvas ref={ground} aria-hidden="true" />
       {size.w > 0 && (
         <svg width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} role="group" aria-label="Map of sounds">
+          <linearGradient id="to-slider" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={size.h - FOOT - 22} y2={size.h - FOOT + 4}><stop stopColor="#fff" /><stop offset="1" /></linearGradient>
+          <mask id="above-slider" maskUnits="userSpaceOnUse" x="0" y="0" width={size.w} height={size.h}><rect width={size.w} height={size.h} fill="url(#to-slider)" /></mask>
           <rect width={size.w} height={size.h} fill="transparent" onClick={tapGround} />
           <g className="songs" pointerEvents="none">{SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.9} />)}</g>
+          <g className="changed-spots" pointerEvents="none">{s.changes.map((c) => { const q = c.at.startsWith('own:') ? null : pointOf(c.at); return q && <circle key={c.at} cx={X(q[0])} cy={Y(q[1])} r={2.6} />; })}</g>
           <g pointerEvents="none">
             <path d={way} className="way-under" />
             <path d={way} className="way" />
           </g>
           <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
           {s.own.map((o) => { const at = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} />{at && <text x={at[0]} y={at[1]}>{short(o.name)}</text>}</g>; })}
-          {!kept && s.radius > 0 && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" />}
+          {!kept && s.radius > 0 && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" mask="url(#above-slider)" />}
           <g className="soon" pointerEvents="none">{dots.map((q) => <circle key={q.id} cx={X(q.x)} cy={Y(q.y)} r={6} style={{ fill: css(paletteOf(biomeAt(q.x, q.y))[4]) }} />)}</g>
           {s.playing && !drag && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={15} pointerEvents="none" />}
           {!kept && (
@@ -121,6 +129,7 @@ export function MapView() {
           {s.playing && !drag && (kept || Math.hypot(here.x - home[0], here.y - home[1]) * m.k > 9) && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={6.5} pointerEvents="none" />}
         </svg>
       )}
+      <div className="map-low">{kept ? <p><strong>{kept.name}</strong><small>A saved evening. Press any place to leave it</small></p> : <FarSlider />}</div>
       {drag && <Preview x={drag[0]} y={drag[1]} left={X(drag[0])} top={Y(drag[1])} w={size.w} />}
     </div>
   );

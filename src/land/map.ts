@@ -2,7 +2,7 @@
  * The ground of the map. Every world is a hill. The colour of a world begins at a contour line and
  * lightens at each line above it, so the colours and the lines always agree. Low ground is neutral.
  */
-import { BOX, biomeAt, css, mixRgb, paletteOf, SONG_SPOTS, WORLD_SPOTS, type Rgb } from './places';
+import { biomeAt, css, mixRgb, paletteOf, SONG_SPOTS, WORLD_SPOTS, type Rgb } from './places';
 
 const X0 = -330, Y0 = -330, X1 = 1130, Y1 = 1100, NX = 147, NY = 144;
 const LEVELS = [0.13, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.94];
@@ -83,9 +83,15 @@ export interface MapBox { w: number; h: number; k: number; cx: number; cy: numbe
 export const mapX = (b: MapBox, x: number): number => b.w / 2 + (x - b.cx) * b.k;
 export const mapY = (b: MapBox, y: number): number => b.h / 2 + (y - b.cy) * b.k;
 export const mapInv = (b: MapBox, px: number, py: number): [number, number] => [(px - b.w / 2) / b.k + b.cx, (py - b.h / 2) / b.k + b.cy];
-/** Fits every song and world into a box, leaving `top` and `low` pixels for what lies over it. */
-export function fitMap(w: number, h: number, top = 0, low = 0): MapBox {
-  const x0 = BOX.x0 - 22, x1 = BOX.x1 + 22, { y0, y1 } = BOX, k = Math.min(w / (x1 - x0), (h - top - low) / (y1 - y0));
+/** How far the land reaches: its outermost line, as x0, y0, x1, y1. */
+export function landBox(): [number, number, number, number] {
+  made ??= make();
+  const all = made.rings[0].flat(), xs = all.map((q) => q[0]), ys = all.map((q) => q[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+/** Fits the whole land into a box, with some air round it, leaving `top` and `low` pixels for what lies over it. */
+export function fitMap(w: number, h: number, top = 0, low = 0, air = 0): MapBox {
+  const [x0, y0, x1, y1] = landBox(), k = Math.max(0.05, Math.min((w - 2 * air) / (x1 - x0), (h - top - low - 2 * air) / (y1 - y0)));
   return { w, h, k, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - (top - low) / 2 / k };
 }
 
