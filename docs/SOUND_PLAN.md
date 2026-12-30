@@ -278,3 +278,21 @@ A song with an entry in `src/audio/arcs.json` no longer walks through fixed part
 - **Struck notes must be heard.** `tools/sound/masked.py` measures them note by note against what is held in the same range. An average over the whole song said Symphonie's piano was loud enough when it was covered.
 - **Short visits begin at a middling height**, or every change of place would be a drop in volume.
 - **The piano** is the Osiris grand (CC0), chosen by James among four without knowing which was which.
+
+## What may be held, and for how long (December 29, evening)
+
+James heard "a whine, brutal and constant" in B flat major between Hi Energy Proton Accelerator and Death Shall Have No Dominion.
+It was Proton's glass: heard in an eighth of that song, but given its loudest level for all of it by the song's plan, and holding
+chords with three or four neighbouring semitones. One piercing tone stood out for 90% of the time there, against 21% in the pleasant
+place nearby. Eleven of 128 places checked were over 60%, around Proton and Don't Blow It. Now none is (the spot itself: 32%).
+
+- Held notes don't lie a semitone or a minor ninth against each other (`smooth` in `core/conductor.ts`); a voice with nowhere to go waits.
+  `rub: true` on a layer switches it off (Catherine's Theme, which is as it was, note for note, like Moiety Caves).
+- High bare tones (glass, saw, synth, organ, reed) get one breath in a long chord, not all of it (`glint`).
+- Where the bass stays on one note, held voices above leave that note to it (`above`).
+- Proton's clusters became two chords after each other, over the B flat that lies under the recording.
+- A clarinet turned up is one player with `breaths`: a phrase of a few notes, then 8 to 25 seconds of rest. It sounds for about 35%
+  of the time, where it used to sound for all of it.
+- Checks: `tools/sound/place.ts` plays any spot of the map, `pierce.py` measures the piercing tone, `rubs.py` counts held notes that rub.
+
+Measured, not heard.
