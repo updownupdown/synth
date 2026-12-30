@@ -4,7 +4,7 @@ import { DEFAULT_PARAMS } from '../audio/params';
 import { paramsOf, shown, SINGLE_KEYS } from '../audio/shape';
 import { songById } from '../audio/studies';
 import type { SynthParams } from '../audio/types';
-import { blendAt, BOX, MOVE_SPOTS, OWN_SPOTS, setOwn, SONG_SPOTS, type Point } from '../land/places';
+import { blendAt, BOX, CHANGES, heardAt, pointOf, MOVE_SPOTS, OWN_SPOTS, setOwn, SONG_SPOTS, type Blend, type Point } from '../land/places';
 
 /** The sliders of a mix of songs as it is by itself. */
 export function soundOf(mix: Record<string, number>): SynthParams {
@@ -12,8 +12,12 @@ export function soundOf(mix: Record<string, number>): SynthParams {
   return paramsOf(blend(ids.map((id) => momentOf(songById(id), songById(id).scenes.length > 1 ? 1 : 0)), ids.map((id) => mix[id])), DEFAULT_PARAMS);
 }
 const heard = new Map<string, SynthParams>();
-export function soundAt(x: number, y: number): SynthParams {
-  const b = blendAt(x, y), k = JSON.stringify(b);
+/** The sliders of a spot as it is heard now. */
+export const soundAt = (x: number, y: number): SynthParams => sliders(heardAt(x, y));
+/** The sliders of a spot as it was made, without the listener's changes. */
+export const madeAt = (x: number, y: number): SynthParams => sliders(blendAt(x, y));
+function sliders(b: Blend): SynthParams {
+  const k = JSON.stringify(b);
   let p = heard.get(k);
   if (!p) {
     p = shown(soundOf(b.mix), b.with);
@@ -39,8 +43,9 @@ export function spotFor(want: SynthParams, keep?: string): Point {
     setOwn(own);
   }
   let best: Point = [420, 370], low = Infinity;
+  const taken = CHANGES.flatMap((c) => (c.at.includes(':') ? [] : [pointOf(c.at)!])); // a changed spot without a name keeps its place
   for (const { p, v } of grid) {
-    if (OWN_SPOTS.some((q) => q.id !== keep && Math.hypot(q.x - p[0], q.y - p[1]) < 26)) continue;
+    if (OWN_SPOTS.some((q) => q.id !== keep && Math.hypot(q.x - p[0], q.y - p[1]) < 26) || taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 12)) continue;
     let d = 0;
     // a quiet instrument matters less than a loud one, and a missing one most of all
     for (const k of SINGLE_KEYS) d += (Math.max(want[k], 0.3) - Math.max(v[k], 0.3)) ** 2;

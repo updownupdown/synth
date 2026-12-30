@@ -7,7 +7,10 @@ export type SheetState = 'closed' | 'full';
  * A sheet that follows the finger. Swipe it down to close, from its handle or from anywhere in it.
  * While its content is scrolled the finger scrolls; at the top, pulling down moves the sheet.
  */
-export function Sheet({ state, onState, title, children }: { state: SheetState; onState: (s: SheetState) => void; title: string; children: ReactNode }) {
+export function Sheet({ state, onState, title, note, tabs, foot, page, children }: {
+  state: SheetState; onState: (s: SheetState) => void; title: string; children: ReactNode;
+  /** A quiet word under the title. */ note?: ReactNode; /** Under the title, where it stays while the content scrolls. */ tabs?: ReactNode; /** Below the content, always in view. */ foot?: ReactNode; /** Another page begins at its top. */ page?: string;
+}) {
   const el = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), y = useRef(0), live = useRef({ state, onState });
   live.current = { state, onState };
   const full = useCallback(() => el.current?.offsetHeight ?? 700, []);
@@ -30,6 +33,7 @@ export function Sheet({ state, onState, title, children }: { state: SheetState; 
     const t = window.setTimeout(() => { if (live.current.state === 'closed') e.style.visibility = 'hidden'; }, 300);
     return () => window.clearTimeout(t);
   }, [state, put, rest]);
+  useEffect(() => { body.current!.scrollTop = 0; }, [page]);
   useEffect(() => { const w = new ResizeObserver(() => put(rest(live.current.state), false)); w.observe(el.current!); return () => w.disconnect(); }, [put, rest]);
 
   useEffect(() => {
@@ -80,11 +84,13 @@ export function Sheet({ state, onState, title, children }: { state: SheetState; 
       <div className="sheet-head">
         <span className="sheet-handle" />
         <div className="sheet-title">
-          <h2>{title}</h2>
+          <div><h2>{title}</h2>{note && <small>{note}</small>}</div>
           <button type="button" className="btn plain" onClick={() => onState('closed')}>Close<Icon name="down" size={20} /></button>
         </div>
+        {tabs}
       </div>
       <div ref={body} className="sheet-body">{children}</div>
+      {foot && <div className="sheet-foot">{foot}</div>}
     </div>
   );
 }

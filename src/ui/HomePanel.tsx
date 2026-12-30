@@ -3,7 +3,6 @@ import type { SongStudyDef } from '../audio/studies';
 import { SINGLE_VOICES } from '../audio/worlds';
 import { STILL } from '../journey/route';
 import { piecesOf } from '../journey/pieces';
-import { MAX_OWN } from '../journey/session';
 import { soundAt } from '../journey/sound';
 import { keyAt, MOVE_SPOTS, placeAt, songsAt, type Point } from '../land/places';
 import { Choice } from './Bar';
@@ -17,7 +16,7 @@ const farText = (far: number): string => (far < STILL ? 'Stays here' : far < 0.7
 /** What a spot is made of, in words. */
 const made = (x: number, y: number): string => { const l = songsAt(x, y).slice(0, 2).map((q) => q.title); return l.length > 1 ? `Between ${l.join(' and ')}.` : `Made from ${l[0]}.`; };
 /**
- * How far the music may wander: one wide slider for a thumb, right under the map. It moves with a sideways finger from
+ * How far the music may wander: one wide slider for a thumb, on the map below the land. It moves with a sideways finger from
  * anywhere on it. The ring on the map follows at once; the music follows when the finger lifts.
  */
 export function FarSlider() {
@@ -52,7 +51,7 @@ export function FarSlider() {
 }
 
 /** Where the music is, and what comes next. */
-export function HomePanel({ onOwn }: { onOwn: (id: string) => void }) {
+export function HomePanel({ onTune }: { onTune: (save?: boolean) => void }) {
   const s = useSession(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), next = s.next(s.kept ? 12 : 3), [open, setOpen] = useState(false), home = !s.kept && s.stop === 0;
   // a new home shows from its top
   const el = useRef<HTMLDivElement>(null), where = s.kept?.id ?? s.home.id;
@@ -65,7 +64,10 @@ export function HomePanel({ onOwn }: { onOwn: (id: string) => void }) {
           <span className="route-text"><small>{home && <Icon name="home" size={17} />}{home ? 'Home' : 'Now'}</small><strong>{p.title}</strong></span>
           <Icon name="down" size={20} />
         </button>
-        {open && <PlaceInfo onOwn={onOwn} />}
+        {s.isChanged(s.here) && (
+          <div className="unsaved"><span className="changed">Changed, not saved</span><button type="button" className="btn plain" onClick={() => s.putBack(s.here)}><Icon name="undo" size={18} />Original</button><button type="button" className="btn plain" onClick={() => onTune(true)}>Save</button></div>
+        )}
+        {open && <PlaceInfo onTune={onTune} />}
       </div>
       {next.length > 0 && (
         <>
@@ -103,14 +105,18 @@ function Piece({ study, part, go }: { study: SongStudyDef; part: number; go: (k:
   );
 }
 
-/** What the place we are at is made of, its variations or parts, and the way to a version of one's own. */
-function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
+/** What the place we are at is made of, the way to change it, and its variations or parts. */
+function PlaceInfo({ onTune }: { onTune: (save?: boolean) => void }) {
   const s = useSession(), i = s.stop, { x, y } = s.route.stops[i], p = placeAt(x, y), at: Point = [x, y], alone = s.endless && !s.radius, part = alone && p.study ? s.part(i, p.study.sections) : -1;
   const kin = p.move && !s.kept && i === 0 ? MOVE_SPOTS.filter((m) => m.world.id === p.world.id) : [];
   return (
     <div className="now-info">
       <p className="about">{p.sub ? `${p.sub}, ` : ''}{keyAt(...at).label}. {p.study ? p.study.about : made(x, y)}</p>
       <div className="makeup">{loudest(x, y).map(({ v, n }) => <span key={v.key} style={{ '--c': v.color, '--v': `${Math.round(n * 100)}%` } as React.CSSProperties}><Icon name={VOICE_ICON[v.key]} size={18} />{v.short}</span>)}</div>
+      <div className="row">
+        <button type="button" className="btn" onClick={() => onTune()}><Icon name="sliders" size={18} />Change the sound</button>
+        {(i > 0 || s.kept) && <button type="button" className="btn main" onClick={() => s.setHome(x, y)}><Icon name="home" size={18} />Make this home</button>}
+      </div>
       {kin.length > 1 && (
         <>
           <h3>Variations</h3>
@@ -124,10 +130,6 @@ function PlaceInfo({ onOwn }: { onOwn: (id: string) => void }) {
           <Piece study={p.study} part={part} go={(k) => s.goPart(i, p.study!.sections, k)} />
         </>
       )}
-      <div className="row">
-        {(i > 0 || s.kept) && <button type="button" className="btn main" onClick={() => s.setHome(x, y)}><Icon name="home" size={18} />Make this home</button>}
-        {(p.own || s.own.length < MAX_OWN) && <button type="button" className="btn" onClick={() => { const o = p.own ?? s.makeOwn(x, y); if (o) onOwn(o.id); }}><Icon name="sliders" size={18} />{p.own ? 'Change its sound' : 'Make my own version'}</button>}
-      </div>
     </div>
   );
 }

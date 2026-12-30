@@ -5,10 +5,9 @@
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
 import type { Turn } from './score';
-import { blank } from './canvas';
 import { groundOf } from './ground';
-import { moonOf, plainMoon } from './moon';
-import { GOLD, INK, noteMark } from './notes';
+import { drawMoon } from './moon';
+import { GOLD, noteMark } from './notes';
 import { airAt, skyOf } from './sky';
 import type { Star } from './orbit';
 import type { Room } from './players';
@@ -48,16 +47,12 @@ export interface SceneView {
   lights: Light[];
   /** Pixels at the top the moon keeps clear of. */
   clear?: number;
-  /** How bright the windows are, 0..1. */
-  glow: number;
   /** The notes around the moon. */
   stars: Star[];
   /** Where the chord changes between two times. */
   turns?: (a: number, b: number) => Turn[];
   /** The room the music sounds in: its size in the banks of cloud, its shimmer in the high wisps. */
   room?: Room;
-  /** How much of each kind of chord there is now (KINDS in moon.ts). Without it the moon is a plain disc. */
-  kinds?: number[];
   /** What the land is, where it lies still: then its hills are painted once and only scroll. */
   land?: object;
   /** Pixels of the screen in one of ours. */
@@ -75,21 +70,6 @@ const roll = (voice: number, t: number): number => 0.5 * Math.sin(t * 0.19 * (1 
 export const edgeOf = (v: SceneView, voice: number, t: number): number => heightOf(v, v.pitch(voice, t)) - roll(voice, t) * v.px;
 
 export const disc = (c: CanvasRenderingContext2D, x: number, y: number, r: number): void => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
-const glows = new Map<string, HTMLCanvasElement>();
-/** A soft light. There is one small picture of it in each colour, which is much cheaper than a gradient for every firefly. */
-export const halo = (c: CanvasRenderingContext2D, x: number, y: number, r: number, col: Rgb, a: number): void => {
-  const near = col.map((v) => Math.min(255, Math.round(v / 12) * 12)) as unknown as Rgb, key = near.join();
-  let el = glows.get(key);
-  if (!el) {
-    if (glows.size > 40) glows.clear();
-    glows.set(key, el = blank(64, 64));
-    const q = el.getContext('2d')!, g = q.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, css(near, 1)); g.addColorStop(0.4, css(near, 0.32)); g.addColorStop(1, css(near, 0));
-    q.fillStyle = g; q.fillRect(0, 0, 64, 64);
-  }
-  const was = c.globalAlpha;
-  c.globalAlpha = was * Math.min(1, a); c.drawImage(el, x - r, y - r, 2 * r, 2 * r); c.globalAlpha = was;
-};
 
 /** Where the moon stands: right above the line that marks now. It rises and sinks a little in the course of an evening. */
 export function moonAt(v: Pick<SceneView, 'w' | 'px' | 'floor' | 'clear' | 'evening' | 'now'>): { x: number; y: number; r: number } {
@@ -122,23 +102,30 @@ function fireflies(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: num
   }
 }
 
-/** Where the chord changes, one small light hangs over the land: larger for a bigger change, golden where it comes home. It wakes as it reaches the bar. */
+/**
+ * Where the chord changes, a small light hangs over the land: larger for a bigger change, golden where it comes home. Around
+ * it hang smaller ones, one for every note that is new. They wake together as they reach the bar.
+ */
 function chordLights(c: CanvasRenderingContext2D, v: SceneView): void {
   if (!v.turns) return;
   const z = Math.min(1.25, v.size), mid = v.now;
-  for (const { t, much, home } of v.turns(v.t - (mid + 20) / v.speed, v.t + (v.w - mid + 20) / v.speed)) {
+  for (const { t, much, fresh, home } of v.turns(v.t - (mid + 20) / v.speed, v.t + (v.w - mid + 20) / v.speed)) {
     const x = mid + (t - v.t) * v.speed, top = Math.min(...[0, 1, 2, 3].map((k) => edgeOf(v, k, t))), age = v.t - t, wake = age < 0 ? 0 : Math.exp(-age / 1.5);
-    const a = x < mid ? Math.max(0.3, 0.75 - (mid - x) / 420) : 1 - 0.4 * clamp((x - mid) / (v.w - mid));
-    const y = top - (17 + 1.2 * Math.sin(v.live * 0.6 + t)) * z, r = (1.7 + 1.1 * much + 1.1 * wake) * z, on = Math.min(1, a + wake);
-    c.fillStyle = css(INK, 0.45 * on); disc(c, x, y, r + 0.9); // a dark edge, so it stays clear on a bright sky
-    c.fillStyle = css(home ? GOLD : [255, 253, 250], on); disc(c, x, y, r);
+    const a = x < mid ? Math.max(0.3, 0.75 - (mid - x) / 420) : 1 - 0.3 * clamp((x - mid) / (v.w - mid)), seed = t * 7.3, col: Rgb = home ? [255, 220, 142] : [255, 253, 250]; // a gold light enough for a bright sky
+    const y = top - (19 + 1.2 * Math.sin(v.live * 0.6 + t)) * z, on = Math.min(1, a + wake);
+    c.fillStyle = css(col, on); disc(c, x, y, (1.9 + 1.1 * much + 1.1 * wake) * z);
+    c.fillStyle = css(col, 0.8 * on);
+    for (let i = 0; i < fresh; i++) { // each in its own direction, not quite evenly, and drifting a little
+      const turn = TAU * ((i + 0.5 * hash(seed, i + 1)) / fresh + hash(seed, 9)) + 0.25 * Math.sin(v.live * 0.31 + i * 2 + seed), far = (7 + 3 * hash(seed, i + 20) + 1.6 * wake) * z;
+      disc(c, x + Math.cos(turn) * far, y + Math.sin(turn) * far, (0.8 + 0.35 * wake) * z);
+    }
   }
 }
 
-/** The moon is the harmony: its shadow grows on the way from home, and its light comes from the side of the kind of chord. */
+/** The moon is the harmony: its shadow grows on the way from home. */
 function moon(c: CanvasRenderingContext2D, v: SceneView, p: Palette): void {
   const { x, y, r } = moonAt(v), lit = 1 - Math.min(5, Math.max(0, v.away)) * 0.16;
-  if (v.kinds) moonOf(c).paint(c, x, y, r * 1.32, { lit, kinds: v.kinds, p, air: airAt(v, p, y), live: v.live }, v.dpr ?? 1); else plainMoon(c, x, y, r, lit, p);
+  drawMoon(c, x, y, r * 1.2, lit, p, airAt(v, p, y));
   if (v.stars.length) notes(c, v.stars, x, y, r);
 }
 
@@ -168,7 +155,7 @@ export function paintStill(c: CanvasRenderingContext2D, w: number, h: number, bi
   const t = 40 + (seed % 7) * 31, base = [40, 51, 58, 65], speed = h * 0.13, near = () => biome;
   const pitch = (v: number, q: number) => base[v] + 2.6 * Math.sin(q * 0.23 + v * 1.9 + seed) + 1.4 * Math.sin(q * 0.51 + v), all = sow('still', seed + 1, t - 40, t + 40, near).map((q) => settle(q, pitch));
   paintScene(c, {
-    w, h, now: w * 0.5, t, live: 0, speed, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: near, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], glow: 0.8, drift: t, stars: [],
+    w, h, now: w * 0.5, t, live: 0, speed, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: near, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], drift: t, stars: [],
     pitch, seen: (a, b) => all.filter((q) => q.t > a && q.t < b && (h > 60 || q.hill < 2)).map((thing) => ({ thing, alpha: 1 })),
   });
 }
