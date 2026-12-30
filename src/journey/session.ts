@@ -70,8 +70,6 @@ export class Session {
   private read = -1;
   private leaving = false;
   lights: Array<{ at: number; midi: number; loud: number }> = [];
-  /** When something was last struck, in seconds of the land. */
-  struck = -99;
   readonly engine: SynthEngine;
   version = 0;
 
@@ -189,7 +187,6 @@ export class Session {
     for (const n of list) {
       if (!STRUCK.has(n.role)) continue;
       const at = n.at / 1000 + zero;
-      this.struck = Math.max(this.struck, at);
       // few enough to follow with the eye: a melody shows every note, a pattern only some
       if (at - this.lastLight < (n.role === 'line' ? 0.45 : 1.3) || n.vel < 0.35) continue;
       this.lastLight = at;
@@ -281,7 +278,6 @@ export class Session {
   /** Moves to any moment of the evening. */
   seek(sec: number): void {
     this.lights = [];
-    this.struck = -99;
     this.travel(Math.max(0, Math.min(this.total - 1, sec)), this.playing ? 1.75 : 0);
     this.changed();
   }

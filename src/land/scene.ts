@@ -5,7 +5,6 @@
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
 import type { Turn } from './score';
-import { blank } from './canvas';
 import { groundOf } from './ground';
 import { drawMoon } from './moon';
 import { GOLD, noteMark } from './notes';
@@ -48,8 +47,6 @@ export interface SceneView {
   lights: Light[];
   /** Pixels at the top the moon keeps clear of. */
   clear?: number;
-  /** How bright the windows are, 0..1. */
-  glow: number;
   /** The notes around the moon. */
   stars: Star[];
   /** Where the chord changes between two times. */
@@ -73,21 +70,6 @@ const roll = (voice: number, t: number): number => 0.5 * Math.sin(t * 0.19 * (1 
 export const edgeOf = (v: SceneView, voice: number, t: number): number => heightOf(v, v.pitch(voice, t)) - roll(voice, t) * v.px;
 
 export const disc = (c: CanvasRenderingContext2D, x: number, y: number, r: number): void => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
-const glows = new Map<string, HTMLCanvasElement>();
-/** A soft light. There is one small picture of it in each colour, which is much cheaper than a gradient for every firefly. */
-export const halo = (c: CanvasRenderingContext2D, x: number, y: number, r: number, col: Rgb, a: number): void => {
-  const near = col.map((v) => Math.min(255, Math.round(v / 12) * 12)) as unknown as Rgb, key = near.join();
-  let el = glows.get(key);
-  if (!el) {
-    if (glows.size > 40) glows.clear();
-    glows.set(key, el = blank(64, 64));
-    const q = el.getContext('2d')!, g = q.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, css(near, 1)); g.addColorStop(0.4, css(near, 0.32)); g.addColorStop(1, css(near, 0));
-    q.fillStyle = g; q.fillRect(0, 0, 64, 64);
-  }
-  const was = c.globalAlpha;
-  c.globalAlpha = was * Math.min(1, a); c.drawImage(el, x - r, y - r, 2 * r, 2 * r); c.globalAlpha = was;
-};
 
 /** Where the moon stands: right above the line that marks now. It rises and sinks a little in the course of an evening. */
 export function moonAt(v: Pick<SceneView, 'w' | 'px' | 'floor' | 'clear' | 'evening' | 'now'>): { x: number; y: number; r: number } {
@@ -173,7 +155,7 @@ export function paintStill(c: CanvasRenderingContext2D, w: number, h: number, bi
   const t = 40 + (seed % 7) * 31, base = [40, 51, 58, 65], speed = h * 0.13, near = () => biome;
   const pitch = (v: number, q: number) => base[v] + 2.6 * Math.sin(q * 0.23 + v * 1.9 + seed) + 1.4 * Math.sin(q * 0.51 + v), all = sow('still', seed + 1, t - 40, t + 40, near).map((q) => settle(q, pitch));
   paintScene(c, {
-    w, h, now: w * 0.5, t, live: 0, speed, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: near, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], glow: 0.8, drift: t, stars: [],
+    w, h, now: w * 0.5, t, live: 0, speed, px: h * 0.0142, floor: h * 0.94, size: Math.max(0.42, h / 170), biome: near, away: 1, evening: 0.55, shimmer: 0.6, depth: 0.4, lights: [], drift: t, stars: [],
     pitch, seen: (a, b) => all.filter((q) => q.t > a && q.t < b && (h > 60 || q.hill < 2)).map((thing) => ({ thing, alpha: 1 })),
   });
 }
