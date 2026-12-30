@@ -1,5 +1,5 @@
 // place.ts JOB.json : renders places of the map (x,y) as the app plays them; writes f32, notes and chords
-import { Conductor, perform, type Command } from '../../src/audio/core/conductor';
+import { BETWEEN, Conductor, perform, type Command } from '../../src/audio/core/conductor';
 import { BLOCK, SynthCore } from '../../src/audio/core/synth';
 import { writeEvening } from '../../src/audio/evening';
 import { finishAt, Route } from '../../src/audio/route';
@@ -11,12 +11,13 @@ import { nameChord } from '../../src/audio/naming';
 import { writeFileSync, readFileSync } from 'node:fs';
 const RATE = 44100, same = ((m: never) => m) as never;
 const job = JSON.parse(readFileSync(process.argv[2], 'utf8')) as { sec: number; out: string; audio: boolean; at: Array<{ id: string; x?: number; y?: number; mix?: Record<string, number>; with?: object; seed?: number }> };
+if (process.env.THEORY === '0') BETWEEN.theory = false; // as up to build 107, to compare
 const solo = process.env.SOLO?.split(',');
 for (const q of job.at) {
   const b0 = q.mix ? { mix: q.mix, with: q.with ?? {} } : blendAt(q.x!, q.y!), stops = [{ mix: b0.mix, with: b0.with, minutes: 60, seed: q.seed ?? 7 }] as never;
   const route = new Route(stops), sheet = route.sheet(0, same), con = new Conductor(q.seed ?? 7), full = (t: number) => finishAt(route, route.moment(t), t, {}, DEFAULT_PARAMS, same as never).moment;
   const evening = writeEvening(route, written(stops) as never);
-  const chords = evening.filter((c) => c.t < job.sec).map((c) => ({ at: Math.round(c.t * 10) / 10, sec: Math.round(c.dur * 10) / 10, name: nameChord(c.bass, c.sounding).symbol, bass: c.bass, notes: c.notes, sounding: c.sounding, tonic: c.tonic, figure: c.figure ? c.figure.length : 0, t: c.t, dur: c.dur }));
+  const chords = evening.filter((c) => c.t < job.sec).map((c) => ({ at: Math.round(c.t * 10) / 10, sec: Math.round(c.dur * 10) / 10, name: nameChord(c.bass, c.sounding).symbol, bass: c.bass, notes: c.notes, sounding: c.sounding, tonic: c.tonic, figure: c.figure ? c.figure.length : 0, job: c.job, lead: c.lead, t: c.t, dur: c.dur }));
   const notes: unknown[] = [];
   const core = job.audio ? new SynthCore(RATE) : null;
   const need = (ls: Array<{ inst: never }>) => { if (core) for (const l of ls) if (!core.hasInstrument(l.inst)) core.setInstrument(l.inst, ['sub', 'drum', 'air', 'synth'].includes(l.inst) ? [] : tablesFor(l.inst)); };

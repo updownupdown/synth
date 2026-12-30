@@ -48,7 +48,7 @@ function read(root: number, bass: number, pcs: number[], names: string[]): Readi
   } else if (has(6)) extra.push('♯11');
   if (!has(7) && has(6) && (fifth !== '♭5' || !has(3))) { fifth = ''; extra.push('♯11'); }
   if (has(7) && has(8)) extra.push('♭13');
-  if (!has(7) && has(8) && fifth === '' && !extra.includes('♭13')) extra.push('♭13');
+  if (!has(7) && has(8) && fifth === '' && !extra.includes('♭13')) { extra.push('♭13'); cost += 1.4; } // without its fifth that is another chord standing on its third
   const third = has(4) ? 'M' : has(3) ? 'm' : '';
   if (has(4) && has(3)) { extra.push('♯9'); cost += 3; }
   const seventh = has(11) ? 'maj7' : has(10) ? '7' : '';

@@ -3,9 +3,11 @@
  * It is written out ahead as a list of cues, which the audio thread follows by its own clock,
  * so a session keeps travelling with the screen off. Pure and repeatable.
  */
-import { blend, isRound, momentOf, type Moment } from './core/conductor';
+import { BETWEEN, blend, isRound, momentOf, type Moment } from './core/conductor';
 import { chainOf, follow, placeAt, type Arc, type Chain, type Phrase, type Place } from './core/arc';
-import type { Scene } from './core/model';
+import type { Harmony, Layer, Scene } from './core/model';
+import { compose, floors, type Habits, type Singer, type Span, type Written } from './core/harmonist';
+import HABITS from './habits.json';
 import ARCS from './arcs.json';
 import { currentMix, songById } from './studies';
 import { paramsOf, reshape, type Touched } from './shape';
@@ -80,9 +82,20 @@ const ease = (p: number): number => p * p * (3 - 2 * p);
 const arcs = ARCS as unknown as Record<string, Arc>;
 export const arcOf = (id: string): Arc | undefined => arcs[id];
 
-interface Leg { stop: RouteStop; mix: Mix; key: number; cross: number; arrive: number; leave: number; arc?: Arc; chain?: Chain }
+/** Harmonic habits of every song. A place between songs has its harmonies written out of them, not looked up. */
+const habits = HABITS as unknown as Record<string, Habits>;
+/** Seconds of a bar where nobody has a clock of their own. */
+const BAR = 2.8;
+/** Between songs the line of the plan never falls to the very bottom: that would be heard as somebody turning the volume down. */
+const LOWEST = 0.28;
+/** The phrases of a place whose leading song has no plan: the harmonies go through them, the parts stay as they are. */
+const CALM: Arc = { kind: 'steady', height: 0.4, parts: {}, bass: [1, 999], steps: [{ aim: 'hold', sec: 56, to: 0.4, scene: 0 }, { aim: 'build', sec: 44, to: 0.7, scene: 0 }, { aim: 'hold', sec: 60, to: 0.6, scene: 0 }, { aim: 'release', sec: 46, to: 0.2, scene: 0 }] };
+
+interface Leg { stop: RouteStop; mix: Mix; key: number; cross: number; arrive: number; leave: number; arc?: Arc; chain?: Chain; bar?: number; phrases?: Chain; written?: { until: number; by: string; list: Written[] } }
 /** What a cue needs to know about a moment in the journey. */
 interface Now { mix: Mix; scenes: Record<string, number>; here: Partial<SynthParams>; next: Partial<SynthParams> | null; p: number }
+
+const WRITTEN = new Map<string, Written[]>();
 
 export class Route {
   readonly stops: RouteStop[];
@@ -109,8 +122,12 @@ export class Route {
 
   /** Writes the phrases of a stop. The strongest song gives their shape, and all parts of all songs follow its one line. */
   private plan(i: number, leg: Leg, lead: string): void {
-    const own = arcOf(lead);
-    if (!own) return;
+    const own = arcOf(lead), next0 = Number.isFinite(leg.leave) ? leg.leave - leg.arrive : undefined;
+    if (BETWEEN.theory && Object.keys(leg.mix).length > 1 && Object.keys(leg.mix).every((id) => habits[id])) leg.bar = barOf(blend(Object.keys(leg.mix).map((id) => momentOf(songById(id), Math.min(1, songById(id).scenes.length - 1))), Object.values(leg.mix)).layers, habits[lead].figure ? 2 : undefined);
+    if (!own) {
+      if (leg.bar) onBars(leg.phrases = chainOf(CALM, { seed: this.seedOf(i), round: () => 0, leave: next0 }), leg.bar * 2, next0);
+      return;
+    }
     const song = songById(lead), others = Object.keys(leg.mix).filter((id) => id !== lead);
     // between songs, their heights meet half-way and each part keeps the place on the line it has at home
     const height = Object.entries(leg.mix).reduce((s, [id, w]) => s + w * (arcOf(id)?.height ?? own.height), 0);
@@ -120,7 +137,41 @@ export class Route {
       return isRound(h) ? h.chords.reduce((s, c) => s + (c.sec ?? 0), 0) : 0;
     };
     const next = Number.isFinite(leg.leave) ? leg.leave - leg.arrive : undefined;
-    leg.chain = chainOf(leg.arc, { seed: this.seedOf(i), round, leave: next, first: i === 0 ? this.scenes[lead] ?? 0 : 0, least: next !== undefined && next < 300 ? 0.4 : 0 });
+    leg.chain = chainOf(leg.arc, { seed: this.seedOf(i), round, leave: next, first: i === 0 ? this.scenes[lead] ?? 0 : 0, least: next !== undefined && next < 300 ? 0.4 : leg.bar ? LOWEST : 0 });
+    if (leg.bar) onBars(leg.phrases = leg.chain, leg.bar * 2, next);
+  }
+  /**
+   * The harmonies written for a stop between songs, from its arrival to `until` seconds after it. Null for a song by itself.
+   * `as` is the harmony there as the listener wants it: its key, its mode, and how slow it is against the usual pace.
+   */
+  writtenAt(i: number, until: number, as: { harmony: Harmony; slow: number }): { list: Written[]; singers: string[] } | null {
+    const leg = this.legs[i], bar = leg.bar, plan = leg.phrases;
+    if (!bar || !plan) return null;
+    const cast = this.castOf(i), singers = [cast.voice, cast.hand].flatMap((q) => (q ? [q.id] : [])), by = JSON.stringify([as.harmony.tonic, as.harmony.scale, as.slow]);
+    if (leg.written && leg.written.until >= until && leg.written.by === by) return { list: leg.written.list, singers };
+    const spans: Span[] = plan.phrases.map((p) => ({ ...p })), again = plan.phrases.filter((p) => p.at >= plan.loop.from - 0.01), sec = plan.loop.to - plan.loop.from;
+    // two phrases more than are asked for, so that the last ones know where they lead
+    for (let n = 1; spans[spans.length - 1].end < until && again.length && Number.isFinite(leg.leave) === false && n < 60; n++) {
+      const from = spans[spans.length - 1].round + 1 - again[0].round;
+      spans.push(...again.map((p) => ({ ...p, at: p.at + n * sec, end: p.end + n * sec, round: p.round + from })));
+    }
+    if (!Number.isFinite(leg.leave) && again.length) { const n = spans.length, a = spans[n - 1]; spans.push(...again.slice(0, 2).map((p) => ({ ...p, at: a.end + p.at - again[0].at, end: a.end + p.end - again[0].at, round: a.round + (p.step === 0 ? 1 : 0) }))); }
+    const songs = Object.entries(leg.mix).map(([id, weight]) => ({ habits: habits[id], weight }));
+    // the player and the land write the same evening, and most changes leave most stops as they were
+    const task = { spans, scale: as.harmony.scale, tonic: as.harmony.tonic, bar, seed: this.seedOf(i), slow: as.slow, ...cast }, key = JSON.stringify([leg.mix, task]);
+    const list = WRITTEN.get(key) ?? compose({ ...task, songs });
+    WRITTEN.delete(key); WRITTEN.set(key, list); // the newest last
+    if (WRITTEN.size > 48) WRITTEN.delete(WRITTEN.keys().next().value!);
+    leg.written = { list, until: Math.min(until, spans[spans.length - 1].end), by };
+    return { list, singers };
+  }
+  /** Who can have the tune at a stop, what is held there whatever the harmony, and whether a piano strikes the chords. */
+  private castOf(i: number): { voice?: Singer; hand?: Singer; fixed: number[]; struck: boolean } {
+    const leg = this.legs[i], m = this.home(i, leg.arrive), breath = m.layers.find((l) => l.breaths), asks = leg.stop.with?.clarinetMix ?? 0;
+    const line = m.layers.filter((l) => l.role === 'line' && l.inst !== 'piano').sort((a, b) => b.level + (b.lo >= 70 ? 4 : 0) - a.level - (a.lo >= 70 ? 4 : 0))[0], keys = m.layers.find((l) => l.inst === 'piano' && (l.hand?.tune || l.role === 'line'));
+    const voice: Singer | undefined = breath ? { id: breath.id, lo: 65, hi: 77 } : asks > 0.55 ? { id: 'added-clarinetMix', lo: 65, hi: 77 } : line ? { id: line.id, lo: Math.max(line.lo, line.hi - 13), hi: line.hi } : undefined;
+    const fixed = [...new Set(m.layers.filter((l) => !l.follow && !['hits', 'air', 'roll'].includes(l.role)).flatMap(() => m.harmony.home))];
+    return { ...(voice ? { voice } : {}), ...(keys ? { hand: { id: keys.id, lo: 67, hi: 79 } } : {}), fixed, struck: m.layers.some((l) => l.inst === 'piano' && l.role !== 'bass') };
   }
   /** Where a stop is in its plan. Null for a place without one. */
   planAt(i: number, t: number): Place | null {
@@ -181,7 +232,15 @@ export class Route {
     const i = this.legAt(t), a = this.legs[i], b = this.legs[i + 1], p = b ? Math.max(0, Math.min(1, (t - a.leave) / b.cross)) : 0;
     const leg = p > 0.5 ? b! : a, k = p > 0.5 ? i + 1 : i;
     const at = this.planAt(k, t);
-    return at && leg.arc ? { ...m, layers: follow(m.layers, leg.arc, at) } : m;
+    if (!at || !leg.arc) return m;
+    // whoever has the tune keeps its place free, and the whole breathes in bars where harmonies are written in them
+    const own = leg.bar ? floors(m.layers, this.voiceOf(k)) : m.layers;
+    return { ...m, layers: follow(own as Layer[], leg.arc, at), ...(leg.bar && m.breath ? { breath: { ...m.breath, every: Math.max(2, Math.round(m.breath.every / leg.bar)) * leg.bar, loose: Math.min(0.2, m.breath.loose) } } : {}) };
+  }
+  private readonly voices = new Map<number, string | undefined>();
+  private voiceOf(i: number): string | undefined {
+    if (!this.voices.has(i)) this.voices.set(i, this.castOf(i).voice?.id);
+    return this.voices.get(i);
   }
   /** Set only on a stroll, where it differs from the key the place would have by itself. */
   private keyOf(i: number): { tonic: number } | undefined {
@@ -341,6 +400,25 @@ export class Route {
     cues.sort((a, b) => a.at - b.at);
     return { cues, loop, first: finish(this.moment(0), 0) };
   }
+}
+
+/** The bar a band plays in: four or eight of its steps where a pattern runs, else the figure of the hand. */
+export function barOf(layers: Layer[], usual?: number): number {
+  const hand = layers.find((l) => l.hand)?.hand?.every, want = usual ? usual : hand ? (hand < 2 ? hand * 2 : hand > 4 ? hand / 2 : hand) : BAR;
+  const beat = layers.filter((l) => l.role === 'pulse' && l.step > 0).sort((a, b) => b.level - a.level)[0]?.step;
+  if (!beat) return want;
+  return [1, 2, 4, 6, 8, 12, 16, 24].map((n) => n * beat).reduce((a, b) => (Math.abs(Math.log(b / want)) < Math.abs(Math.log(a / want)) ? b : a));
+}
+/** Gives every phrase a whole number of bars, so that harmonies, figures and tune share one clock from phrase to phrase. */
+function onBars(c: Chain, step: number, leave?: number): void {
+  let t = 0;
+  const from = c.loop.from;
+  c.phrases.forEach((p, k) => {
+    const last = k === c.phrases.length - 1, sec = last && leave !== undefined ? Math.max(step, leave - t) : Math.max(1, Math.round((p.end - p.at) / step)) * step;
+    if (Math.abs(p.at - from) < 0.01) c.loop.from = t;
+    p.at = t; p.end = t + sec; t += sec;
+  });
+  c.loop.to = t;
 }
 
 /** The finished music at a time: the place, then the mood or key asked for, then the sliders. */

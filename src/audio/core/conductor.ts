@@ -5,6 +5,7 @@
  */
 import { Hand } from './hand';
 import type { Round } from './tune';
+import { UNDER, type Job, type Lead } from './harmonist';
 import { dbToGain, mulberry, type Breath, type Chord, type Harmony, type Layer, type Note, type Phrase, type Song, type Space, type Tape } from './model';
 
 /** Everything that sounds at one place between the songs. */
@@ -37,6 +38,13 @@ export interface PlannedChord {
   deep?: number;
   /** The bass goes round these under the held notes. */
   figure?: Array<{ bass: number; sec: number }>;
+  /** Written by core/harmonist.ts, between songs: what the chord does, the parts whose tune is written, who has it here, and its notes. */
+  job?: Job;
+  singers?: string[];
+  lead?: string | null;
+  line?: Lead[];
+  /** The bass steps on to this note so many seconds before the harmony ends. */
+  into?: { bass: number; sec: number };
 }
 
 export type Command =
@@ -212,6 +220,8 @@ export class Conductor {
   private phrases: Phrase[] = [];
   /** The plan was written beforehand, so nothing here may change it. */
   private written = false;
+  /** The part being written plays under a harmony from core/harmonist.ts. */
+  private led = false;
   /** What the strands are holding, so that they can keep out of each other's way. */
   private held: Array<{ slot: number; midi: number; until: number; level: number }> = [];
 
@@ -485,7 +495,7 @@ export class Conductor {
     let best = pool[0];
     let score = Infinity;
     for (const m of pool) {
-      let s = Math.abs(m - near) * 0.5 + p.rnd() * 5;
+      let s = Math.abs(m - near) * (this.led ? 0.9 : 0.5) + p.rnd() * (this.led ? 2 : 5); // where harmonies are written, every voice goes to its nearest note
       for (const o of others) { const d = Math.abs(o - m); if (d < room(Math.min(o, m))) s += d === 0 ? 40 : 14; }
       // other strands count too: a semitone rubs anywhere, a whole tone low down
       for (const o of this.held) {
@@ -519,9 +529,23 @@ export class Conductor {
     return got;
   }
 
+  /** Plays what is written of the tune for this part between two times. */
+  private sing(p: Part, c: PlannedChord, from: number, until: number, touch: 'breath' | 'key' | 'own'): void {
+    const l = p.layer, r = p.rnd, mine = (c.line ?? []).filter((n) => n.by === l.id);
+    mine.forEach((n, i) => {
+      const t = c.t + n.at;
+      if (t < from - 1e-4 || t >= Math.min(until, c.t + c.dur) - 1e-4) return;
+      if (touch === 'key') { this.put(p, t + 0.012, n.midi, n.loud * 0.78, Math.max(n.dur, 1)); return; } // struck over its own figure it is heard at once: no louder than it needs
+      const long = n.dur > 1.6, on = mine[i + 1];
+      if (touch === 'own') { this.put(p, t + 0.02 * r(), n.midi, n.loud, n.dur + (on ? 0.1 : 0)); return; }
+      this.put(p, t + 0.03 * r(), n.midi, n.loud * (0.96 + 0.08 * r()), n.dur + (on && on.at - n.at - n.dur < 0.05 ? 0.12 : 0), long ? Math.min(0.9, l.attack) : 0.28, long ? 1.8 : 0.5);
+    });
+  }
+
   private write(p: Part, until: number): void {
     const l = p.layer;
     const r = p.rnd;
+    this.led = !!this.chordAt(p.next + 0.02)?.job;
     switch (l.role) {
       case 'drone': {
         const n = Math.max(1, Math.round(l.voices));
@@ -608,6 +632,12 @@ export class Conductor {
         break;
       }
       case 'swell':
+        while (l.breaths && p.next < until && this.chordAt(p.next + 0.02)?.singers?.includes(l.id)) {
+          // the tune is written: this player has it where the voice leads, and is silent everywhere else
+          const c = this.chordAt(p.next + 0.02)!;
+          this.sing(p, c, p.next, until, 'breath');
+          p.next = Math.min(until, c.t + c.dur);
+        }
         while (l.breaths && p.next < until) {
           // one player with one pair of lungs: a phrase that rises and falls through the harmony, then silence
           const push = l.press ?? 0.6;
@@ -737,15 +767,29 @@ export class Conductor {
             continue;
           }
           const cls = l.follow ? c.bass : c.home[0];
-          const low = spread([cls], l.lo, l.lo + 11)[0] ?? l.lo;
+          let low = spread([cls], l.lo, l.lo + 11)[0] ?? l.lo;
+          if (c.job && l.follow) {
+            // a written bass walks: the octave nearest to where it was, unless that is out of its reach
+            if (p.walk > 0 && low + 12 <= Math.min(l.hi, l.lo + 15) && Math.abs(low + 12 - p.walk) < Math.abs(low - p.walk)) low += 12;
+            p.walk = low;
+            const at = c.t + c.dur - (c.into?.sec ?? 0);
+            if (c.into && p.next >= at - 0.05) {
+              const on = [-12, 0, 12].map((o) => (spread([c.into!.bass], l.lo, l.lo + 11)[0] ?? low) + o).filter((m) => m >= l.lo - 2 && m <= l.hi + 2).reduce((a, b) => (Math.abs(b - low) < Math.abs(a - low) ? b : a), low);
+              if (on !== low) this.put(p, p.next, on, 0.74 + 0.06 * r(), c.t + c.dur - p.next + 0.1, Math.min(l.attack, 0.3), Math.min(l.release, 1));
+              p.walk = on;
+              p.next = c.t + c.dur;
+              continue;
+            }
+          }
           let end = l.follow || !(l.every > 0) ? c.t + c.dur : p.next + l.every;
           const lying = l.step <= 0 && l.attack >= 0.25; // held rather than struck
           // a deep note that the next harmony also stands on simply lies on under the change, unless the bass has a figure to play there
-          if (lying && l.follow && !(l.every > 0)) for (const q of this.plan) { if (q.t < end - 0.05) continue; if (q.t > end + 0.05 || q.bass !== c.bass || q.figure || q.t + q.dur - p.next > 60 || q.deep !== undefined && q.deep < q.dur) break; end = q.t + q.dur; }
+          if (lying && l.follow && !(l.every > 0)) for (const q of this.plan) { if (q.t < end - 0.05) continue; if (q.t > end + 0.05 || q.bass !== c.bass || q.figure || q.t + q.dur - p.next > 60 || q.deep !== undefined && q.deep < q.dur) break; end = q.t + q.dur - (q.into?.sec ?? 0); if (q.into) break; }
+          if (c.into && l.follow && l.step <= 0 && !(l.every > 0)) end = Math.min(end, c.t + c.dur - c.into.sec);
           if (l.budget && c.deep !== undefined) end = Math.min(end, Math.max(c.t + c.deep, end > c.t + c.dur + 0.1 ? end : 0));
           const len = l.step > 0 ? l.step : Math.max(0.4, Math.min(end - p.next, l.every > 0 ? l.every * (0.9 + 0.2 * r()) : 1e9));
-          const beat = l.step > 0 ? p.count % 4 : 0;
-          this.put(p, p.next, low, beat ? 0.62 + 0.2 * r() : 0.9 + 0.1 * r(), lying ? len + 0.25 : len * (l.step > 0 ? 0.6 : 0.96));
+          const beat = l.step > 0 ? p.count % 4 : 0, soon = !!c.into && Math.abs(end - (c.t + c.dur - c.into.sec)) < 0.01;
+          this.put(p, p.next, low, beat ? 0.62 + 0.2 * r() : 0.9 + 0.1 * r(), lying ? len + 0.25 : len * (l.step > 0 ? 0.6 : 0.96), undefined, soon ? Math.min(l.release, 1) : undefined);
           if (r() < l.busy && low + 12 <= l.hi) this.put(p, p.next + (l.step > 0 ? 0 : r() * 0.02), low + (r() < 0.75 || !c.sounding.includes((low + 7) % 12) ? 12 : 7), 0.7, len * 0.9);
           p.count++;
           p.next += len;
@@ -838,7 +882,8 @@ export class Conductor {
             const c = this.chordAt(at + 0.05)!;
             const b = spread([l.lo < 48 ? this.root(c) : c.bass], l.lo, l.lo + 11)[0];
             if (low && b !== undefined) this.put(p, at, b, vel * (b < 48 ? 0.62 : 0.85), len);
-            const pool = this.pool(l, c).filter((m) => m >= l.lo + 9);
+            const top = c.singers && c.lead ? Math.max(l.lo + 16, c.lead === l.id ? UNDER : UNDER - 2) : l.hi;
+            const pool = this.pool(l, c).filter((m) => m >= l.lo + 9 && m <= top);
             if (!pool.length) return;
             const v = this.voicing(p, pool, n);
             p.held = v;
@@ -855,18 +900,23 @@ export class Conductor {
               }
             }
           }
+          for (const c of this.plan) if (c.singers?.includes(l.id) && c.t < p.next + len && c.t + c.dur > p.next) this.sing(p, c, p.next, p.next + len, 'key');
           p.next += len;
         }
         break;
       case 'hand': {
-        const h = l.hand!;
+        const h0 = l.hand!;
         p.hand ??= new Hand(r);
         while (p.next < until) {
-          const c = this.chordAt(p.next + 0.02)!;
+          const c = this.chordAt(p.next + 0.02)!, sings = !!c.singers?.includes(l.id), under = !!c.singers && !!c.lead && c.lead !== l.id;
+          // where the tune is written the hand makes up none, and under somebody else's tune it stays low and does less
+          const h = c.singers ? { ...h0, tune: undefined } : h0, top = under ? UNDER - 2 : sings && c.lead === l.id ? UNDER : l.hi;
+          const l1 = top < l.hi ? { ...l, hi: Math.max(top, l.lo + 8), ...(under && l.press !== undefined ? { press: l.press * 0.7 } : {}) } : l;
           const sec = Hand.round(h, c);
           const k = Math.max(0, Math.floor((p.next - c.t + 0.03) / sec));
           const t0 = c.t + k * sec;
-          p.hand.write(h, l, c, t0, sec, p.next, (t, midi, vel, dur) => this.put(p, t, midi, vel, dur));
+          p.hand.write(h, l1, c, t0, sec, p.next, (t, midi, vel, dur) => this.put(p, t, c.singers && midi > l1.hi ? midi - 12 : midi, vel, dur));
+          if (sings) this.sing(p, c, p.next, t0 + sec, 'key');
           p.next = Math.min(t0 + sec, c.t + c.dur);
         }
         break;
@@ -874,6 +924,13 @@ export class Conductor {
       case 'line': {
         const step = Math.max(0.12, l.step || 0.6);
         while (p.next < until) {
+          const said = this.chordAt(p.next + 0.02)!;
+          if (said.singers) {
+            // somebody has the tune already, or this part has it and it is written
+            if (said.singers.includes(l.id)) this.sing(p, said, p.next, until, 'own');
+            p.next = Math.min(until, said.t + said.dur);
+            continue;
+          }
           const c = this.chordAt(p.next)!;
           if (p.left <= 0) {
             p.left = 2 + ((r() * 5 * (0.4 + l.busy)) | 0);
@@ -1000,6 +1057,39 @@ function mixTone(group: Array<{ l: Layer }>, w: number[]): number[] {
 
 const breathOf = (m: Moment): string => { const b = m.breath; return b ? [b.every.toFixed(1), b.depth.toFixed(0), b.loose.toFixed(1)].join() : ''; };
 
+/** Between songs the music is written from theory (core/harmonist.ts), by one band. Off: the songs' own chords, shuffled, and all their players at once, as up to build 107. */
+export const BETWEEN = { theory: true };
+
+/** Some songs swell by 24 dB, which is theirs. Between songs the music never falls back further than this. */
+const CALMER = 7;
+const PATTERN = new Set<Layer['role']>(['pulse', 'run']);
+/**
+ * Players of several songs become one band: one pianist, at most two patterns running at once unless the leading song
+ * itself has more, and one clock for all of them.
+ */
+export function band(layers: Layer[], lead: Layer[]): Layer[] {
+  const strong = (l: Layer) => Math.pow(10, l.level / 10), out = new Set(layers);
+  // two hands can strike chords or a figure and a low note under it, and no more
+  const same = (l: Layer) => lead.some((q) => q.id === l.id), worth = (l: Layer) => l.level + (l.role === 'hand' ? 4 : l.role === 'line' ? -6 : 0) + (same(l) ? 3 : 0);
+  const keys = layers.filter((l) => l.inst === 'piano' && l.role !== 'bass').sort((a, b) => worth(b) - worth(a)), [one, ...others] = keys;
+  if (one && others.length && !(keys.every(same) && lead.filter((q) => q.inst === 'piano').length >= keys.length)) {
+    others.forEach((l) => out.delete(l));
+    if (one.role === 'hand') layers.filter((l) => l.inst === 'piano' && l.role === 'bass').forEach((l) => out.delete(l));
+    out.delete(one);
+    out.add({ ...one, level: Math.min(one.level + 4, 10 * Math.log10(keys.reduce((s, l) => s + strong(l), 0))) });
+  }
+  const runs = [...out].filter((l) => PATTERN.has(l.role)).sort((a, b) => b.level - a.level), most = Math.max(2, lead.filter((l) => PATTERN.has(l.role)).length);
+  const kept: Layer[] = [];
+  for (const l of runs) { if (kept.length < most && !kept.some((q) => q.inst === l.inst)) kept.push(l); else out.delete(l); }
+  // everybody's step is a simple share of the leading one
+  const base = kept.find((l) => lead.some((q) => q.id === l.id)) ?? kept[0];
+  return [...out].map((l) => {
+    if (!base || l === base || !kept.includes(l) || !(l.step > 0)) return l;
+    const fit = [0.5, 1, 1.5, 2, 3, 4].reduce((a, b) => (Math.abs(Math.log((l.step / base.step) / b)) < Math.abs(Math.log((l.step / base.step) / a)) ? b : a));
+    return { ...l, step: base.step * fit };
+  });
+}
+
 /**
  * A place between songs. Layers with the same instrument and role become one layer with
  * settings in between; the rest fade. The strongest song sets the key and scale, and the
@@ -1066,9 +1156,9 @@ export function blend(moments: Moment[], weights: number[], key?: { tonic: numbe
   const bn = bw.map((v) => v / (bs || 1));
   const br = (f: (b: Breath) => number, lg = false) => (lg ? mixLog : mixLin)(keep.map((x) => (x.m.breath ? f(x.m.breath) : 1)), bn);
   return {
-    ...(bs > 0 ? { breath: { every: br((b) => b.every, true), depth: mixLin(deep, w), rise: br((b) => b.rise), loose: br((b) => b.loose), share: [0, 1, 2, 3].map((i) => br((b) => b.share[i] ?? 1)) } } : {}),
+    ...(bs > 0 ? { breath: { every: br((b) => b.every, true), depth: BETWEEN.theory ? Math.min(CALMER, mixLin(deep, w)) : mixLin(deep, w), rise: br((b) => b.rise), loose: br((b) => b.loose), share: [0, 1, 2, 3].map((i) => br((b) => b.share[i] ?? 1)) } } : {}),
     harmony: { ...lead.m.harmony, chords, hold: [mixLog(keep.map((x) => x.m.harmony.hold[0]), w), mixLog(keep.map((x) => x.m.harmony.hold[1]), w)], ...key },
-    layers: layers.sort((a, b) => b.level - a.level).slice(0, 20),
+    layers: (BETWEEN.theory ? band(layers, lead.m.layers) : layers).sort((a, b) => b.level - a.level).slice(0, 20),
     space: {
       decay: sp('decay', true), size: sp('size', true), damp: sp('damp', true), low: sp('low', true), level: sp('level'),
       width: sp('width'), shimmer: sp('shimmer'), echoTime: lead.m.space.echoTime, echoBack: sp('echoBack'),

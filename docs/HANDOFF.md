@@ -44,6 +44,15 @@ those. Single notes stay improvised.
 `live/background.ts` plays a silent loop beside the music, so Android should show a media
 notification with play, pause, next and previous. That has not been tried on a phone.
 
+## Chords between songs (December 30, 2026)
+
+A place between songs no longer mixes the songs' chord lists. `core/harmonist.ts` writes its chords from music theory with habits taken from
+those songs, and one pianist and one leading part play at a time. Songs by themselves are as they were, apart from Don't Bother, whose
+chords had been misread. `BETWEEN.theory = false` in `core/conductor.ts` brings the old blends back. Reasons and numbers are at the end of
+[SOUND_PLAN.md](SOUND_PLAN.md). James has not judged it yet.
+
+`naming.ts` now calls a major chord over its third by its own name (F/A), where it used to say Am(♭13).
+
 ## Paper and map (December 30, 2026)
 
 James liked the grainy paper and the map of his other app, vesper. Synth has both in its own way.

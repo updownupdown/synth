@@ -176,10 +176,11 @@ describe('changing what plays', () => {
   });
   it('changes one place on a round trip and leaves the others', () => {
     begin();
+    const pads = 0.63; // no place has this by itself, so the change is never taken for none
     s.setFar(0.8); s.go(3);
     const there = s.here, n = s.stop;
-    s.tune(there, 'synthMix', 0.66); rest();
-    expect(s.engine.getRoute().map((q) => q.with?.synthMix === 0.66)).toEqual(legsOf(s.route).map((l) => l.stop === n));
+    s.tune(there, 'synthMix', pads); rest();
+    expect(s.engine.getRoute().map((q) => q.with?.synthMix === pads)).toEqual(legsOf(s.route).map((l) => l.stop === n));
     const o = s.saveAs(there, 'Third')!;
     expect([s.here, s.stop, s.home.at]).toEqual([`own:${o.id}`, n, `song:${a.study.song.id}`]);
     s.pause(); s.removeOwn(o.id);

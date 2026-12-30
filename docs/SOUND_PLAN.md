@@ -296,3 +296,39 @@ place nearby. Eleven of 128 places checked were over 60%, around Proton and Don'
 - Checks: `tools/sound/place.ts` plays any spot of the map, `pierce.py` measures the piercing tone, `rubs.py` counts held notes that rub.
 
 Measured, not heard.
+
+## Between songs, theory writes the chords (December 30, 2026)
+
+James asked what his other app, vesper, does better, and heard "really quick, odd chord changes" in Tape Clarinet. Up to build 109 a
+place between songs drew its chords from both songs' lists in turn. Two lists mixed have no direction. Vesper blends the *rules* for
+making chords, and each chord there has a job. Synth now does that too, with rules read from the songs. **A song by itself keeps its own
+chords, note for note.** Only Don't Bother changed: its horn tune had been read as chords, so it moved every few seconds where the
+recording stands still.
+
+- **Who writes:** `core/harmonist.ts`, pure and without a clock. It searches several chords ahead (home, away, leaning, arriving), in
+  phrases that follow the same line as everything else (`arc.ts`). It never leaves the key.
+- **What the songs give:** `habits.json`, made by `tools/sound/habits.py`: how long a chord stays, how often the bass stands on each step of
+  the scale, how it moves, and the song's own chords. A place between songs weighs these. No notes of a tune are in there.
+- **A direction:** an opening phrase, an answer that begins the same and ends elsewhere, and every third round a while around another step of the key.
+  No chord is under 4.6 s, or over 16 s unless it is home.
+- **The bass is announced:** a short step leads into a new bass note when it moves far. Some thirds arrive late, from a note held over.
+- **A change of key is a chord:** the last one before it leans into the new home where there is time for it.
+- **One band:** `band()` in `core/conductor.ts` allows one pianist, two patterns at most and one clock. One part has the tune at a time and the others keep off it.
+- **Calmer:** a place between songs breathes at most 7 dB deep (`CALMER`), and its line doesn't fall below 0.28 (`LOWEST` in `route.ts`).
+
+Measured, not heard, over 48 places with 20 seeds of 20 minutes each (`tools/sound/harmonies.ts`, then `harmonies.py`). Vesper is its own
+eight worlds, run through the same measure.
+
+| | Up to build 109 | Vesper | Now |
+| --- | --- | --- | --- |
+| Time in chords shorter than 5 s | 13% | 0% | 1% |
+| Time with a note outside the key | 17% | 12% | 0% |
+| Going to a chord and straight back | 24% | 3% | 1% |
+| Stretches of four chords not heard before | 38% | 15% | 87% |
+| Different openings over 20 seeds | 42% | 34% | 96% |
+| Kinds of chord in a place | 11.9 | 8.7 | 15.5 |
+| Chords with notes a semitone apart | 43% | 44% | 2% |
+| Voices' average step, in semitones | 0.60 | 0.71 | 0.74 |
+
+**To go back:** `BETWEEN.theory = false` in `core/conductor.ts` gives the blends of build 109 again, chord for chord (checked for 48 places).
+`THEORY=0` does the same for `tools/sound/place.ts`.
