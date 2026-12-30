@@ -16,7 +16,7 @@ for (const q of job.at) {
   const b0 = q.mix ? { mix: q.mix, with: q.with ?? {} } : blendAt(q.x!, q.y!), stops = [{ mix: b0.mix, with: b0.with, minutes: 60, seed: q.seed ?? 7 }] as never;
   const route = new Route(stops), sheet = route.sheet(0, same), con = new Conductor(q.seed ?? 7), full = (t: number) => finishAt(route, route.moment(t), t, {}, DEFAULT_PARAMS, same as never).moment;
   const evening = writeEvening(route, written(stops) as never);
-  const chords = evening.filter((c) => c.t < job.sec).map((c) => ({ at: Math.round(c.t * 10) / 10, sec: Math.round(c.dur * 10) / 10, name: nameChord(c.bass, c.sounding).symbol, bass: c.bass, notes: c.notes, sounding: c.sounding, tonic: c.tonic }));
+  const chords = evening.filter((c) => c.t < job.sec).map((c) => ({ at: Math.round(c.t * 10) / 10, sec: Math.round(c.dur * 10) / 10, name: nameChord(c.bass, c.sounding).symbol, bass: c.bass, notes: c.notes, sounding: c.sounding, tonic: c.tonic, figure: c.figure ? c.figure.length : 0, t: c.t, dur: c.dur }));
   const notes: unknown[] = [];
   const core = job.audio ? new SynthCore(RATE) : null;
   const need = (ls: Array<{ inst: never }>) => { if (core) for (const l of ls) if (!core.hasInstrument(l.inst)) core.setInstrument(l.inst, ['sub', 'drum', 'air', 'synth'].includes(l.inst) ? [] : tablesFor(l.inst)); };

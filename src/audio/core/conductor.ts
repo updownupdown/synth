@@ -740,8 +740,8 @@ export class Conductor {
           const low = spread([cls], l.lo, l.lo + 11)[0] ?? l.lo;
           let end = l.follow || !(l.every > 0) ? c.t + c.dur : p.next + l.every;
           const lying = l.step <= 0 && l.attack >= 0.25; // held rather than struck
-          // a deep note that the next harmony also stands on simply lies on under the change
-          if (lying && l.follow && !(l.every > 0)) for (const q of this.plan) { if (q.t < end - 0.05) continue; if (q.t > end + 0.05 || q.bass !== c.bass || end - p.next > 60 || q.deep !== undefined && q.deep < q.dur) break; end = q.t + q.dur; }
+          // a deep note that the next harmony also stands on simply lies on under the change, unless the bass has a figure to play there
+          if (lying && l.follow && !(l.every > 0)) for (const q of this.plan) { if (q.t < end - 0.05) continue; if (q.t > end + 0.05 || q.bass !== c.bass || q.figure || q.t + q.dur - p.next > 60 || q.deep !== undefined && q.deep < q.dur) break; end = q.t + q.dur; }
           if (l.budget && c.deep !== undefined) end = Math.min(end, Math.max(c.t + c.deep, end > c.t + c.dur + 0.1 ? end : 0));
           const len = l.step > 0 ? l.step : Math.max(0.4, Math.min(end - p.next, l.every > 0 ? l.every * (0.9 + 0.2 * r()) : 1e9));
           const beat = l.step > 0 ? p.count % 4 : 0;

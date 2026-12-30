@@ -549,6 +549,15 @@ describe('the sound core', () => {
     expect(tidyMix({ 'bless-morning': 1 })).toEqual({ pei: 1 });
     expect(SONG_STUDIES.some((s) => s.song.id === 'bless-morning')).toBe(false);
   });
+  it('plays the figure of a bass that already lies on its first note', () => {
+    const base = momentOf(songById('wear-seatbelt'), 0), low: Layer = { ...LAYER, id: 'low', inst: 'sub', role: 'bass', lo: 32, hi: 44, voices: 1, every: 0, step: 0, busy: 0, follow: true, attack: 1.5, release: 2 };
+    const chord = { tonic: 1, scale: base.harmony.scale, bass: 1, notes: [8], home: [1, 8], sounding: [1, 8] };
+    const c = new Conductor(3), notes: Note[] = [];
+    c.aim({ ...base, breath: undefined, layers: [low] }, 0, 0);
+    c.follow([{ ...chord, id: 1, t: 0, dur: 16 }, { ...chord, id: 2, t: 16, dur: 24, figure: [{ bass: 1, sec: 8 }, { bass: 9, sec: 8 }, { bass: 6, sec: 8 }] }, { ...chord, id: 3, t: 40, dur: 80 }], 0, 0);
+    for (let t = 1; t <= 39; t++) for (const k of c.advance(t)) if (k.k === 'notes') notes.push(...k.notes);
+    expect(notes.filter((n) => n.t > 15.5 && n.t < 39).map((n) => n.midi % 12)).toEqual([1, 9, 6]);
+  });
   it('strikes a chord with the harmony, never just before or after it changes', () => {
     let near = 0;
     let all = 0;
