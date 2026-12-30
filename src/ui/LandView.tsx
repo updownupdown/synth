@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { paintBar } from '../land/bar';
-import { askMoon } from '../land/moon';
 import { Cut, Morph, still, type Land } from '../land/land';
-import { KINDS, kindOf } from '../land/moon';
+import { glide } from '../land/moon';
 import { Orbit } from '../land/orbit';
 import type { ScoredChord } from '../land/score';
 import { heightOf, moonAt, paintScene, type SceneView } from '../land/scene';
@@ -46,8 +45,7 @@ export function LandView(props: LandProps) {
     const el = ref.current!, c = el.getContext('2d', { alpha: false })!;
     let w = 0, h = 0, dpr = 1, raf = 0, last = 0, active = performance.now(), free = 0, rest = -1, seen = -1;
     let land = s.land, view = s.clock(), trip: Trip | null = null, morph: { from: Land; moved: number; at: number } | null = null;
-    let away = land.score.at(view)?.away ?? 0, evening = s.time / s.total, slip = 0, shown = '', looked = '', room = land.players.room(view);
-    const kinds = [0, 0, 0, 0];
+    let away = land.score.at(view)?.away ?? 0, waning = 0, turning = 0, evening = s.time / s.total, slip = 0, shown = '', name = '', looked = '', room = land.players.room(view);
     const turnsIn = (a: number, b: number) => land.score.turns(a, b);
     const orbit = new Orbit();
     orbit.step(land.score.at(view), 9);
@@ -61,7 +59,7 @@ export function LandView(props: LandProps) {
       free = Math.min(h, height()); rest = 0;
     };
     const watch = new ResizeObserver(size);
-    watch.observe(el); size(); askMoon();
+    watch.observe(el); size();
     const wake = () => { active = performance.now(); rest = 0; };
     window.addEventListener('pointerdown', wake, { passive: true });
 
@@ -106,8 +104,9 @@ export function LandView(props: LandProps) {
         looked = far ? 'trip' : '';
       }
       const busy = sliding || !!trip || !!morph || aim !== null;
-      // the land crawls, so it needs few pictures: fewer still once nobody has touched the screen for a while
-      const every = trip || sliding ? 0 : morph || aim !== null ? 15 : calm.matches ? 250 : now - active < 30_000 ? 32 : 48;
+      // the land crawls, so it needs few pictures: fewer still once nobody has touched the screen for a while. The moon and
+      // the notes around it are quicker: for the second in which they move to a new chord there are more.
+      const turn = now - turning < 1000, every = trip || sliding ? 0 : morph || aim !== null ? 15 : calm.matches ? 250 : now - active < 30_000 ? (turn ? 15 : 32) : turn ? 32 : 48;
       if (now - last < every) return;
       if (!s.playing && !busy) { if (seen !== s.version) { seen = s.version; rest = 0; } if (rest > 40) return; rest++; }
       const dt = Math.min(0.2, (now - last) / 1000);
@@ -126,19 +125,18 @@ export function LandView(props: LandProps) {
         view += (target - view) * Math.min(1, dt * 2.5);
       }
       const wide = w >= 640, speed = speedAt(w), px = free * 0.0089, floor = free * 0.915, bar = barAt(w), here = trip ? target : view, chord = land.score.at(here);
-      if (chord && chord.uid !== shown) { shown = chord.uid; live.current.onChord(chord); }
+      if (chord && chord.uid !== shown) { shown = chord.uid; if (chord.symbol !== name) turning = now; name = chord.symbol; live.current.onChord(chord); }
       orbit.step(chord, dt);
       evening += (s.time / s.total - evening) * (1 - Math.exp(-dt * 2.2));
-      away += ((chord?.away ?? 0) - away) * (1 - Math.exp(-dt * 3.2));
-      if (chord) { const kind = KINDS.indexOf(kindOf(chord.symbol, chord.step.notes)), k = kinds.some((q) => q) ? 1 - Math.exp(-dt * 2) : 1; for (let i = 0; i < 4; i++) kinds[i] += ((i === kind ? 1 : 0) - kinds[i]) * k; }
+      [away, waning] = glide(away, waning, chord?.away ?? 0, dt);
       const next = land.players.room(here), near = 1 - Math.exp(-dt * 1.4);
       room = { big: room.big + (next.big - room.big) * near, long: room.long + (next.long - room.long) * near, shine: room.shine + (next.shine - room.shine) * near, much: room.much + (next.much - room.much) * near };
       const k = morph ? Math.min(1, (now - morph.at) / 1300) : 1, look = morph && k < 1 ? new Morph(morph.from, land, morph.moved, ease(k)) : cut ?? still(land);
       if (k >= 1) morph = null;
       const v: SceneView = {
         w, h: free, now: bar, t: view, drift: view - slip, live: now / 1000, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: look.pitch, biome: look.biome, seen: (x, y) => look.seen(x, y),
-        away, evening, room, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, glow: 0.35 + 0.65 * Math.exp(-Math.max(0, here - s.struck) * 0.8), stars: live.current.notes ? orbit.stars : [],
-        turns: live.current.notes && !cut ? turnsIn : undefined, kinds, land: trip || morph || sliding ? undefined : land, dpr,
+        away, evening, room, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, stars: live.current.notes ? orbit.stars : [],
+        turns: live.current.notes && !cut ? turnsIn : undefined, land: trip || morph || sliding ? undefined : land, dpr,
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintScene(c, v);

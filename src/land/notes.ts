@@ -1,10 +1,10 @@
 /**
- * A note as a small round plate, the same around the moon and in the chord panel: golden for a note of the home chord, cool and
- * pale for any other. The letter is always black and there is no border, so when a note changes its part only the plate fades.
+ * A note as a small round plate, the same around the moon and in the chord panel: golden for a note of the home chord,
+ * pale as paper for any other. The letter is always black and there is no border, so when a note changes its part only the plate fades.
  */
 import { css, mixRgb, type Rgb } from './places';
 
-export const GOLD: Rgb = [255, 209, 120], INK: Rgb = [24, 20, 31], PALE: Rgb = [207, 211, 226];
+export const GOLD: Rgb = [255, 209, 120], INK: Rgb = [24, 20, 31], PALE: Rgb = [244, 240, 232];
 /** The colour of a plate. `home` is how much the note belongs to the home chord, 0..1. */
 export const plateOf = (home: number): Rgb => mixRgb(PALE, GOLD, home);
 
