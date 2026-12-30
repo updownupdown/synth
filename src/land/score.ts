@@ -36,7 +36,8 @@ export function homeOf(key: string): { tonic: number; home: number[]; names: str
 const STEPS: Record<string, number> = { I: 0, '♭II': 1, II: 2, '♭III': 3, III: 4, IV: 5, '♯IV': 6, V: 7, '♭VI': 8, VI: 9, '♭VII': 10, VII: 11 };
 export const awayOf = (roman: string): number => { const f = mod((STEPS[roman.toUpperCase()] ?? 0) * 7); return Math.min(f, 12 - f); };
 
-export interface Turn { t: number; much: number; home: boolean }
+/** `fresh` is how many notes the chord before did not have. */
+export interface Turn { t: number; much: number; fresh: number; home: boolean }
 /** The whole evening's harmony. It never changes: another evening is another score. */
 export class Score {
   readonly chords: ScoredChord[];
@@ -55,7 +56,7 @@ export class Score {
     const out: Turn[] = [];
     for (let i = Math.max(1, this.indexAt(a)); i < this.chords.length && this.chords[i].at <= b; i++) {
       const q = this.chords[i], was = this.chords[i - 1].step.notes.map(mod), is = q.step.notes.map(mod), fresh = is.filter((n) => !was.includes(n)).length;
-      if (q.at >= a && (fresh || was[0] !== is[0])) out.push({ t: q.at, much: Math.min(1, 0.25 + (0.75 * fresh) / Math.max(1, is.length) + (was[0] !== is[0] ? 0.2 : 0)), home: q.away === 0 });
+      if (q.at >= a && (fresh || was[0] !== is[0])) out.push({ t: q.at, fresh, much: Math.min(1, 0.25 + (0.75 * fresh) / Math.max(1, is.length) + (was[0] !== is[0] ? 0.2 : 0)), home: q.away === 0 });
     }
     return out;
   }

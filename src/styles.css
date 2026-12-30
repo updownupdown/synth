@@ -61,9 +61,12 @@ svg { flex: none; }
 .strip .look { opacity: .55; }
 .strip .tip { position: absolute; bottom: 100%; transform: translateX(-50%); padding: 5px 11px; border-radius: 10px; background: #0b0b11; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; z-index: 9; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
 .moon { position: absolute; left: 0; top: 0; padding: 7px 12px; margin-left: -8px; border-radius: 18px; transition: background .2s; text-align: left; text-shadow: 0 1px 8px rgba(10, 10, 18, .55); will-change: transform; }
-.moon span { display: grid; animation: rise .7s ease-out; }
-.moon strong { font-size: 16px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.moon span { display: grid; position: relative; }
+/* The name before goes up and fades while the new one comes up from below. Both begin at the same left edge, so nothing moves sideways. */
+.moon strong { transition: opacity .2s ease-out, transform .24s cubic-bezier(.2, .7, .3, 1); font-size: 16px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wide .moon strong { font-size: 18px; }
+.moon .gone { position: absolute; left: 0; top: 0; opacity: 0; transform: translateY(-13px); transition: opacity .14s ease-in, transform .2s ease-in; }
+@starting-style { .moon strong:not(.gone):not(:only-child) { opacity: 0; transform: translateY(13px); } }
 @media (hover: hover) { .moon:hover { background: rgba(255, 250, 240, .15); } }
 @keyframes rise { from { opacity: 0; transform: translateY(7px); } }
 .look-tip { position: absolute; left: 0; top: 0; padding: 5px 11px 6px; border-radius: 10px; background: rgba(18, 16, 26, .86); white-space: nowrap; pointer-events: none; display: grid; justify-items: center; line-height: 1.25; }
@@ -273,7 +276,7 @@ select { flex: 0 1 250px; }
   .land-head { padding-top: calc(var(--top) + 8px); }
   .tabs { padding-block: 6px calc(6px + var(--bottom)); }
 }
-@media (prefers-reduced-motion: reduce) { .puck-ring, .play.wait, .moon span { animation: none; } .sheet, .land-head, .tabs { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .puck-ring, .play.wait { animation: none; } .moon strong, .moon .gone { transform: none !important; } .sheet, .land-head, .tabs { transition: none !important; } }
 .again { display: grid; gap: 6px; font-weight: 500; }
 .again select { flex: none; width: 100%; }
 .add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

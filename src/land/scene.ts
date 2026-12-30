@@ -7,8 +7,8 @@ import type { Seen } from './land';
 import type { Turn } from './score';
 import { blank } from './canvas';
 import { groundOf } from './ground';
-import { moonOf, plainMoon } from './moon';
-import { GOLD, INK, noteMark } from './notes';
+import { drawMoon } from './moon';
+import { GOLD, noteMark } from './notes';
 import { airAt, skyOf } from './sky';
 import type { Star } from './orbit';
 import type { Room } from './players';
@@ -56,8 +56,6 @@ export interface SceneView {
   turns?: (a: number, b: number) => Turn[];
   /** The room the music sounds in: its size in the banks of cloud, its shimmer in the high wisps. */
   room?: Room;
-  /** How much of each kind of chord there is now (KINDS in moon.ts). Without it the moon is a plain disc. */
-  kinds?: number[];
   /** What the land is, where it lies still: then its hills are painted once and only scroll. */
   land?: object;
   /** Pixels of the screen in one of ours. */
@@ -122,23 +120,30 @@ function fireflies(c: CanvasRenderingContext2D, v: SceneView, p: Palette, w: num
   }
 }
 
-/** Where the chord changes, one small light hangs over the land: larger for a bigger change, golden where it comes home. It wakes as it reaches the bar. */
+/**
+ * Where the chord changes, a small light hangs over the land: larger for a bigger change, golden where it comes home. Around
+ * it hang smaller ones, one for every note that is new. They wake together as they reach the bar.
+ */
 function chordLights(c: CanvasRenderingContext2D, v: SceneView): void {
   if (!v.turns) return;
   const z = Math.min(1.25, v.size), mid = v.now;
-  for (const { t, much, home } of v.turns(v.t - (mid + 20) / v.speed, v.t + (v.w - mid + 20) / v.speed)) {
+  for (const { t, much, fresh, home } of v.turns(v.t - (mid + 20) / v.speed, v.t + (v.w - mid + 20) / v.speed)) {
     const x = mid + (t - v.t) * v.speed, top = Math.min(...[0, 1, 2, 3].map((k) => edgeOf(v, k, t))), age = v.t - t, wake = age < 0 ? 0 : Math.exp(-age / 1.5);
-    const a = x < mid ? Math.max(0.3, 0.75 - (mid - x) / 420) : 1 - 0.4 * clamp((x - mid) / (v.w - mid));
-    const y = top - (17 + 1.2 * Math.sin(v.live * 0.6 + t)) * z, r = (1.7 + 1.1 * much + 1.1 * wake) * z, on = Math.min(1, a + wake);
-    c.fillStyle = css(INK, 0.45 * on); disc(c, x, y, r + 0.9); // a dark edge, so it stays clear on a bright sky
-    c.fillStyle = css(home ? GOLD : [255, 253, 250], on); disc(c, x, y, r);
+    const a = x < mid ? Math.max(0.3, 0.75 - (mid - x) / 420) : 1 - 0.3 * clamp((x - mid) / (v.w - mid)), seed = t * 7.3, col: Rgb = home ? [255, 220, 142] : [255, 253, 250]; // a gold light enough for a bright sky
+    const y = top - (19 + 1.2 * Math.sin(v.live * 0.6 + t)) * z, on = Math.min(1, a + wake);
+    c.fillStyle = css(col, on); disc(c, x, y, (1.9 + 1.1 * much + 1.1 * wake) * z);
+    c.fillStyle = css(col, 0.8 * on);
+    for (let i = 0; i < fresh; i++) { // each in its own direction, not quite evenly, and drifting a little
+      const turn = TAU * ((i + 0.5 * hash(seed, i + 1)) / fresh + hash(seed, 9)) + 0.25 * Math.sin(v.live * 0.31 + i * 2 + seed), far = (7 + 3 * hash(seed, i + 20) + 1.6 * wake) * z;
+      disc(c, x + Math.cos(turn) * far, y + Math.sin(turn) * far, (0.8 + 0.35 * wake) * z);
+    }
   }
 }
 
-/** The moon is the harmony: its shadow grows on the way from home, and its light comes from the side of the kind of chord. */
+/** The moon is the harmony: its shadow grows on the way from home. */
 function moon(c: CanvasRenderingContext2D, v: SceneView, p: Palette): void {
   const { x, y, r } = moonAt(v), lit = 1 - Math.min(5, Math.max(0, v.away)) * 0.16;
-  if (v.kinds) moonOf(c).paint(c, x, y, r * 1.32, { lit, kinds: v.kinds, p, air: airAt(v, p, y), live: v.live }, v.dpr ?? 1); else plainMoon(c, x, y, r, lit, p);
+  drawMoon(c, x, y, r * 1.2, lit, p, airAt(v, p, y));
   if (v.stars.length) notes(c, v.stars, x, y, r);
 }
 
