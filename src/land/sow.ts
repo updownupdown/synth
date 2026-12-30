@@ -92,21 +92,28 @@ function sight(what: Sight, kit: Kit, r: Dice): Part[] {
 }
 
 /** Open ground between two groups in seconds, and how rare a sight is. */
-const GAP = [17, 15, 14.5];
+const GAP = [18, 17, 16.5];
+
+/** The longest stretch, on all hills together, with nothing taller than grass. A phone shows about 30 seconds. */
+const LONELY = 15;
+const LOW = new Set<Kind>(['grass', 'stone', 'path', 'flowers', 'mushrooms']);
 
 /** Plants one stretch, from `from` to `to`: a group, then open ground, now short and now long. */
 export function sow(group: string, seed: number, from: number, to: number, biome: (t: number) => number[]): Thing[] {
   const out: Thing[] = [];
+  // a place belongs to one world or the other, more often to the stronger
+  const kitAt = (t: number, u: number): Kit => { const w = biome(t); let i = 0; u *= w.reduce((a, q) => a + q * q, 0); while (i < w.length - 1 && (u -= w[i] * w[i]) > 0) i++; return KIT[i]; };
+  /** Puts a group down from `t` on and says how many seconds it takes up. */
+  const plant = (parts: Part[], t: number, hill: number, name: string, r: Dice): number => {
+    const lo = Math.min(...parts.map((q) => q[1])) - 6, hi = Math.max(...parts.map((q) => q[1])) + 6, wide = ((hi - lo) * SCALE[hill]) / PACE, mid = (lo + hi) / 2;
+    parts.forEach(([kind, dx, size], j) => out.push({ key: `${group}.${hill}.${name}.${j}`, t: t + wide / 2, dx: dx - mid, hill, kind, size, seed: r(200 + j), wide }));
+    return wide;
+  };
   for (let hill = 0; hill < 3; hill++) {
-    const s0 = (seed % 9973) + hill * 131, unit = SCALE[hill] / PACE;
+    const s0 = (seed % 9973) + hill * 131;
     let rare = 12 + 45 * hash(s0, 1);
     for (let n = 0, t = from + GAP[hill] * hash(s0, 2); t < to; n++) {
-      const r: Dice = (k) => hash(s0 + n * 7.31, k);
-      // a place belongs to one world or the other, more often to the stronger
-      const w = biome(t), sum = w.reduce((a, q) => a + q * q, 0);
-      let u = r(105) * sum, i = 0;
-      while (i < w.length - 1 && (u -= w[i] * w[i]) > 0) i++;
-      const kit = KIT[i], what = r(104);
+      const r: Dice = (k) => hash(s0 + n * 7.31, k), kit = kitAt(t, r(105)), what = r(104);
       let parts: Part[];
       if (hill < 2 && t - from > rare) { parts = sight(one(kit.sight, r(106)), kit, r); rare = t - from + 70 + 80 * r(107); }
       else if (what < (hill === 2 ? 0.46 : 0.38)) parts = copse(kit, r, 3 + Math.floor((hill === 2 ? 2.8 : 3.4) * r(108)), hill === 2 ? 0.9 : 1);
@@ -114,11 +121,15 @@ export function sow(group: string, seed: number, from: number, to: number, biome
       else if (what < 0.66) parts = rocks(r);
       else if (what < 0.72 && kit.alive && kit.alive !== 'heron' && hill < 2) parts = [[kit.alive, 0, 0.85], [kit.alive, 11 + 9 * r(109), 0.75], ...(r(110) > 0.5 ? [[kit.alive, -9 - 8 * r(111), 0.8] as Part] : []), ['grass', -4, 0.6]];
       else parts = patch(kit, r);
-      const lo = Math.min(...parts.map((q) => q[1])) - 6, hi = Math.max(...parts.map((q) => q[1])) + 6, wide = (hi - lo) * unit, mid = (lo + hi) / 2;
-      parts.forEach(([kind, dx, size], j) => out.push({ key: `${group}.${hill}.${n}.${j}`, t: t + wide / 2, dx: dx - mid, hill, kind, size, seed: r(200 + j), wide }));
       const open = r(112);
-      t += wide + GAP[hill] * (0.25 + 0.9 * open + 2.1 * open ** 5);
+      t += plant(parts, t, hill, `${n}`, r) + GAP[hill] * (0.25 + 0.9 * open + 2.1 * open ** 5);
     }
+  }
+  // where all hills happen to lie open at once, a tree or two stands in the middle distance
+  const seen = out.filter((q) => !LOW.has(q.kind)).map((q) => ({ key: q.key, x: q.t + (q.dx * SCALE[q.hill]) / PACE })).sort((a, b) => a.x - b.x);
+  for (let i = 1; i < seen.length && seen[i].x < to; i++) {
+    const { key, x } = seen[i - 1], far = seen[i].x - x, r: Dice = (k) => hash((seed % 9973) + (Math.round(x * 10) % 9973), k);
+    for (let k = 1, n = Math.floor(far / LONELY); k <= n; k++) { const t = x + (far * (k - 0.2 + 0.4 * r(120 + k))) / (n + 1), q: Dice = (j) => r(j + 300 * k); plant(copse(kitAt(t, q(105)), q, 1 + Math.floor(3 * q(108)), 0.95), t, q(113) > 0.4 ? 1 : 2, `f${key.slice(group.length + 1)}/${k}`, q); }
   }
   return out.sort((a, b) => a.t - b.t);
 }

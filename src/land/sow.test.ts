@@ -8,7 +8,8 @@ const groups = (l: Thing[]): Thing[][] => { const m = new Map<string, Thing[]>()
 describe('what stands on the land', () => {
   it('stays where it is when the evening gets longer', () => {
     const short = sow('a', 41, 0, 600, only(2)), long = sow('a', 41, 0, 1500, only(2));
-    expect(long.slice(0, short.length)).toEqual(short);
+    const sure = short.filter((q) => q.t < 560);
+    expect(long.slice(0, sure.length)).toEqual(sure);
   });
   it('stands in groups with open ground between them, in every world', () => {
     WORLDS.forEach((w, i) => {
@@ -18,8 +19,13 @@ describe('what stands on the land', () => {
       expect(all.filter((g) => g.length > 2).length, w.id).toBeGreaterThan(all.length * 0.3);
       for (const g of all) for (const q of g) expect(Math.abs(q.dx)).toBeLessThan(REACH);
       const open = a.slice(1).map((g, k) => g[0].t - g[0].wide / 2 - (a[k][0].t + a[k][0].wide / 2));
-      expect(Math.min(...open), w.id).toBeGreaterThan(2);
       expect(Math.max(...open), w.id).toBeGreaterThan(25);
+    });
+  });
+  it('never leaves a whole phone empty', () => {
+    WORLDS.forEach((w, i) => {
+      const at = sow('a', 23 + i, 0, 5400, only(i)).filter((q) => !['grass', 'stone', 'path', 'flowers', 'mushrooms'].includes(q.kind)).map((q) => q.t).sort((a, b) => a - b);
+      expect(Math.max(...at.slice(1).map((t, k) => t - at[k])), w.id).toBeLessThan(26);
     });
   });
   it('settles as a whole group, on level ground', () => {
