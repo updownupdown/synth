@@ -11,9 +11,9 @@ import { LandView, type Look } from './ui/LandView';
 import type { ScoredChord } from './land/score';
 import { PlaceList, SavedList } from './ui/Lists';
 import { MapView } from './ui/MapView';
-import { FarSlider, HomePanel } from './ui/HomePanel';
+import { HomePanel } from './ui/HomePanel';
 import { Sheet } from './ui/Sheet';
-import { OwnPanel } from './ui/OwnPanel';
+import { TuneSheet } from './ui/TuneSheet';
 import { SettingsPanel } from './ui/SettingsPanel';
 import { clockText, lengthText, SessionContext, useBack, useSession } from './ui/useSession';
 
@@ -55,13 +55,14 @@ function Strip() {
   );
 }
 
-function LandHead({ card, onCard }: { card: Card; onCard: (c: Card) => void }) {
+function LandHead({ card, onCard, onTune }: { card: Card; onCard: (c: Card) => void; onTune: () => void }) {
   const s = useSession(), here = s.spot(), q = s.route.stops[s.stop], p = placeAt(q.x, q.y), going = here.to >= 0 && s.playing ? placeAt(s.route.stops[here.to].x, s.route.stops[here.to].y) : null;
   return (
     <div className={`land-head ${card ? 'open' : ''}`}>
       <h1>{going && <span className="quietly">To </span>}{(going ?? p).title}</h1>
-      <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}`}</span></p>
+      <p><span>{s.starting ? 'Loading the instruments…' : s.failed ? 'The sound didn’t start. Press play again.' : going ? `${Math.round(here.u * 100)}% of the way there` : `${p.sub ? `${p.sub}, ` : ''}${s.keyLabel()}${s.isChanged(s.here) ? ', changed' : ''}`}</span></p>
       <div className="land-tools">
+        <button type="button" className="btn round ghost" aria-label="Change the sound" title="Change the sound" onClick={onTune}><Icon name="sliders" size={22} /></button>
         {([['chord', 'parts', 'The chord and its notes'], ['space', 'room', 'The space']] as const).map(([k, icon, label]) => <button key={k} type="button" className={`btn round ghost ${card === k ? 'on' : ''}`} aria-label={label} title={label} aria-expanded={card === k} onClick={() => onCard(card === k ? null : k)}><Icon name={icon} size={22} /></button>)}
       </div>
     </div>
@@ -92,11 +93,11 @@ function PlayButton({ big }: { big?: boolean }) {
 }
 
 type Card = 'chord' | 'space' | null;
-type List = 'places' | 'saved' | 'own' | null;
+type List = 'places' | 'saved' | null;
 
 function Screens() {
   const s = useSession(), wide = useWide();
-  const [tab, setTab] = useState<'map' | 'land'>('land'), [settings, setSettings] = useState(false), [own, setOwn] = useState('');
+  const [tab, setTab] = useState<'map' | 'land'>('land'), [settings, setSettings] = useState(false), [tuned, setTuned] = useState(s.here), [tuning, setTuning] = useState<false | 'look' | 'save'>(false);
   const [list, setList] = useState<List>(null), [card, setCard] = useState<Card>(null), [quiet, setQuiet] = useState(false);
   const lastList = useRef<List>(null), landBox = useRef<HTMLDivElement>(null);
   /** The part of the land that nothing covers: on a computer the ground runs on behind the buttons. */
@@ -104,6 +105,7 @@ function Screens() {
 
   useBack(settings, () => setSettings(false));
   useBack(list !== null, () => setList(null));
+  useBack(tuning !== false, () => setTuning(false));
   useBack(card !== null, () => setCard(null));
 
   // the screen stays on, and the controls step back after a while
@@ -116,7 +118,7 @@ function Screens() {
     document.addEventListener('visibilitychange', ask);
     return () => { over = true; document.removeEventListener('visibilitychange', ask); void lock?.release(); };
   }, [s.prefs.awake, s.playing]);
-  const mayHide = showing && s.prefs.hide && !settings && !list && !card && (wide ? false : tab === 'land');
+  const mayHide = showing && s.prefs.hide && !settings && !list && !tuning && !card && (wide ? false : tab === 'land');
   const woke = useRef(0);
   useEffect(() => {
     if (!mayHide) { setQuiet(false); return; }
@@ -129,25 +131,25 @@ function Screens() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.key === 'Escape') { setSettings(false); setList(null); setCard(null); }
+      if (e.key === 'Escape') { setSettings(false); setList(null); setTuning(false); setCard(null); }
       if (e.code === 'Space' && !e.repeat && !el.closest('button,input,select,summary,[role=button],[role=slider]')) { e.preventDefault(); s.toggle(); }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [s]);
 
-  const openOwn = (id: string) => { setOwn(id); setList('own'); };
+  /** Opens the sound of a place, or of the one that plays, to change it or to save it. */
+  const tune = (at = s.here, save = false) => { setTuned(at); setTuning(save ? 'save' : 'look'); setList(null); setCard(null); if (!wide) setSettings(false); };
   /** A press on the land goes there, unless it only wakes the controls or closes something. */
   const shut = useRef(false);
-  shut.current = settings || (!wide && list !== null) || card !== null;
+  shut.current = settings || (!wide && (list !== null || tuning !== false)) || card !== null;
   const travel = useCallback(() => !shut.current && performance.now() - woke.current > 600, []);
 
   const map = useMemo(() => <MapView />, []);
   const mapSide = (
     <section className="map-side" aria-label="Map" hidden={!wide && tab !== 'map'}>
       {map}
-      {s.kept ? <div className="map-foot"><h1>{s.kept.name}</h1><p>A saved evening. Press any place to leave it</p></div> : <FarSlider />}
-      <div className="under"><HomePanel onOwn={openOwn} /></div>
+      <div className="under"><HomePanel onTune={(save) => tune(s.here, save)} /></div>
       <button type="button" className="finder" onClick={() => setList('places')}><Icon name="land" size={22} /><span>Worlds and songs</span><Icon name="up" size={20} /></button>
     </section>
   );
@@ -156,25 +158,26 @@ function Screens() {
       onClickCapture={(e) => { if (performance.now() - woke.current < 500) { e.stopPropagation(); e.preventDefault(); } }}
       onClick={(e) => { if ((e.target as HTMLElement).classList.contains('land')) { setCard(null); setSettings(false); } }}>
       <Land height={height} open={travel} onChord={() => setCard('chord')} />
-      <LandHead card={card} onCard={setCard} />
+      <LandHead card={card} onCard={setCard} onTune={() => tune()} />
       {card === 'chord' && <ChordCard onClose={() => setCard(null)} />}
       {card === 'space' && <SpaceCard onClose={() => setCard(null)} />}
     </section>
   );
-  const button = <button type="button" className={`sound-button ${settings ? 'on' : ''}`} aria-label="Settings" aria-expanded={settings} onClick={() => setSettings(!settings)}><Icon name="sliders" size={24} />{wide && <span>Settings</span>}<UpdateDot /></button>;
+  const button = <button type="button" className={`sound-button ${settings ? 'on' : ''}`} aria-label="Settings" aria-expanded={settings} onClick={() => { setSettings(!settings); if (!wide) { setList(null); setTuning(false); } }}><Icon name="gear" size={24} />{wide && <span>Settings</span>}<UpdateDot /></button>;
   if (list) lastList.current = list; // a closing sheet keeps what it held until it is gone
   const shown = list ?? lastList.current;
   const lists = (
-    <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} title={shown === 'saved' ? 'Saved evenings' : shown === 'own' ? 'Your own world' : 'Choose a place'}>
-      {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'own' ? <OwnPanel key={own} id={own} onGone={() => setList(null)} /> : shown === 'places' ? <PlaceList onGone={() => { setList(null); }} onOwn={openOwn} /> : null}
+    <Sheet state={list ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setList(null); }} title={shown === 'saved' ? 'Saved evenings' : 'Choose a place'}>
+      {shown === 'saved' ? <SavedList onDone={() => setList(null)} /> : shown === 'places' ? <PlaceList onGone={() => { setList(null); }} onTune={tune} /> : null}
     </Sheet>
   );
+  const sound = <TuneSheet at={tuned} open={tuning !== false} saving={tuning === 'save'} onClose={() => setTuning(false)} onSaved={setTuned} />;
   const panel = <SettingsPanel volume={!wide} onSaved={() => { setList('saved'); if (!wide) setSettings(false); }} />;
 
   if (wide) {
     return (
       <div className="app wide">
-        <div className="left">{mapSide}{lists}</div>
+        <div className="left">{mapSide}{lists}{sound}</div>
         <div className="right">
           {landSide}
           <footer className="dock"><PlayButton big /><Strip /><Volume />{button}</footer>
@@ -194,14 +197,14 @@ function Screens() {
         {mapSide}{landSide}
         <div className="sheets">
           <Sheet state={settings ? 'full' : 'closed'} onState={(x) => { if (x === 'closed') setSettings(false); }} title="Settings">{panel}</Sheet>
-          {lists}
+          {lists}{sound}
         </div>
       </div>
       <nav className="tabs" aria-label="Main">
         <Strip />
         <div className="tab-pair">
-          <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSettings(false); setList(null); setCard(null); }}><Icon name="map" />Map</button>
-          <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setSettings(false); setList(null); }}><Icon name="land" />Landscape</button>
+          <button type="button" className={tab === 'map' ? 'on' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={() => { setTab('map'); setSettings(false); setList(null); setTuning(false); setCard(null); }}><Icon name="map" />Map</button>
+          <button type="button" className={tab === 'land' ? 'on' : ''} aria-current={tab === 'land' ? 'page' : undefined} onClick={() => { setTab('land'); setSettings(false); setList(null); setTuning(false); }}><Icon name="land" />Landscape</button>
         </div>
         {button}
         <PlayButton />

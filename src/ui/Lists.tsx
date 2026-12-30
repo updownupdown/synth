@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { endless } from '../journey/route';
 import { MAX_OWN } from '../journey/session';
-import { placeAt, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
+import { keyAt, placeAt, placeKey, pointOf, SONG_SPOTS, WORLD_SPOTS } from '../land/places';
 import { Choice } from './Bar';
 import { Icon } from './icons';
 import { Still } from './Still';
@@ -9,7 +9,8 @@ import { lengthText, useSession } from './useSession';
 
 /** One place. A press makes it home. */
 function PlaceRow({ x, y, title, sub, onGo }: { x: number; y: number; title: string; sub: string; onGo: () => void }) {
-  return <button type="button" className="place" onClick={onGo}><Still x={x} y={y} w={84} h={48} /><span><strong>{title}</strong><small>{sub}</small></span></button>;
+  const s = useSession();
+  return <button type="button" className="place" onClick={onGo}><Still x={x} y={y} w={84} h={48} /><span><strong>{title}</strong><small>{sub}</small>{s.isChanged(placeKey(x, y)) && <small className="changed">Changed, not saved</small>}</span></button>;
 }
 
 /** A row that can be deleted. The question lies over the row, so nothing goes at one press. */
@@ -32,9 +33,10 @@ function Deletable({ name, onDelete, children }: { name: string; onDelete: () =>
 
 type Tab = 'worlds' | 'songs' | 'custom';
 /** Every world and song and the listener's own worlds, to go to. It opens where the music is now. */
-export function PlaceList({ onGone, onOwn }: { onGone: () => void; onOwn: (id: string) => void }) {
+export function PlaceList({ onGone, onTune }: { onGone: () => void; onTune: (at?: string) => void }) {
   const s = useSession(), here = s.route.stops[s.stop], el = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<Tab>(() => { const { kind } = placeAt(here.x, here.y); return kind === 'song' ? 'songs' : kind === 'own' ? 'custom' : 'worlds'; });
+  const loose = s.changes.filter((c) => !c.at.startsWith('own:')).flatMap(({ at }) => { const q = pointOf(at); return q ? [{ at, x: q[0], y: q[1], p: placeAt(...q) }] : []; }).reverse();
   const go = (x: number, y: number) => () => { s.setHome(x, y); onGone(); };
   return (
     <div ref={el} className="panel places">
@@ -43,14 +45,19 @@ export function PlaceList({ onGone, onOwn }: { onGone: () => void; onOwn: (id: s
       {tab === 'songs' && SONG_SPOTS.map(({ study: t, x, y }) => <PlaceRow key={t.id} x={x} y={y} title={t.title} sub={`${t.artist}, ${t.key}`} onGo={go(x, y)} />)}
       {tab === 'custom' && (
         <>
+          {loose.map(({ at, x, y, p }) => (
+            <Deletable key={at} name="these changes" onDelete={() => s.putBack(at)}>
+              <PlaceRow x={x} y={y} title={p.title} sub={p.sub || keyAt(x, y).label} onGo={go(x, y)} />
+            </Deletable>
+          ))}
           {s.own.map((o) => (
             <Deletable key={o.id} name={o.name} onDelete={() => s.removeOwn(o.id)}>
               <PlaceRow x={o.x} y={o.y} title={o.name} sub="Your own world" onGo={go(o.x, o.y)} />
-              <button type="button" className="btn round ghost" aria-label={`Change the sound of ${o.name}`} title="Change its sound" onClick={() => onOwn(o.id)}><Icon name="sliders" size={20} /></button>
+              <button type="button" className="btn round ghost" aria-label={`Change the sound of ${o.name}`} title="Change its sound" onClick={() => onTune(`own:${o.id}`)}><Icon name="sliders" size={20} /></button>
             </Deletable>
           ))}
-          <p className="about">{s.own.length < MAX_OWN ? 'A world of your own starts as a copy of the place you’re at. Then you set its instruments and its room.' : `There is room for ${MAX_OWN} worlds of your own. Delete one to make another.`}</p>
-          {s.own.length < MAX_OWN && <button type="button" className="btn main" onClick={() => { const o = s.makeOwn(here.x, here.y); if (o) onOwn(o.id); }}><Icon name="plus" size={20} />Make one from here</button>}
+          <p className="about">{s.own.length < MAX_OWN ? 'Change the sound of any place and press Save, and it is here as a world of your own.' : `There is room for ${MAX_OWN} worlds of your own. Delete one to save another.`}</p>
+          <button type="button" className="btn main" onClick={() => onTune()}><Icon name="sliders" size={20} />Change what plays now</button>
         </>
       )}
     </div>

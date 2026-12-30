@@ -47,6 +47,12 @@ export interface OwnWorld { id: string; name: string; mix: Record<string, number
 export let OWN_SPOTS: readonly OwnWorld[] = [];
 export function setOwn(list: readonly OwnWorld[]): void { OWN_SPOTS = list.map((o) => ({ ...o, mix: currentMix(o.mix) })); } // a song in the mix may have been taken out since
 
+/** Sliders the listener moved at a place and has not saved. The place itself stays as it was made. `at` is its name, or its spot as "x,y". */
+export interface Change { at: string; set: Partial<SynthParams> }
+/** Kept by the session, one for each changed place. */
+export let CHANGES: readonly Change[] = [];
+export function setChanges(list: readonly Change[]): void { CHANGES = list; }
+
 const EXACT = 9;
 interface Named { at: string; x: number; y: number }
 const named = (songs: Array<{ id: string; x: number; y: number }>, moves: Array<{ world: string; id: string; x: number; y: number }>): Named[] => [...songs.map((q) => ({ at: `song:${q.id}`, x: q.x, y: q.y })), ...moves.map((m) => ({ at: `move:${m.world}/${m.id}`, x: m.x, y: m.y }))];
@@ -59,6 +65,18 @@ export function nameAt(x: number, y: number): string | undefined {
 export function spotOf(at: string): Point | null {
   const q = at.startsWith('own:') ? OWN_SPOTS.find((o) => `own:${o.id}` === at) : NAMED.find((n) => n.at === at);
   return q ? [q.x, q.y] : null;
+}
+/** A place as changes know it: by name, or by its spot where it has none. */
+export const placeKey = (x: number, y: number): string => nameAt(x, y) ?? `${Math.round(x)},${Math.round(y)}`;
+/** Where such a place is now, or null when it is gone. */
+export function pointOf(at: string): Point | null {
+  const m = /^(-?\d+),(-?\d+)$/.exec(at);
+  return m ? [Number(m[1]), Number(m[2])] : spotOf(at);
+}
+export function changeAt(x: number, y: number): Change | undefined {
+  if (!CHANGES.length) return undefined;
+  const at = placeKey(x, y);
+  return CHANGES.find((c) => c.at === at);
 }
 /** Where a spot of an older layout of the map is now. In the first two, a movement lay between its songs, drawn toward its world. */
 export function movedSpot(x: number, y: number, map: number): Point {
@@ -107,14 +125,20 @@ export function blendAt(x: number, y: number): Blend {
   return { mix: Object.fromEntries(top.map(([id, v]) => [id, Math.round((v / sum) * 1000) / 1000])), with: extra };
 }
 
+/** What is heard at a spot: the place as it was made, with the listener's changes over it. */
+export function heardAt(x: number, y: number): Blend {
+  const b = blendAt(x, y), c = changeAt(x, y);
+  return c ? { mix: b.mix, with: { ...b.with, ...c.set } } : b;
+}
+
 /** The songs nearest in sound, closest first. */
 export const songsAt = (x: number, y: number): SongStudyDef[] => Object.entries(blendAt(x, y).mix).sort((a, b) => b[1] - a[1]).map(([id]) => songSpot(id).study);
 
 interface Key { tonic: number; scale: number[]; label: string }
 /** The key a spot is in: the one of its strongest song, as in core/conductor.ts. */
 export function keyAt(x: number, y: number): Key {
-  const song = songById(songsAt(x, y)[0].song.id), own = OWN_SPOTS.find((q) => dist(x, y, q) < EXACT);
-  const { harmony } = own ? written([{ with: own.set }])(momentOf(song, 0), 0) : song; // a world of one's own may be in another mode
+  const song = songById(songsAt(x, y)[0].song.id), tuned = !!changeAt(x, y) || OWN_SPOTS.some((q) => dist(x, y, q) < EXACT);
+  const { harmony } = tuned ? written([{ with: heardAt(x, y).with }])(momentOf(song, 0), 0) : song; // the listener may have chosen another mode
   const scale = harmony.scale.map((n) => (n + harmony.tonic) % 12);
   return { tonic: harmony.tonic, scale, label: keyName(harmony.tonic, scale) };
 }
