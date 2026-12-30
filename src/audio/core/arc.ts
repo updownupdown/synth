@@ -46,6 +46,8 @@ export interface Arc {
   colors?: Record<string, Partial<Harmony>>;
   /** One clock for everybody, where the recording has one: seconds a beat, beats in a bar, and the beats that harmonies are rounded to. */
   time?: [number, number, number];
+  /** Written for version 9: the bass is heard coming and going, the top of held sounds climbs with the line, a pianist never drops the beat. Without it a song sounds as before. */
+  led?: boolean;
 }
 /** The nearest length that fits the beat: several beats, or an even part of one. */
 const inTime = (sec: number, beat: number): number => (sec >= beat * 0.75 ? Math.max(1, Math.round(sec / beat)) * beat : beat / Math.round(beat / sec));
@@ -235,9 +237,9 @@ export function follow(layers: Layer[], arc: Arc, p: Place): Layer[] {
       else if (!on) { if (arc.floor === undefined) continue; sinks = arc.floor; }
       else {
         // it is heard coming: soft for its first bars. It is heard going too, and after a while it stops leading
-        if (!p.before?.low && !f.late) sinks = p.n === 0 ? 6 : p.n === 1 ? 2.5 : 0;
-        if (!p.after.low && !p.after.soft) sinks = Math.max(sinks, p.rest <= 9 ? 7 : p.rest <= 18 ? 3 : 0);
-        sinks = Math.max(sinks, 2.5 * smooth(clamp((p.since - 24) / 24)));
+        if (arc.led && !p.before?.low && !f.late) sinks = p.n === 0 ? 6 : p.n === 1 ? 2.5 : 0;
+        if (arc.led && !p.after.low && !p.after.soft) sinks = Math.max(sinks, p.rest <= 9 ? 7 : p.rest <= 18 ? 3 : 0);
+        if (arc.led) sinks = Math.max(sinks, 2.5 * smooth(clamp((p.since - 24) / 24)));
       }
     } else if (f.less.includes(l.id)) {
       // it steps aside, in three steps
@@ -267,8 +269,8 @@ export function follow(layers: Layer[], arc: Arc, p: Place): Layer[] {
     }
     if (l.role === 'chords' || l.role === 'line') { q.busy = two(clamp(l.busy * (0.42 + 0.65 * w))); if (l.hi - l.lo > 9) q.hi = Math.round(l.lo + (l.hi - l.lo) * (0.55 + 0.45 * w)); }
     // the top of what is held climbs with the line too: a high note that is there from the start never arrives, and never stops
-    if (HELD.has(l.role) && l.hi >= 79 && l.hi - l.lo > 9) q.hi = Math.round(l.lo + Math.max(9, (l.hi - l.lo) * (0.5 + 0.5 * w)));
-    if (l.role === 'hand' || l.breaths) { q.press = two(w); if (arc.time && arc.time[0] < 1 && l.hand) q.hand = { ...l.hand, steady: true, every: l.hand.slots * inTime(l.hand.every / l.hand.slots, arc.time[0]) }; }
+    if (arc.led && HELD.has(l.role) && l.hi >= 79 && l.hi - l.lo > 9) q.hi = Math.round(l.lo + Math.max(9, (l.hi - l.lo) * (0.5 + 0.5 * w)));
+    if (l.role === 'hand' || l.breaths) { q.press = two(w); if (arc.led && l.hand) q.hand = { ...l.hand, even: true }; if (arc.time && arc.time[0] < 1 && l.hand) q.hand = { ...q.hand!, steady: true, every: l.hand.slots * inTime(l.hand.every / l.hand.slots, arc.time[0]) }; }
     if (deep) delete q.budget; // the plan has already shared it out
     else q.cut = Math.round(l.cut * Math.pow(2, -0.9 * H * (1 - e)));
     out.push(q);

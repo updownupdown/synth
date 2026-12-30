@@ -235,9 +235,12 @@ export class Hand {
    */
   private driven(h: HandSpec, drive: number): Finger[] {
     const mine = this.fingers!;
-    if (h.set) {
+    if (h.set || !h.even) {
+      // in a fixed order, so a build adds and a release takes away, and nothing comes and goes by chance
       const rank = (f: Finger) => (f.bass ? -2 : f.slot === 0 ? -1 : f.slot % 4 === 0 ? 0 : f.slot % 2 === 0 ? 1 : 2) + f.slot / 100 + (f.band === 2 ? 0.5 : 0);
-      return [...mine].sort((a, b) => rank(a) - rank(b)).slice(0, Math.max(2, Math.ceil(mine.length * (0.6 + 0.4 * Math.min(1, drive / 0.6))))).sort((a, b) => a.slot - b.slot);
+      const order = [...mine].sort((a, b) => rank(a) - rank(b)), least = h.set ? 0.6 : 0.42, share = least + (1 - least) * Math.min(1, drive / 0.6), extra = h.set ? 0 : Math.round(this.more.length * Math.max(0, (drive - 0.6) / 0.4));
+      const now = [...order.slice(0, Math.max(2, Math.ceil(order.length * share))), ...this.more.filter((f) => !mine.some((q) => q.slot === f.slot && q.band === f.band)).slice(0, extra)];
+      return now.sort((a, b) => a.slot - b.slot);
     }
     // the beat is never dropped: where it is quiet every second slot is struck, and the ones between fill in, spread evenly over the round, as it builds
     const wide = h.slots >= 8 ? 2 : 1, turn = (slot: number) => { let v = 0, d = 0.5; for (let n = Math.floor(slot / wide); n > 0; n >>= 1, d /= 2) v += (n & 1) * d; return v; };
@@ -306,7 +309,7 @@ const add = [...bare.filter((i) => i % 2 === 0).map((slot) => [slot, 1]), ...bar
       if (f.since && f.since > Math.max(0, this.rounds)) continue; // the figure grows by a note when the round comes back
       if (h.breathe && f.slot > 0 && c.round && c.pick === c.round.chords.length - 1 && t0 + sec > end - 0.1 && t0 - c.t > 0.05) continue; // home: the last turn is left to ring
       if (h.alone && t0 - c.t > 0.05) continue; // only where the harmony turns
-      if (!f.bass && (drive === undefined ? r() > h.keep - (quiet && f.band === 2 ? 0.45 : 0) : quiet && f.band === 2 && f.slot % 2 === 1)) continue;
+      if (!f.bass && (drive !== undefined && h.even ? quiet && f.band === 2 && f.slot % 2 === 1 : r() > (drive === undefined ? h.keep : 1) - (quiet && f.band === 2 ? 0.45 : 0))) continue;
       if (thin && drive === undefined && f.slot >= h.slots / 2) continue;
       if (!h.set && !struck.has(f.slot)) {
         // a hand that never lifts turns into a clock: after a row of even notes it leaves one out

@@ -23,6 +23,8 @@ export type Instrument = HeldInstrument | StruckInstrument | MadeInstrument;
 export interface HandSpec {
   /** The beat never bends to fit a chord: a short chord gets the first part of the figure. */
   steady?: boolean;
+  /** Every second beat is struck however quiet it is, and the ones between fill in evenly. */
+  even?: boolean;
   every: number;
   slots: number;
   /** For every beat, how often something low, in the middle and high is struck there (0..1). */
