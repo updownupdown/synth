@@ -30,6 +30,15 @@ function spell(playing: Moment, h: Harmony, pick: number, t: number, dur: number
   return { ...chord, sounding: heardIn(playing, chord) };
 }
 
+const LINKS = new Map<string, Chord[]>();
+/** The way into another key, looked up when the same one was asked for before: an evening is written anew after every change. */
+function linkOf(ask: Parameters<typeof linked>): Chord[] {
+  const key = JSON.stringify(ask), way = LINKS.get(key) ?? linked(...ask);
+  if (LINKS.size > 200) LINKS.clear();
+  LINKS.set(key, way);
+  return way;
+}
+
 /**
  * `shape` turns the place at a time into the harmony asked for (mood, key, pace). It must not
  * depend on levels, or moving a slider would rewrite the evening. The last stop is written
@@ -73,7 +82,7 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
       const t = arrive - cross / 2;
       if (cross > 0 && BETWEEN.theory && (before.tonic !== h.tonic || before.scale.join() !== m.harmony.scale.map((n) => mod(n + h.tonic)).join())) {
         // another key: a chord both keys can live with, then one that leans on the first harmony here
-        const first = (written(i, at)?.list[0].chord ?? h.chords[isRound(h) ? 0 : pick]) as Chord, way = linked(h.scale, h.tonic, { bass: before.bass, notes: before.notes }, first, cross / 2 >= 9.5);
+        const first = (written(i, at)?.list[0].chord ?? h.chords[isRound(h) ? 0 : pick]) as Chord, way = linkOf([h.scale, h.tonic, { bass: before.bass, notes: before.notes }, first, cross / 2 >= 9.5]);
         way.forEach((c, k) => { const sec = cross / 2 / way.length, x = spell(playing(m, t + k * sec), { ...h, chords: [c], loop: false }, 0, t + k * sec, sec, out.length + 1, k ? `${seed}-lean-in` : `${seed}-in`, seed); delete x.pick; out.push(x); });
       } else if (cross > 0) out.push(spell(playing(m, t), h, pick, t, cross / 2, out.length + 1, `${seed}-in`, seed));
     }

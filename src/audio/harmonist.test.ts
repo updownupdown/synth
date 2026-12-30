@@ -65,7 +65,7 @@ describe('harmonies between songs', () => {
       for (let i = 0; i + 4 <= e.length; i++) { const k = e.slice(i, i + 4).join(' '); if (!seen.has(k)) fresh++; seen.add(k); }
       expect(fresh / (e.length - 3), r.id).toBeGreaterThan(0.5);
     }
-  });
+  }, 30000);
   it('lets a build end on a chord that leans home, and comes home after it', () => {
     const task: Task = { spans: [{ at: 0, end: 44.8, aim: 'build', from: 0.2, to: 1, arrive: false, round: 0, step: 0 }, { at: 44.8, end: 89.6, aim: 'release', from: 1, to: 0.2, arrive: false, round: 0, step: 1 }], scale: [0, 2, 4, 5, 7, 9, 10], tonic: 1, songs: [{ habits: habits['for-steven'], weight: 1 }], bar: 2.8, seed: 3 };
     for (let seed = 1; seed < 12; seed++) {

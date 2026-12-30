@@ -126,9 +126,11 @@ const PACE: Record<Aim, number> = { rest: 1.5, build: 1, hold: 1, high: 1.1, rel
  * begins at home, so this one ends on the chord that asks for it.
  */
 export function shape(aim: Aim, bars: number, stay: number, bar: number, height: number, atHome: boolean, arrives: boolean, open: boolean): Slot[] {
-  const least = Math.max(1, Math.ceil(LEAST / bar)), S = Math.max(least, stay * PACE[aim]), n = clamp(Math.round(bars / S), 1, 9);
+  const least = Math.max(1, Math.ceil(LEAST / bar)), S = Math.max(least, stay * PACE[aim]), going = atHome && !arrives, most = clamp(Math.round(bars / S), 1, 9);
+  // home and then home again would be one long chord: where there is room, something lies between them
+  const n = !open && most === (going ? 1 : 2) && bars >= (most + 1) * least ? most + 1 : most;
   if (n === 1 || bars < 2 * least) return [{ pull: open ? 0.8 : 0, bars, home: !open, lean: open }];
-  const want: number[] = [], w: number[] = [], start = atHome && !arrives ? 0.4 : 0, far = 0.55 + 0.4 * height;
+  const want: number[] = [], w: number[] = [], start = going ? 0.4 : 0, far = 0.55 + 0.4 * height;
   if (aim === 'build') for (let k = 0; k < n; k++) { want.push(k === 0 ? start : start + (far - start) * (k / (n - 1))); w.push(1.2 - 0.4 * (k / (n - 1))); }
   else if (aim === 'hold' || aim === 'high') {
     // a question and its answer: they begin alike and end differently

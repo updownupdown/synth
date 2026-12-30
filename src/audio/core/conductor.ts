@@ -625,6 +625,8 @@ export class Conductor {
           end = Math.min(end, Math.max(t + 8, last.t + last.dur - 5 - 6.1 * i));
           p.held[i] = m;
           if (least < 60) this.put(p, t, m, 0.8 + 0.12 * r(), Math.max(0.3, end - t));
+          // there is no note left for this voice: it holds nothing, so it must not keep one from the others, and it asks again at the next harmony
+          else if (c.job) { delete p.held[i]; end = Math.min(end, c.t + c.dur); }
           p.due[i] = Math.max(t + 0.3, end);
         }
         p.due.length = n; p.held.length = Math.min(p.held.length, n);
@@ -1062,6 +1064,8 @@ export const BETWEEN = { theory: true };
 
 /** Some songs swell by 24 dB, which is theirs. Between songs the music never falls back further than this. */
 const CALMER = 7;
+/** How far a tune may stand above the loudest held part between songs, in dB. */
+const ABOVE = 4;
 const PATTERN = new Set<Layer['role']>(['pulse', 'run']);
 /**
  * Players of several songs become one band: one pianist, at most two patterns running at once unless the leading song
@@ -1083,6 +1087,13 @@ export function band(layers: Layer[], lead: Layer[]): Layer[] {
   for (const l of runs) { if (kept.length < most && !kept.some((q) => q.inst === l.inst)) kept.push(l); else out.delete(l); }
   // everybody's step is a simple share of the leading one
   const base = kept.find((l) => lead.some((q) => q.id === l.id)) ?? kept[0];
+  // a tune that rests between its phrases must not take the music with it: it stands a little above the held parts, and those come up to it
+  const tune = [...out].find((l) => l.role === 'line' && l.inst !== 'piano'), rest = Math.max(-60, ...[...out].filter((l) => LASTING.has(l.role)).map((l) => l.level));
+  if (tune && rest > -60 && tune.level > rest + ABOVE) {
+    const sum = (q: number) => [...out].reduce((x, l) => x + (l === tune ? Math.pow(10, q / 10) : strong(l)), 0), up = 10 * Math.log10(sum(tune.level) / sum(rest + ABOVE));
+    const all = [...out].map((l) => ({ ...l, level: (l === tune ? rest + ABOVE : l.level) + up }));
+    out.clear(); all.forEach((l) => out.add(l));
+  }
   return [...out].map((l) => {
     if (!base || l === base || !kept.includes(l) || !(l.step > 0)) return l;
     const fit = [0.5, 1, 1.5, 2, 3, 4].reduce((a, b) => (Math.abs(Math.log((l.step / base.step) / b)) < Math.abs(Math.log((l.step / base.step) / a)) ? b : a));

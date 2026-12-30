@@ -91,7 +91,8 @@ const LOWEST = 0.28;
 /** The phrases of a place whose leading song has no plan: the harmonies go through them, the parts stay as they are. */
 const CALM: Arc = { kind: 'steady', height: 0.4, parts: {}, bass: [1, 999], steps: [{ aim: 'hold', sec: 56, to: 0.4, scene: 0 }, { aim: 'build', sec: 44, to: 0.7, scene: 0 }, { aim: 'hold', sec: 60, to: 0.6, scene: 0 }, { aim: 'release', sec: 46, to: 0.2, scene: 0 }] };
 
-interface Leg { stop: RouteStop; mix: Mix; key: number; cross: number; arrive: number; leave: number; arc?: Arc; chain?: Chain; bar?: number; phrases?: Chain; written?: { until: number; by: string; list: Written[] } }
+interface Cast { voice?: Singer; hand?: Singer; fixed: number[]; struck: boolean }
+interface Leg { stop: RouteStop; mix: Mix; key: number; cross: number; arrive: number; leave: number; arc?: Arc; chain?: Chain; bar?: number; phrases?: Chain; written?: { until: number; by: string; list: Written[] }; cast?: Cast }
 /** What a cue needs to know about a moment in the journey. */
 interface Now { mix: Mix; scenes: Record<string, number>; here: Partial<SynthParams>; next: Partial<SynthParams> | null; p: number }
 
@@ -166,7 +167,8 @@ export class Route {
     return { list, singers };
   }
   /** Who can have the tune at a stop, what is held there whatever the harmony, and whether a piano strikes the chords. */
-  private castOf(i: number): { voice?: Singer; hand?: Singer; fixed: number[]; struck: boolean } {
+  private castOf(i: number): Cast { return (this.legs[i].cast ??= this.chooseCast(i)); }
+  private chooseCast(i: number): Cast {
     const leg = this.legs[i], m = this.home(i, leg.arrive), breath = m.layers.find((l) => l.breaths), asks = leg.stop.with?.clarinetMix ?? 0;
     const line = m.layers.filter((l) => l.role === 'line' && l.inst !== 'piano').sort((a, b) => b.level + (b.lo >= 70 ? 4 : 0) - a.level - (a.lo >= 70 ? 4 : 0))[0], keys = m.layers.find((l) => l.inst === 'piano' && (l.hand?.tune || l.role === 'line'));
     const voice: Singer | undefined = breath ? { id: breath.id, lo: 65, hi: 77 } : asks > 0.55 ? { id: 'added-clarinetMix', lo: 65, hi: 77 } : line ? { id: line.id, lo: Math.max(line.lo, line.hi - 13), hi: line.hi } : undefined;
