@@ -45,7 +45,7 @@ export function LandView(props: LandProps) {
     const el = ref.current!, c = el.getContext('2d', { alpha: false })!;
     let w = 0, h = 0, dpr = 1, raf = 0, last = 0, active = performance.now(), free = 0, rest = -1, seen = -1;
     let land = s.land, view = s.clock(), trip: Trip | null = null, morph: { from: Land; moved: number; at: number } | null = null;
-    let away = land.score.at(view)?.away ?? 0, waning = 0, turning = 0, evening = s.time / s.total, slip = 0, shown = '', name = '', looked = '', room = land.players.room(view);
+    let away = land.score.at(view)?.away ?? 0, waning = 0, turning = 0, stir = 0, evening = s.time / s.total, slip = 0, shown = '', name = '', looked = '', room = land.players.room(view);
     const turnsIn = (a: number, b: number) => land.score.turns(a, b);
     const orbit = new Orbit();
     orbit.step(land.score.at(view), 9);
@@ -127,6 +127,7 @@ export function LandView(props: LandProps) {
       const wide = w >= 640, speed = speedAt(w), px = free * 0.0089, floor = free * 0.915, bar = barAt(w), here = trip ? target : view, chord = land.score.at(here);
       if (chord && chord.uid !== shown) { shown = chord.uid; if (chord.symbol !== name) turning = now; name = chord.symbol; live.current.onChord(chord); }
       orbit.step(chord, dt);
+      stir += (Math.exp(-Math.max(0, here - (chord?.at ?? here)) / 3) - stir) * (1 - Math.exp(-dt * 0.9)); // it swells, it never jumps
       evening += (s.time / s.total - evening) * (1 - Math.exp(-dt * 2.2));
       [away, waning] = glide(away, waning, chord?.away ?? 0, dt);
       const next = land.players.room(here), near = 1 - Math.exp(-dt * 1.4);
@@ -135,7 +136,7 @@ export function LandView(props: LandProps) {
       if (k >= 1) morph = null;
       const v: SceneView = {
         w, h: free, now: bar, t: view, drift: view - slip, live: now / 1000, speed, px, floor, size: Math.max(0.6, (wide ? 1.5 : 1.25) * Math.min(1, free / 700)), pitch: look.pitch, biome: look.biome, seen: (x, y) => look.seen(x, y),
-        away, evening, room, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, stars: live.current.notes ? orbit.stars : [],
+        away, evening, room, stir, clear: wide ? 96 : 84, shimmer: s.params.shimmer, depth: s.params.reverbMix, lights: s.lights, stars: live.current.notes ? orbit.stars : [],
         turns: live.current.notes && !cut ? turnsIn : undefined, land: trip || morph || sliding ? undefined : land, dpr,
       };
       c.setTransform(dpr, 0, 0, dpr, 0, 0);

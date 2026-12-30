@@ -5,6 +5,7 @@
 import { WORLDS } from '../audio/worlds';
 import type { Seen } from './land';
 import type { Turn } from './score';
+import { inFront } from './front';
 import { groundOf } from './ground';
 import { drawMoon } from './moon';
 import { GOLD, noteMark } from './notes';
@@ -47,6 +48,8 @@ export interface SceneView {
   lights: Light[];
   /** Pixels at the top the moon keeps clear of. */
   clear?: number;
+  /** How fresh the harmony is, 0..1: what grows in front of us sways with it. */
+  stir?: number;
   /** The notes around the moon. */
   stars: Star[];
   /** Where the chord changes between two times. */
@@ -148,6 +151,7 @@ export function paintScene(c: CanvasRenderingContext2D, v: SceneView): void {
       c.beginPath(); c.moveTo(x - 5.5 * z, y - f); c.quadraticCurveTo(x - 2.4 * z, y - f * 1.3, x, y); c.quadraticCurveTo(x + 2.4 * z, y - f * 1.3, x + 5.5 * z, y - f); c.stroke();
     } else { c.fillStyle = css(p[6], a); disc(c, x, y, (0.8 + 1.1 * fresh) * z); }
   }
+  if (v.h >= 200) inFront(c, v, p, w);
 }
 
 /** A small still picture of a spot, for lists. */
