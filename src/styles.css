@@ -63,7 +63,8 @@ svg { flex: none; }
 .moon { position: absolute; left: 0; top: 0; padding: 7px 12px; margin-left: -8px; border-radius: 18px; transition: background .2s; text-align: left; text-shadow: 0 1px 8px rgba(10, 10, 18, .55); will-change: transform; }
 .moon span { display: grid; position: relative; }
 /* The name before goes up and fades while the new one comes up from below. Both begin at the same left edge, so nothing moves sideways. */
-.moon strong { transition: opacity .2s ease-out, transform .24s cubic-bezier(.2, .7, .3, 1); font-size: 16px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the room around the letters keeps the soft shadow under them from being cut off in a box */
+.moon strong { padding: 9px; margin: -9px; transition: opacity .2s ease-out, transform .24s cubic-bezier(.2, .7, .3, 1); font-size: 16px; font-weight: 500; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wide .moon strong { font-size: 18px; }
 .moon .gone { position: absolute; left: 0; top: 0; opacity: 0; transform: translateY(-13px); transition: opacity .14s ease-in, transform .2s ease-in; }
 @starting-style { .moon strong:not(.gone):not(:only-child) { opacity: 0; transform: translateY(13px); } }
