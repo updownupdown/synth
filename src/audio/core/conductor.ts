@@ -500,6 +500,28 @@ export class Conductor {
     return best;
   }
 
+  /**
+   * One beat of a pattern that is written once and then played whole in every bar, as in the recordings: the same strokes in the
+   * same places from the first bar to the last. What moves is how loud, how bright and how many patterns lie over one another.
+   * It counts from the start of the harmony, so harmonies, bass and pattern share their bars.
+   */
+  private bar(p: Part, l: Layer, step: number): void {
+    const c = this.chordAt(p.next + step * 0.3)!, n = Math.max(4, Math.round(l.bar!)), k = Math.max(0, Math.round((p.next - c.t) / step)), t = c.t + k * step;
+    if (t >= c.t + c.dur - step * 0.3) { p.next = c.t + c.dur; return; }
+    if (p.cycles.length !== n * 2) {
+      const r = mulberry(hash(l.id) ^ this.seed), cell = n % 12 === 0 && n > 12 ? 12 : n % 8 === 0 && n > 8 ? 8 : n;
+      const hits = Math.max(2, Math.round(cell * (l.role === 'run' ? 0.5 : 0.6 + 0.2 * l.busy))), shift = l.role === 'run' ? 1 + ((r() * 3) | 0) : 0;
+      const first = Array.from({ length: cell }, (_, i) => (((i + shift) * hits) % cell < hits ? r() : -1));
+      p.cycles = Array.from({ length: n }, (_, i) => first[i % cell]).concat(Array.from({ length: n }, (_, i) => (i % cell === 0 ? 0.92 : i % (cell / 2) === 0 ? 0.8 : 0.58 + 0.16 * r())));
+      // the bar answers itself: in its second half two notes are others
+      for (let q = 0; q < 2 && n > cell; q++) { const i = n / 2 + ((r() * n) / 2 | 0); if (p.cycles[i] >= 0) p.cycles[i] = r(); }
+    }
+    const pool = spread(c.home, l.lo, l.hi), v = Math.max(1, Math.round(l.role === 'run' ? 3 : l.voices)), notes = v >= pool.length ? pool : Array.from({ length: v }, (_, i) => pool[Math.floor(((i + 0.5) * pool.length) / v)]);
+    const at = k % n, w = p.cycles[at], r = p.rnd;
+    if (w >= 0 && notes.length) this.put(p, t + (r() - 0.5) * 0.005, notes[Math.min(notes.length - 1, Math.floor(w * notes.length))], p.cycles[n + at] * (0.97 + 0.06 * r()), step * 1.5);
+    p.next = t + step;
+  }
+
   /** What the harmony at `t` brings that the one before did not have. Somebody should say it, or the change is only on paper. */
   private fresh(t: number): number[] {
     const i = this.plan.findIndex((c) => c.t <= t + 0.3 && c.t + c.dur > t + 0.3), c = this.plan[i], b = this.plan[i - 1];
@@ -753,6 +775,7 @@ export class Conductor {
         break;
       case 'pulse': {
         const step = Math.max(0.05, l.step);
+        while (l.bar && p.next < until) this.bar(p, l, step);
         while (p.next < until) {
           const c = this.chordAt(p.next)!;
           const pool = l.follow || !this.moment!.harmony.loop ? this.pool(l, c) : spread(c.home, l.lo, l.hi); // fixed notes stay whatever the bass does
@@ -898,6 +921,7 @@ export class Conductor {
         // a figure of quick quiet notes, repeated and slowly reshaped, always fitted to the harmony of the moment
         const step = Math.max(0.05, l.step || 0.2);
         const n = Math.max(3, Math.min(32, Math.round((l.every || step * 8) / step)));
+        while (l.bar && p.next < until) this.bar(p, l, step);
         while (p.next < until) {
           const c = this.chordAt(p.next)!;
           const pool = this.pool(l, c);

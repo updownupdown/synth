@@ -21,6 +21,8 @@ export type Instrument = HeldInstrument | StruckInstrument | MadeInstrument;
 
 /** What one player does: a figure in `slots` even beats that takes `every` seconds to come round. */
 export interface HandSpec {
+  /** The beat never bends to fit a chord: a short chord gets the first part of the figure. */
+  steady?: boolean;
   every: number;
   slots: number;
   /** For every beat, how often something low, in the middle and high is struck there (0..1). */
@@ -92,6 +94,8 @@ export interface Layer {
   step: number;
   /** 0..1 how often optional notes happen. */
   busy: number;
+  /** For pulses: steps in a bar. The pattern of a bar is then written once and every bar plays it whole. */
+  bar?: number;
   /** True when the notes follow the harmony; false when they stay on the home notes. */
   follow: boolean;
   /** Seconds. */

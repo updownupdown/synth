@@ -4,7 +4,7 @@
  * so a session keeps travelling with the screen off. Pure and repeatable.
  */
 import { blend, isRound, momentOf, type Moment } from './core/conductor';
-import { chainOf, follow, placeAt, type Arc, type Chain, type Phrase, type Place } from './core/arc';
+import { barOf, chainOf, follow, placeAt, type Arc, type Chain, type Phrase, type Place } from './core/arc';
 import type { Scene } from './core/model';
 import ARCS from './arcs.json';
 import { currentMix, songById } from './studies';
@@ -125,11 +125,13 @@ export class Route {
   /** Where a stop is in its plan. Null for a place without one. */
   planAt(i: number, t: number): Place | null {
     const leg = this.legs[i];
-    return leg?.chain ? placeAt(leg.chain, Math.max(0, Math.min(t, leg.leave - 0.01) - leg.arrive)) : null;
+    return leg?.chain ? placeAt(leg.chain, Math.max(0, Math.min(t, leg.leave - 0.01) - leg.arrive), barOf(leg.arc!)) : null;
   }
   planned(t: number): boolean { const i = this.legAt(t); return !!this.legs[i].chain || !!this.legs[i + 1]?.chain; }
   /** The step of the round a stop is in, `sec` after its arrival. */
   stepAt(i: number, sec: number): number { const c = this.legs[i]?.chain; return c ? placeAt(c, Math.max(0, sec)).phrase.step : -1; }
+  /** What harmonies are rounded to at a stop, in seconds. 0 where nothing keeps one clock. */
+  beat(i: number): number { const a = this.legs[i]?.arc; return a?.time ? a.time[0] * a.time[2] : 0; }
   /** The phrases of a stop, counted from its arrival. */
   phrases(i: number): Phrase[] { return this.legs[i]?.chain?.phrases ?? []; }
 

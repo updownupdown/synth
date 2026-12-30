@@ -22,6 +22,8 @@ export interface ArcStep {
   low?: boolean;
   /** It waits for this share of the phrase, where the whole of it would be more than the song's budget. */
   late?: number;
+  /** The deep bass is already there, this many dB under its level: it hints at what is coming. */
+  soft?: number;
   /** What was held back comes in with this phrase. */
   arrive?: boolean;
   /** Parts that step aside, whatever the line says. */
@@ -42,7 +44,13 @@ export interface Arc {
   /** Where the deep bass sinks instead of leaving, by this many dB. */
   floor?: number;
   colors?: Record<string, Partial<Harmony>>;
+  /** One clock for everybody, where the recording has one: seconds a beat, beats in a bar, and the beats that harmonies are rounded to. */
+  time?: [number, number, number];
 }
+/** The nearest length that fits the beat: several beats, or an even part of one. */
+const inTime = (sec: number, beat: number): number => (sec >= beat * 0.75 ? Math.max(1, Math.round(sec / beat)) * beat : beat / Math.round(beat / sec));
+/** Seconds of a bar, 0 without one clock. */
+export const barOf = (arc: Arc): number => (arc.time ? arc.time[0] * arc.time[1] : 0);
 
 export interface Phrase {
   at: number;
@@ -53,6 +61,7 @@ export interface Phrase {
   scene: number | string;
   low: boolean;
   late: number;
+  soft: number;
   arrive: boolean;
   less: string[];
   /** Which time round, and which step of it. */
@@ -76,6 +85,10 @@ export interface Place {
   hush: number;
   /** Seconds into the phrase where the step ends. */
   since: number;
+  /** Seconds left of the phrase where the step begins, and what the neighbours are. */
+  rest: number;
+  before: Phrase | null;
+  after: Phrase;
 }
 
 export interface Chain { phrases: Phrase[]; /** After `to` it goes on as at `from`. */ loop: { from: number; to: number } }
@@ -122,15 +135,17 @@ export function chainOf(arc: Arc, { seed, round, leave = Infinity, first = 0, le
       const to = clamp((calm ? s.to * 0.62 : s.to) + (s.to > 0.2 ? lift : 0), least);
       // nothing hurries: from the bottom to the top takes 40 seconds or more
       sec = Math.max(10, sec, 40 * Math.abs(to - line));
+      const bar = barOf(arc);
+      if (bar) sec = Math.max(1, Math.round(sec / bar)) * bar;
       let low = !!s.low;
       if (low && calm && s.arrive) low = false;
-      out.push({ at: t, end: t + sec, aim: s.aim, from: line, to, scene: s.scene, low, late: s.late ?? 0, arrive: !!s.arrive && !calm, less: s.less ?? [], round: n, step: k });
+      out.push({ at: t, end: t + sec, aim: s.aim, from: line, to, scene: s.scene, low, late: s.late ?? 0, soft: low ? 0 : s.soft ?? 0, arrive: !!s.arrive && !calm, less: s.less ?? [], round: n, step: k });
       t += sec;
       line = to;
     }
     if (!Number.isFinite(leave) && n >= 1 && t >= FAR * 0.6) break;
   }
-  if (Number.isFinite(leave)) letGo(out, leave, least);
+  if (Number.isFinite(leave)) letGo(out, leave, least, barOf(arc));
   const total = out[out.length - 1].end;
   if (loopFrom <= 0) loopFrom = out.find((p) => p.round > 0)?.at ?? 0;
   // the deep bass has a budget, spent from the beginning: no longer in one stretch and no larger a share than in the recording
@@ -154,8 +169,8 @@ export function chainOf(arc: Arc, { seed, round, leave = Infinity, first = 0, le
 }
 
 /** The chain ends on `leave`, letting go on its way there. */
-function letGo(out: Phrase[], leave: number, least: number): void {
-  const sec = Math.min(30, leave * 0.4), at = leave - sec;
+function letGo(out: Phrase[], leave: number, least: number, bar: number): void {
+  const first = leave - Math.min(30, leave * 0.4), at = bar ? Math.max(0, Math.floor(first / bar)) * bar : first;
   while (out.length > 1 && out[out.length - 1].at >= at - 6) out.pop();
   const last = out[out.length - 1];
   if (last.at >= at - 6) { last.end = leave; last.to = Math.min(last.to, Math.max(least, 0.3)); last.aim = 'release'; return; }
@@ -181,8 +196,8 @@ export function phraseAt(c: Chain, t: number): Phrase {
 /** How far a phrase has come on its way: a steady pull, softened at both ends. What arrives is there soon and then stays. */
 const way = (p: Phrase, u: number): number => (p.arrive && p.aim !== 'release' ? Math.max(smooth(clamp((u * (p.end - p.at)) / 20)) * 0.7, u) : 0.55 * u + 0.45 * smooth(u));
 
-export function placeAt(c: Chain, t: number): Place {
-  const p = phraseAt(c, t), u = fold(c, t), sec = p.end - p.at, steps = Math.max(2, Math.round(sec / GRID)), len = sec / steps;
+export function placeAt(c: Chain, t: number, bar = 0): Place {
+  const p = phraseAt(c, t), u = fold(c, t), sec = p.end - p.at, grid = bar ? bar * Math.max(1, Math.round(GRID / bar)) : GRID, steps = Math.max(bar ? 1 : 2, Math.round(sec / grid)), len = sec / steps;
   const n = Math.max(0, Math.min(steps - 1, Math.floor((u - p.at) / len + 1e-6)));
   const next = p.end >= c.loop.to - 0.02 ? phraseAt(c, c.loop.from) : c.phrases[c.phrases.indexOf(p) + 1] ?? p;
   const last = n === steps - 1;
@@ -191,7 +206,7 @@ export function placeAt(c: Chain, t: number): Place {
     line: Math.round((p.from + (p.to - p.from) * way(p, (n + 1) / steps)) * 1000) / 1000,
     link: last ? 1 : p.at > 0 && n < 2 ? [0.65, 0.3][n] : n === steps - 2 ? 0.4 : 0,
     hush: last && next.arrive ? 1 : 0,
-    since: (n + 1) * len,
+    since: (n + 1) * len, rest: sec - n * len, before: c.phrases[c.phrases.indexOf(p) - 1] ?? null, after: next,
   };
 }
 
@@ -215,7 +230,15 @@ export function follow(layers: Layer[], arc: Arc, p: Place): Layer[] {
     const deep = l.role === 'bass';
     let level = l.level, sinks = 0;
     if (deep) {
-      if (!f.low || p.since <= f.late * (f.end - f.at)) { if (arc.floor === undefined) continue; sinks = arc.floor; }
+      const on = f.low && p.since > f.late * (f.end - f.at);
+      if (!on && f.soft) sinks = f.soft;
+      else if (!on) { if (arc.floor === undefined) continue; sinks = arc.floor; }
+      else {
+        // it is heard coming: soft for its first bars. It is heard going too, and after a while it stops leading
+        if (!p.before?.low && !f.late) sinks = p.n === 0 ? 6 : p.n === 1 ? 2.5 : 0;
+        if (!p.after.low && !p.after.soft) sinks = Math.max(sinks, p.rest <= 9 ? 7 : p.rest <= 18 ? 3 : 0);
+        sinks = Math.max(sinks, 2.5 * smooth(clamp((p.since - 24) / 24)));
+      }
     } else if (f.less.includes(l.id)) {
       // it steps aside, in three steps
       if (p.since > 20) continue;
@@ -238,9 +261,14 @@ export function follow(layers: Layer[], arc: Arc, p: Place): Layer[] {
     const w = 1 - H * (1 - e);
     // fewer notes, a lower top and a darker tone where little is going on
     // a steady pulse stays steady, or it stops carrying the listener: it only gets stronger. The others gain and lose notes
-    if (l.role === 'pulse' || l.role === 'run') q.level = two(q.level - 2.5 * H * (1 - e));
+    if (l.role === 'pulse' || l.role === 'run') {
+      q.level = two(q.level - 2.5 * H * (1 - e));
+      if (arc.time) { q.step = Math.max(1, Math.round(l.step / arc.time[0])) * arc.time[0]; q.bar = Math.round(barOf(arc) / q.step); }
+    }
     if (l.role === 'chords' || l.role === 'line') { q.busy = two(clamp(l.busy * (0.42 + 0.65 * w))); if (l.hi - l.lo > 9) q.hi = Math.round(l.lo + (l.hi - l.lo) * (0.55 + 0.45 * w)); }
-    if (l.role === 'hand' || l.breaths) q.press = two(w);
+    // the top of what is held climbs with the line too: a high note that is there from the start never arrives, and never stops
+    if (HELD.has(l.role) && l.hi >= 79 && l.hi - l.lo > 9) q.hi = Math.round(l.lo + Math.max(9, (l.hi - l.lo) * (0.5 + 0.5 * w)));
+    if (l.role === 'hand' || l.breaths) { q.press = two(w); if (arc.time && arc.time[0] < 1 && l.hand) q.hand = { ...l.hand, steady: true, every: l.hand.slots * inTime(l.hand.every / l.hand.slots, arc.time[0]) }; }
     if (deep) delete q.budget; // the plan has already shared it out
     else q.cut = Math.round(l.cut * Math.pow(2, -0.9 * H * (1 - e)));
     out.push(q);

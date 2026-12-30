@@ -77,7 +77,7 @@ export function writeEvening(route: Route, shape: (m: Moment, stop: number) => M
       if (want !== m) { m = want; if (isRound(m.harmony)) last = -1; }
       if (last < 0 || (last === m.harmony.chords.length - 1)) since = t;
       const pick = last < 0 && isRound(m.harmony) ? 0 : pickChord(m.harmony.chords, last < m.harmony.chords.length ? last : -1, rnd);
-      const dur = holdOf(m, pick, rnd);
+      const beat = route.beat(i), free = holdOf(m, pick, rnd), dur = beat ? Math.max(1, Math.round(free / beat)) * beat : free; // where the song keeps one clock, harmonies change on it
       last = pick;
       let d = Math.min(dur, stopAt - t);
       if (stopAt - t - d < 1.2) d = stopAt - t; // no scrap of a harmony before the key changes, or at the very end
