@@ -314,7 +314,7 @@ recording stands still.
 - **The bass is announced:** a short step leads into a new bass note when it moves far. Some thirds arrive late, from a note held over.
 - **A change of key is a chord:** the last one before it leans into the new home where there is time for it.
 - **One band:** `band()` in `core/conductor.ts` allows one pianist, two patterns at most and one clock. One part has the tune at a time and the others keep off it.
-- **Calmer:** a place between songs breathes at most 7 dB deep (`CALMER`), and its line doesn't fall below 0.28 (`LOWEST` in `route.ts`).
+- **Calmer:** a place between songs breathes at most 7 dB deep (`CALMER`), and its line doesn't fall below 0.28 (`LOWEST` in `route.ts`). A tune stands at most 4 dB above the held parts (`ABOVE`), so its rests leave no hole.
 
 Measured, not heard, over 48 places with 20 seeds of 20 minutes each (`tools/sound/harmonies.ts`, then `harmonies.py`). Vesper is its own
 eight worlds, run through the same measure.
@@ -325,10 +325,15 @@ eight worlds, run through the same measure.
 | Time with a note outside the key | 17% | 12% | 0% |
 | Going to a chord and straight back | 24% | 3% | 1% |
 | Stretches of four chords not heard before | 38% | 15% | 87% |
-| Different openings over 20 seeds | 42% | 34% | 96% |
-| Kinds of chord in a place | 11.9 | 8.7 | 15.5 |
+| Different openings over 20 seeds | 42% | 34% | 95% |
+| Kinds of chord in a place | 11.8 | 8.7 | 15.8 |
 | Chords with notes a semitone apart | 43% | 44% | 2% |
 | Voices' average step, in semitones | 0.60 | 0.71 | 0.74 |
+| Volume from its quietest to its loudest (5th to 95th percentile), 2 to 4 minutes a place | 10.3 dB | 17.4 dB | 9.0 dB |
+| Largest usual change within 5 s (95th percentile) | 5.4 dB | 8.9 dB | 4.6 dB |
+
+Volume is from 22 of the 24 named places and seven of vesper's worlds. Look at short visits too: a route of three stops of a minute showed a
+chord of 77 s and a hole of 15 dB that four minutes in one place had hidden.
 
 **To go back:** `BETWEEN.theory = false` in `core/conductor.ts` gives the blends of build 109 again, chord for chord (checked for 48 places).
 `THEORY=0` does the same for `tools/sound/place.ts`.
