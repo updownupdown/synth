@@ -12,11 +12,11 @@ const FAST = 2.1;
 const known = new WeakMap<object, Map<number, Plant>>();
 
 export function inFront(c: Ctx, v: SceneView, p: Palette, w: number[]): void {
-  const slip = v.drift * v.speed * FAST, unit = v.size * 2.05, every = 25 * unit, foot = Math.min(v.h, v.floor + v.px * 9), ink = css(mixRgb(p[5], [0, 0, 0], 0.5));
+  const slip = v.drift * v.speed * FAST, unit = v.size * 2.05, every = 25 * unit, foot = v.h - 4, ink = css(mixRgb(p[5], [0, 0, 0], 0.5));
   let plants = known.get(c.canvas); if (!plants) known.set(c.canvas, plants = new Map());
   c.fillStyle = ink; c.strokeStyle = ink; c.lineCap = 'round'; c.globalAlpha = 1;
-  // the bank they grow on
-  const bank = (x: number) => Math.min(v.h - 4, foot - (4 + 4 * Math.sin(((x + slip) / (90 * unit)) * 2 + 1) + 2 * Math.sin((x + slip) / (31 * unit))) * unit);
+  // the bank they grow on, never quite down to the edge, where the controls begin
+  const bank = (x: number) => foot - (4.5 + 3.2 * Math.sin(((x + slip) / (90 * unit)) * 2 + 1) + 1.3 * Math.sin((x + slip) / (31 * unit))) * unit;
   c.beginPath(); c.moveTo(-4, v.h + 2); for (let x = -4; x <= v.w + 12; x += 12) c.lineTo(x, bank(x)); c.lineTo(v.w + 12, v.h + 2); c.fill();
   const first = Math.floor((slip - 40 * unit) / every), last = Math.ceil((slip + v.w + 40 * unit) / every);
   for (const n of plants.keys()) if (n < first || n > last) plants.delete(n);
