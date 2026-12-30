@@ -240,7 +240,7 @@ export function follow(layers: Layer[], arc: Arc, p: Place): Layer[] {
     // a steady pulse stays steady, or it stops carrying the listener: it only gets stronger. The others gain and lose notes
     if (l.role === 'pulse' || l.role === 'run') q.level = two(q.level - 2.5 * H * (1 - e));
     if (l.role === 'chords' || l.role === 'line') { q.busy = two(clamp(l.busy * (0.42 + 0.65 * w))); if (l.hi - l.lo > 9) q.hi = Math.round(l.lo + (l.hi - l.lo) * (0.55 + 0.45 * w)); }
-    if (l.role === 'hand') q.press = two(w);
+    if (l.role === 'hand' || l.breaths) q.press = two(w);
     if (deep) delete q.budget; // the plan has already shared it out
     else q.cut = Math.round(l.cut * Math.pow(2, -0.9 * H * (1 - e)));
     out.push(q);

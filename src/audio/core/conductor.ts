@@ -213,7 +213,7 @@ export class Conductor {
   /** The plan was written beforehand, so nothing here may change it. */
   private written = false;
   /** What the strands are holding, so that they can keep out of each other's way. */
-  private held: Array<{ slot: number; midi: number; until: number }> = [];
+  private held: Array<{ slot: number; midi: number; until: number; level: number }> = [];
 
   constructor(private seed = 1, slots = 24) {
     this.rnd = mulberry(seed);
@@ -429,7 +429,7 @@ export class Conductor {
   private put(p: Part, t: number, midi: number, vel: number, dur: number, attack?: number, release?: number): void {
     if (!Number.isFinite(midi + t + dur + vel)) return; // never let a broken number reach the sound
     this.notes.push({ t, slot: p.slot, midi, vel: Math.max(0.05, Math.min(1, vel)), dur: Math.max(0.02, dur), attack, release });
-    if (p.layer.role !== 'air' && p.layer.role !== 'hits' && p.layer.role !== 'roll') this.held.push({ slot: p.slot, midi, until: t + dur });
+    if (p.layer.role !== 'air' && p.layer.role !== 'hits' && p.layer.role !== 'roll') this.held.push({ slot: p.slot, midi, until: t + dur, level: LASTING.has(p.layer.role) ? p.layer.level : -99 });
   }
 
   private pool(l: Layer, c: PlannedChord): number[] {
@@ -450,6 +450,34 @@ export class Conductor {
   private root(c: PlannedChord): number {
     const b = this.moment!.layers.reduce<Layer | null>((x, l) => (l.role === 'bass' && (!x || l.level > x.level) ? l : x), null);
     return b && !b.follow ? c.home[0] : c.bass;
+  }
+
+  /**
+   * The notes that can be held at `t` without lying a semitone or a minor ninth against another held note. Struck notes
+   * may rub, because they fade. Two held ones grate for as long as they last. Below the staff the ear forgives nothing
+   * else either (`clear`), and what is far quieter does not count.
+   */
+  private smooth(pool: number[], l: Layer, t: number, own: number[] = []): number[] {
+    if (l.rub) return pool;
+    const rubs = (m: number, o: number): boolean => { const d = Math.abs(m - o); return d === 1 || (d === 13 && Math.min(m, o) >= 48); };
+    const near = this.held.filter((o) => o.level > l.level - 12 && o.until > t + 0.8);
+    return pool.filter((m) => m < 48 || !(own.some((o) => rubs(m, o)) || near.some((o) => rubs(m, o.midi))));
+  }
+  /** Where the bass stays on one note under several harmonies, the held voices above leave that note to it. Doubled at the top it would never stop either. */
+  private above(pool: number[], l: Layer, c: PlannedChord): number[] {
+    const i = this.plan.indexOf(c);
+    if (l.rub || l.lo < 55 || (this.plan[i - 1]?.bass !== c.bass && this.plan[i + 1]?.bass !== c.bass)) return pool;
+    const rest = pool.filter((m) => m % 12 !== c.bass);
+    return new Set(rest.map((m) => m % 12)).size > 1 ? rest : pool;
+  }
+  /** When a high steady tone may sound: one breath in a long harmony, every other short one. A tone like that is a colour, and without rests it is a whine. */
+  private glint(l: Layer, t: number): { from: number; to: number } | null {
+    if (!GLINT.has(l.inst) || l.lo + l.hi < 150 || !LASTING.has(l.role)) return null;
+    const c = this.chordAt(t + 0.02)!, luck = mulberry(hash(l.id) ^ Math.imul(this.luckAt(c.t) | 1, 1597334677)), a = luck(), b = luck();
+    if (c.dur < 18) return a < 0.5 ? { from: c.t, to: c.t + Math.min(c.dur, 12) } : { from: c.t + c.dur, to: c.t + c.dur };
+    const len = Math.min(8 + 6 * b, c.dur * 0.5), every = Math.max(26, len * 2.4), n = Math.max(1, Math.round(c.dur / every)), step = c.dur / n, first = c.t + a * Math.max(0, step - len);
+    for (let k = 0; k < n; k++) if (t < first + k * step + len - 1.5) return { from: first + k * step, to: first + k * step + len };
+    return { from: c.t + c.dur, to: c.t + c.dur };
   }
 
   /** A pitch near `near` that leaves the other voices space. */
@@ -480,12 +508,13 @@ export class Conductor {
     return [c.bass, ...c.notes].filter((n) => !old.includes(n));
   }
 
-  private voicing(p: Part, pool: number[], n: number): number[] {
+  private voicing(p: Part, pool: number[], n: number, t?: number): number[] {
     const { lo, hi } = p.layer;
     const got: number[] = [];
     for (let i = 0; i < n; i++) {
       const near = p.held[i] ?? lo + ((hi - lo) * (i + 0.5)) / n;
-      got.push(this.choose(p, pool, near, got));
+      const fit = t === undefined ? pool : this.smooth(pool, p.layer, t, got);
+      if (fit.length) got.push(this.choose(p, fit, near, got));
     }
     return got;
   }
@@ -501,11 +530,15 @@ export class Conductor {
           let guard = 0;
           while (p.due[i] < until && guard++ < 64) {
             const t = p.due[i];
+            const breath = this.glint(l, t);
+            if (breath && t < breath.from - 0.01) { p.due[i] = breath.from + r() * 0.8; continue; }
             const c = this.chordAt(t)!;
-            const pool = this.pool(l, c);
             const others = p.held.filter((_, k) => k !== i && k < n);
+            const pool = this.above(this.smooth(this.pool(l, c), l, t), l, c);
+            if (!pool.length) { p.due[i] = t + Math.max(0.3, Math.min(2 + 2 * r(), c.t + c.dur - t)); continue; } // nothing it could hold would lie well: it waits
             const near = p.held[i] ?? l.lo + ((l.hi - l.lo) * (i + 0.5)) / n;
             let dur = Math.max(1, l.every * (0.65 + 0.7 * r()));
+            if (breath) dur = Math.max(1.5, Math.min(dur, breath.to - t));
             // how long a note stays right: one that the next harmony shares is worth more than one it will push out
             const lasts = (q0: number): number => {
               if (!l.follow) return dur;
@@ -541,7 +574,8 @@ export class Conductor {
           const t = p.due[i];
           if (t >= until) break;
           const c = this.chordAt(t + 0.02)!;
-          const pool = this.pool(l, c);
+          const pool = this.smooth(this.pool(l, c), l, t);
+          if (!pool.length) { p.due[i] = t + Math.max(0.3, Math.min(2.5, c.t + c.dur - t)); continue; }
           const holding = p.held.filter((_, k) => k !== i && k < n && p.due[k] > t + 0.05);
           // the nearest note of the chord that nobody holds yet, notes still missing first
           const near = p.held[i] ?? l.lo + ((l.hi - l.lo) * (i + 0.5)) / n;
@@ -574,6 +608,46 @@ export class Conductor {
         break;
       }
       case 'swell':
+        while (l.breaths && p.next < until) {
+          // one player with one pair of lungs: a phrase that rises and falls through the harmony, then silence
+          const push = l.press ?? 0.6;
+          if (p.left <= 0) {
+            p.offsets = [Math.max(1, Math.round(l.breaths.notes * (0.35 + 0.5 * push + 0.55 * r())))];
+            p.left = p.offsets[0];
+            p.walk = r() < 0.65 ? 1 : -1;
+          }
+          const n = p.offsets[0] ?? 1, k = n - p.left, t = p.next, last = p.left === 1, c = this.chordAt(t + 0.05)!;
+          const pool = this.smooth(this.pool(l, c), l, t);
+          let len = (last ? 3.6 + 2.6 * r() : 1.5 + 1.9 * r()) * (n === 1 ? 1.25 : 1);
+          const was = p.held[0], turn = k * 2 >= n ? -p.walk : p.walk, fresh = this.fresh(t);
+          let best = -1, least = Infinity;
+          for (const m of pool) {
+            // it begins somewhere in the middle, on a note the harmony has just brought where there is one, and moves on by small steps
+            let s = r() * 2.5;
+            if (k === 0 || was === undefined) s += Math.abs(m - (l.lo * 0.55 + l.hi * 0.45)) * 0.35 - (fresh.includes(m % 12) ? 3 : 0) + (m === was ? 3 : 0);
+            else { const d = (m - was) * turn; s += d === 0 ? 7 : d > 0 ? Math.abs(d - 3) : 3 + Math.abs(d + 2); }
+            for (const q of this.plan) if (q.t > t + 0.4 && q.t < t + len * 0.6 && q.bass !== m % 12 && !q.notes.includes(m % 12)) { s += 5; break; }
+            if (s < least) { least = s; best = m; }
+          }
+          if (best >= 0) {
+            for (const q of this.plan) if (q.t > t + 0.8 && q.t < t + len && q.bass !== best % 12 && !q.notes.includes(best % 12)) { len = q.t - t; break; }
+            const loud = (0.62 + 0.16 * Math.sin((Math.PI * (k + 0.6)) / n) + 0.14 * push) * (0.92 + 0.12 * r());
+            this.put(p, t, best, loud, len + (last ? 0 : 0.15), k ? 0.35 + 0.25 * r() : Math.min(l.attack, len * 0.4) * (0.8 + 0.4 * r()), last ? Math.min(l.release, 2.6) : 0.7);
+            // now and then a second player joins under the last note
+            const under = last && l.voices > 1 && len > 2.8 && r() < 0.35 ? pool.filter((m) => best - m >= 3 && best - m <= 9) : [];
+            if (under.length) this.put(p, t + 0.4 + 0.5 * r(), under[Math.floor(r() * under.length)], loud * 0.7, len - 0.9, 1.1, 2.4);
+            p.held = [best];
+          }
+          p.left--;
+          p.next = t + len;
+          if (last || best < 0) {
+            p.left = 0;
+            // it rests, and comes back with a new harmony where one is near
+            let on = p.next + l.breaths.rest * (1.5 - 0.7 * push) * (0.65 + 0.7 * r()) * (r() < 0.2 ? 1.8 : 1);
+            for (const q of this.plan) if (Math.abs(q.t - on) < 4 && q.t > p.next + 4) { on = q.t + 0.3 + 0.9 * r(); break; }
+            p.next = on;
+          }
+        }
         while (p.next < until && (this.moment!.breath?.depth ?? 0) >= 5) {
           // bowed together: every phrase is one stroke
           const q = this.phraseAt(p.next);
@@ -610,7 +684,8 @@ export class Conductor {
             };
             const near = p.held[i] ?? l.lo + ((l.hi - l.lo) * (i + 0.5)) / n;
             const others = p.held.filter((_, k) => k !== i && k < n && p.due[k] > t + 0.3);
-            const pool = this.pool(l, c);
+            const pool = this.smooth(this.pool(l, c), l, t);
+            if (!pool.length) { p.due[i] = t + Math.max(0.3, Math.min(2.5, c.t + c.dur - t)); continue; }
             const longest = Math.max(...pool.map(lasts));
             if (longest < Math.min(1.6, want * 0.3)) {
               // the harmony is about to move on: the last bow is still fading, so this one waits for the new chord instead of a stub of a note
@@ -908,6 +983,11 @@ export class Conductor {
     }
   }
 }
+
+/** Roles that hold a note for as long as the harmony lets them. */
+const LASTING = new Set<Layer['role']>(['drone', 'pad', 'swell']);
+/** Instruments with a bare, unmoving tone. */
+const GLINT = new Set<Layer['inst']>(['glass', 'saw', 'synth', 'organ', 'reed']);
 
 const mixLog = (v: number[], w: number[]): number => Math.exp(v.reduce((s, x, i) => s + w[i] * Math.log(Math.max(1e-4, x)), 0));
 const mixLin = (v: number[], w: number[]): number => v.reduce((s, x, i) => s + w[i] * x, 0);

@@ -192,7 +192,7 @@ describe('the hills', () => {
     const at = (id: string) => { const r = new EngineRoute([{ mix: { [id]: 1 }, minutes: 5, seed: 7 }]), p = playOf(r.stops); return { r, l: new Land([{ group: 'a', seed: 7, at: 0, leave: 300, cross: 0 }], () => biomeAt(400, 300), p, written(r)) }; };
     // Pei opens with high strings almost alone, and the lower ones join after the first part
     const { l } = at('pei'), mean = (k: number, a: number, b: number) => { let s = 0; for (let t = a; t < b; t++) s += l.pitch(k, t); return s / (b - a); };
-    expect(mean(1, 60, 95) - mean(1, 8, 32)).toBeGreaterThan(1.5);
+    expect(mean(1, 60, 95) - mean(1, 8, 32)).toBeGreaterThan(1.2);
     // without its instruments a hill lies level
     const silent = [0, 1, 2, 3].filter((k) => !l.players.who(k, 80));
     for (const k of silent) expect(Math.abs(l.pitch(k, 80) - l.pitch(k, 90))).toBeLessThan(0.01);

@@ -70,8 +70,12 @@ export interface Layer {
   budget?: { share: number; stay: number };
   /** For the role 'hand'. */
   hand?: HandSpec;
-  /** For the role 'hand': how much is going on, 0..1. More notes, a wider reach and a firmer touch come with it. */
+  /** For the role 'hand', and for a player with `breaths`: how much is going on, 0..1. More notes, a wider reach and a firmer touch come with it. */
   press?: number;
+  /** For the role 'swell': one player who has to breathe. A phrase of a few notes, then a rest of so many seconds. `press` makes phrases longer and rests shorter. */
+  breaths?: { notes: number; rest: number };
+  /** Its held notes may lie a semitone against each other. Without it they keep apart. */
+  rub?: boolean;
   id: string;
   inst: Instrument;
   role: Role;

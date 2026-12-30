@@ -34,7 +34,7 @@ const JOIN: Record<VoiceKey, Partial<Layer> & Pick<Layer, 'inst' | 'role' | 'lo'
   xyloMix: { inst: 'wood', role: 'pulse', lo: 60, hi: 84, voices: 4, step: 0.32, busy: 0.3 },
   bellMix: { inst: 'bar', role: 'line', lo: 64, hi: 88, every: 5, step: 0.9 },
   choirMix: { inst: 'choir', role: 'pad', lo: 55, hi: 76, voices: 4, every: 10, attack: 1.6, release: 5 },
-  clarinetMix: { inst: 'clarinet', role: 'pad', lo: 55, hi: 76, voices: 2, every: 9, attack: 1.4, release: 4 },
+  clarinetMix: { inst: 'clarinet', role: 'swell', lo: 57, hi: 77, voices: 2, every: 9, attack: 1.7, release: 2.6, breaths: { notes: 3, rest: 13 } },
   pluckMix: { inst: 'guitar', role: 'line', lo: 52, hi: 76, every: 4, step: 0.7 },
   subMix: { inst: 'organ', role: 'drone', lo: 41, hi: 65, voices: 3, every: 12 },
   percMix: { inst: 'drum', role: 'hits', lo: 31, hi: 31, every: 5, step: 1.2, busy: 0.4 },
@@ -139,6 +139,8 @@ export function reshape(m: Moment, natural: SynthParams, t: Touched): Moment {
     if (v === undefined) continue;
     const of = ownerOf(k), was = ONLY.includes(k) ? from[k] : natural[k];
     if (v < 0.02) layers = layers.filter((l) => of[l.inst] !== k || isAir(l));
+    // a choir in the background turned up loud is no soloist: past a little, one player who breathes comes forward instead
+    else if (JOIN[k].breaths && was > 0 && toDb(v) - toDb(was) > 3) { layers.forEach((l) => { if (of[l.inst] === k && !isAir(l)) l.level += 1.5; }); layers.push(joining(k, loud + toDb(v) - 2)); }
     else if (was > 0) layers.forEach((l) => { if (of[l.inst] === k && !isAir(l)) l.level += toDb(v) - toDb(was); });
     else layers.push(joining(k, loud + toDb(v)));
   }
