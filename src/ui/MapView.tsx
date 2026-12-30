@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { wayPoint } from '../journey/route';
-import { fitMap, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
-import { biomeAt, CHANGES, css, MOVE_SPOTS, OWN_SPOTS, paletteOf, placeAt, pointOf, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
+import { fitMap, lightAt, mapInv, mapX, mapY, paintGround, type MapBox } from '../land/map';
+import { grain } from '../land/paper';
+import { CHANGES, css, MOVE_SPOTS, OWN_SPOTS, placeAt, pointOf, SONG_SPOTS, WORLD_SPOTS, type Point } from '../land/places';
 import { FarSlider } from './HomePanel';
 import { Still } from './Still';
 import { useSession } from './useSession';
@@ -31,11 +32,12 @@ export function MapView() {
   const m: MapBox = useMemo(() => fitMap(size.w || 400, size.h || 400, size.top, FOOT, AIR), [size]);
   useEffect(() => {
     if (!size.w) return;
-    const el = ground.current!, dpr = Math.min(2, window.devicePixelRatio || 1);
-    el.width = size.w * dpr; el.height = size.h * dpr;
+    const el = ground.current!, dpr = Math.min(3, window.devicePixelRatio || 1);
+    el.width = Math.round(size.w * dpr); el.height = Math.round(size.h * dpr);
     const c = el.getContext('2d')!;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paintGround(c, m, document.createElement('canvas'));
+    paintGround(c, m, dpr);
+    grain(c, dpr);
   }, [m, size]);
 
   const X = (x: number) => mapX(m, x), Y = (y: number) => mapY(m, y), { plan, kept } = s;
@@ -108,7 +110,8 @@ export function MapView() {
           <linearGradient id="to-slider" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={size.h - FOOT - 22} y2={size.h - FOOT + 4}><stop stopColor="#fff" /><stop offset="1" /></linearGradient>
           <mask id="above-slider" maskUnits="userSpaceOnUse" x="0" y="0" width={size.w} height={size.h}><rect width={size.w} height={size.h} fill="url(#to-slider)" /></mask>
           <rect width={size.w} height={size.h} fill="transparent" onClick={tapGround} />
-          <g className="songs" pointerEvents="none">{SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.9} />)}</g>
+          <g className="hearts" pointerEvents="none">{WORLD_SPOTS.map((w) => <circle key={w.world.id} cx={X(w.x)} cy={Y(w.y)} r={2.8} style={{ fill: css(lightAt(w.x, w.y)) }} />)}</g>
+          <g className="songs" pointerEvents="none">{SONG_SPOTS.map((q) => <circle key={q.study.id} cx={X(q.x)} cy={Y(q.y)} r={1.6} />)}</g>
           <g className="changed-spots" pointerEvents="none">{s.changes.map((c) => { const q = c.at.startsWith('own:') ? null : pointOf(c.at); return q && <circle key={c.at} cx={X(q[0])} cy={Y(q[1])} r={2.6} />; })}</g>
           <g pointerEvents="none">
             <path d={way} className="way-under" />
@@ -117,16 +120,16 @@ export function MapView() {
           <g className="names" pointerEvents="none">{WORLD_SPOTS.map((w, i) => <text key={w.world.id} x={names[i].x} y={names[i].y + 4}>{w.world.name}</text>)}</g>
           {s.own.map((o) => { const at = ownLabel(o); return <g key={o.id} className="own-spot" pointerEvents="none" transform={`translate(${X(o.x).toFixed(1)} ${Y(o.y).toFixed(1)})`}><circle r={4.5} />{at && <text x={at[0]} y={at[1]}>{short(o.name)}</text>}</g>; })}
           {!kept && s.radius > 0 && <circle className="stray" cx={X(home[0])} cy={Y(home[1])} r={s.radius * m.k} pointerEvents="none" mask="url(#above-slider)" />}
-          <g className="soon" pointerEvents="none">{dots.map((q) => <circle key={q.id} cx={X(q.x)} cy={Y(q.y)} r={6} style={{ fill: css(paletteOf(biomeAt(q.x, q.y))[4]) }} />)}</g>
-          {s.playing && !drag && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={15} pointerEvents="none" />}
+          <g className="soon" pointerEvents="none">{dots.map((q) => <circle key={q.id} cx={X(q.x)} cy={Y(q.y)} r={5.2} />)}</g>
+          {s.playing && !drag && <circle className="puck-ring" cx={X(here.x)} cy={Y(here.y)} r={13} pointerEvents="none" />}
           {!kept && (
             <g className="home" transform={`translate(${X(home[0]).toFixed(1)} ${Y(home[1]).toFixed(1)})`} role="button" tabIndex={0} aria-label={`Home, ${placeAt(...home).title}. Drag to move it, or use the arrow keys.`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={nudge}>
               <circle r={24} fill="transparent" />
-              <circle className="home-face" r={15} />
-              <path d="M-7 .500L0-6 7 .500M-4.800-1V6.500H4.800V-1" />
+              <circle className="home-face" r={13} />
+              <path d="M-6 .400L0-5.200 6 .400M-4.100-1V5.500H4.100V-1" />
             </g>
           )}
-          {s.playing && !drag && (kept || Math.hypot(here.x - home[0], here.y - home[1]) * m.k > 9) && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={6.5} pointerEvents="none" />}
+          {s.playing && !drag && (kept || Math.hypot(here.x - home[0], here.y - home[1]) * m.k > 9) && <circle className="puck" cx={X(here.x)} cy={Y(here.y)} r={5} pointerEvents="none" />}
         </svg>
       )}
       <div className="map-low">{kept ? <p><strong>{kept.name}</strong><small>A saved evening. Press any place to leave it</small></p> : <FarSlider />}</div>

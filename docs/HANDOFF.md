@@ -44,6 +44,17 @@ those. Single notes stay improvised.
 `live/background.ts` plays a silent loop beside the music, so Android should show a media
 notification with play, pause, next and previous. That has not been tried on a phone.
 
+## Paper and map (December 30, 2026)
+
+James liked the grainy paper and the map of his other app, vesper. Synth has both in its own way.
+
+- **Paper** (`src/land/paper.ts`): one square of 512 screen points, worked out once at the start and laid as a pattern over every finished picture. It is
+  lit a little from the top left and about as light as it is dark. `LIGHT` and `DARK` set its strength.
+- **Map** (`src/land/map.ts`): the light of a world, the terraces and the lines all come from `groundAt`. `LIGHTS` holds the colour of each world on
+  the map; the landscape keeps its own palettes in `places.ts`. It is painted once per size.
+- **Drawing time**, in software without a graphics chip, middle of 54 pictures: 412 by 850 at 2.625 points 13.9 ms, and 1.8 ms more for the paper;
+  1440 by 900 8.4 ms and 1.0 ms more. Not measured on a Pixel 7.
+
 ## Rules that are easy to break
 
 - `core/` has no browser calls and allocates nothing per block. Keep it that way: it runs on the

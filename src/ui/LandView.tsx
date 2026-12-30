@@ -3,6 +3,7 @@ import { paintBar } from '../land/bar';
 import { Cut, Morph, still, type Land } from '../land/land';
 import { glide } from '../land/moon';
 import { Orbit } from '../land/orbit';
+import { grain } from '../land/paper';
 import type { ScoredChord } from '../land/score';
 import { heightOf, moonAt, paintScene, type SceneView } from '../land/scene';
 import { useQuietSession } from './useSession';
@@ -142,6 +143,7 @@ export function LandView(props: LandProps) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintScene(c, v);
       if (free < h) c.drawImage(el, 0, Math.round((free - 2) * dpr), el.width, 1, 0, free - 1, w, h - free + 1); // the ground runs on under the controls, which fade away
+      grain(c, dpr); // before the bar, so the names of the players stay crisp
       if (live.current.notes) paintBar(c, v, land.players, bar, 1, !cut);
       const tip = live.current.look.current, moon = live.current.moon.current;
       if (aim !== null && !trip && Math.abs(aim - bar) > 9) {

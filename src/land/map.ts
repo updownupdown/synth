@@ -1,11 +1,27 @@
 /**
- * The ground of the map. Every world is a hill. The colour of a world begins at a contour line and
- * lightens at each line above it, so the colours and the lines always agree. Low ground is neutral.
+ * The ground of the map: a chart at night. Every world is a hill in its own light on a dark ground with a faint survey grid.
+ * All of it comes from one height: the light grows with it, and gains a little more at every contour line, so the colours
+ * and the lines always agree. Every fourth line is a little stronger, as on a real chart, and the slopes that face the top
+ * left are a touch brighter. It is painted once and lies still.
  */
-import { biomeAt, css, mixRgb, paletteOf, SONG_SPOTS, WORLD_SPOTS, type Rgb } from './places';
+import { WORLDS } from '../audio/worlds';
+import { blank } from './canvas';
+import { biomeAt, SONG_SPOTS, WORLD_SPOTS, type Rgb } from './places';
 
 const X0 = -330, Y0 = -330, X1 = 1130, Y1 = 1100, NX = 147, NY = 144;
-const LEVELS = [0.13, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84, 0.94];
+/** The heights of the lines. The first is the shore of the land. */
+const LEVELS = Array.from({ length: 12 }, (_, i) => 0.13 + i * 0.074);
+/** The light of each world: its own colour as the landscape has it, clearer, since it stands on a dark ground. */
+const LIGHTS: Record<string, string> = {
+  'cathedral-strings': '#dfae7c', 'orbital-steelpan': '#4fb3cb', 'midnight-felt': '#7a90dc', 'tape-clarinet': '#7cc6a4',
+  'sunlit-memory': '#ec8468', 'shadowed-vault': '#8478da', 'minimalist-organ': '#bb8cde', 'dusty-salon': '#d28f58',
+};
+const LIGHT = WORLDS.map((w) => [1, 3, 5].map((k) => parseInt(LIGHTS[w.id].slice(k, k + 2), 16)) as Rgb);
+/** The light at a spot. Close to a world it is that world's own. */
+export function lightAt(x: number, y: number): Rgb {
+  const w = biomeAt(x, y).map((v) => v ** 1.5), s = w.reduce((a, b) => a + b, 0);
+  return [0, 1, 2].map((c) => w.reduce((a, v, i) => a + (v / s) * LIGHT[i][c], 0)) as Rgb;
+}
 type Ring = Array<[number, number]>;
 
 const bend = (x: number, y: number): [number, number] => [
@@ -45,28 +61,25 @@ function outlines(z: Float32Array, level: number): Ring[] {
     const [start] = next.keys();
     const r: Ring = [];
     for (let k: string | undefined = start; k !== undefined;) { const n: { to: string; p: [number, number] } | undefined = next.get(k); if (!n) break; next.delete(k); r.push(n.p); k = n.to; }
-    if (r.length > 7) rings.push(r);
+    if (r.length > (level < 0.7 ? 22 : 7)) rings.push(r); // a tiny hollow between hills is only clutter
   }
   return rings;
 }
 
-let made: { rings: Ring[][]; hue: Array<Rgb[]> } | null = null;
-const HX = 74, HY = 72;
-function make(): NonNullable<typeof made> {
-  const z = new Float32Array(NX * NY);
-  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) z[j * NX + i] = groundAt(X0 + (i * (X1 - X0)) / (NX - 1), Y0 + (j * (Y1 - Y0)) / (NY - 1));
-  const cells: number[][] = [];
-  for (let j = 0; j < HY; j++) for (let i = 0; i < HX; i++) {
-    const w = biomeAt(X0 + ((i + 0.5) * (X1 - X0)) / HX, Y0 + ((j + 0.5) * (Y1 - Y0)) / HY).map((v) => v ** 2.6), s = w.reduce((a, b) => a + b, 0);
-    cells.push(w.map((v) => v / s));
+interface Made { rings: Ring[][]; hue: Uint8ClampedArray; glow: Uint8ClampedArray }
+let made: Made | null = null;
+function make(): Made {
+  const z = new Float32Array(NX * NY), hue = new Uint8ClampedArray(NX * NY * 4), glow = new Uint8ClampedArray(NX * NY * 4), DX = (X1 - X0) / (NX - 1), DY = (Y1 - Y0) / (NY - 1);
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) z[j * NX + i] = groundAt(X0 + i * DX, Y0 + j * DY);
+  const at = (i: number, j: number) => z[Math.max(0, Math.min(NY - 1, j)) * NX + Math.max(0, Math.min(NX - 1, i))];
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const k = (j * NX + i) * 4, h = at(i, j), c = lightAt(X0 + i * DX, Y0 + j * DY), up = Math.max(0, h) ** 1.3;
+    // how much the slope faces the light at the top left
+    const face = Math.max(-1, Math.min(1, (at(i + 1, j) - at(i - 1, j) + at(i, j + 1) - at(i, j - 1)) * 1.9));
+    for (let q = 0; q < 3; q++) { hue[k + q] = c[q] + (255 - c[q]) * 0.12; glow[k + q] = c[q] * (1 - 0.3 * Math.max(0, -face)); }
+    hue[k + 3] = 255; glow[k + 3] = 255 * (0.04 * Math.min(1, h * 9) + 0.36 * up) * (1 + 0.42 * face);
   }
-  const low: Rgb = [31, 31, 43];
-  const hue = [0, ...LEVELS].map((_, l) => cells.map((w) => {
-    const p = paletteOf(w), t = l / LEVELS.length;
-    const tint = mixRgb(mixRgb(p[4], p[3], 0.35 + t), mixRgb(p[3], p[2], 0.75), t * 0.85);
-    return mixRgb(low, tint, [0.12, 0.34, 0.58][l] ?? 1); // the valleys between two worlds stay quiet
-  }));
-  return { rings: LEVELS.map((l) => outlines(z, l)), hue };
+  return { rings: LEVELS.map((l) => outlines(z, l)), hue, glow };
 }
 
 const trace = (c: CanvasRenderingContext2D, rings: Ring[], X: (x: number) => number, Y: (y: number) => number): void => {
@@ -95,21 +108,39 @@ export function fitMap(w: number, h: number, top = 0, low = 0, air = 0): MapBox 
   return { w, h, k, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 - (top - low) / 2 / k };
 }
 
-/** `small` is a scratch canvas of any size; it holds the colours of one level at a time. */
-export function paintGround(c: CanvasRenderingContext2D, b: MapBox, small: HTMLCanvasElement): void {
+/** Distance of the lines of the grid, in units of the map. */
+const GRID = 148;
+export function paintGround(c: CanvasRenderingContext2D, b: MapBox, dpr: number): void {
   made ??= make();
-  const X = (x: number) => mapX(b, x), Y = (y: number) => mapY(b, y);
-  small.width = HX; small.height = HY;
-  const s = small.getContext('2d')!;
-  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-  made.hue.forEach((cells, l) => {
-    const img = s.createImageData(HX, HY);
-    cells.forEach((q, i) => { img.data[i * 4] = q[0]; img.data[i * 4 + 1] = q[1]; img.data[i * 4 + 2] = q[2]; img.data[i * 4 + 3] = 255; });
-    s.putImageData(img, 0, 0);
-    c.save();
-    if (l) { trace(c, made!.rings[l - 1], X, Y); c.clip(); }
-    c.drawImage(small, X(X0), Y(Y0), (X1 - X0) * b.k, (Y1 - Y0) * b.k);
-    c.restore();
-    if (l) { trace(c, made!.rings[l - 1], X, Y); c.strokeStyle = css([255, 248, 232], l === 1 ? 0.2 : 0.11); c.lineWidth = 1; c.stroke(); }
+  const X = (x: number) => mapX(b, x), Y = (y: number) => mapY(b, y), { rings, hue, glow } = made, thin = Math.max(1, Math.round(dpr)) / dpr;
+  const night = c.createRadialGradient(b.w / 2, b.h * 0.42, 0, b.w / 2, b.h * 0.46, Math.hypot(b.w, b.h) * 0.62);
+  night.addColorStop(0, '#151c2b'); night.addColorStop(1, '#0b0f18');
+  c.fillStyle = night; c.fillRect(0, 0, b.w, b.h);
+
+  // the survey grid lies under the land, with a small cross where its lines meet
+  const on = (v: number) => (Math.round(v * dpr) + 0.5 * (Math.round(thin * dpr) % 2)) / dpr, step = GRID * Math.max(1, Math.round(52 / (GRID * b.k))) * b.k, lines = (mid: number, end: number) => { const l: number[] = []; for (let v = mid - Math.floor(mid / step) * step; v < end; v += step) l.push(on(v)); return l; };
+  const xs = lines(X(b.cx), b.w), ys = lines(Y(b.cy), b.h);
+  c.lineWidth = thin; c.strokeStyle = 'rgba(186,202,230,0.05)'; c.beginPath();
+  for (const x of xs) { c.moveTo(x, 0); c.lineTo(x, b.h); }
+  for (const y of ys) { c.moveTo(0, y); c.lineTo(b.w, y); }
+  c.stroke();
+  c.strokeStyle = 'rgba(206,219,240,0.17)'; c.beginPath();
+  for (const x of xs) for (const y of ys) { c.moveTo(x - 3.5, y); c.lineTo(x + 3.5, y); c.moveTo(x, y - 3.5); c.lineTo(x, y + 3.5); }
+  c.stroke();
+
+  const picture = (data: Uint8ClampedArray) => { const el = blank(NX, NY), q = el.getContext('2d')!, img = q.createImageData(NX, NY); img.data.set(data); q.putImageData(img, 0, 0); return el; };
+  const spread = (q: CanvasRenderingContext2D, el: HTMLCanvasElement) => { q.imageSmoothingEnabled = true; q.imageSmoothingQuality = 'high'; const w = (X1 - X0) / (NX - 1), h = (Y1 - Y0) / (NY - 1); q.drawImage(el, X(X0 - w / 2), Y(Y0 - h / 2), NX * w * b.k, NY * h * b.k); };
+  spread(c, picture(glow));
+
+  // terraces and lines are drawn in white, and then take the light of the place they are in
+  const sheet = blank(Math.round(b.w * dpr), Math.round(b.h * dpr)), q = sheet.getContext('2d')!;
+  q.setTransform(dpr, 0, 0, dpr, 0, 0); q.lineJoin = 'round';
+  rings.forEach((r, l) => {
+    trace(q, r, X, Y);
+    q.fillStyle = `rgba(255,255,255,${l ? 0.017 : 0.03})`; q.fill();
+    const main = l % 4 === 0; // the shore is one of them, but quieter
+    q.lineWidth = main ? 1.15 : 0.8; q.strokeStyle = `rgba(255,255,255,${(l ? (main ? 0.3 : 0.15) : 0.26) + 0.014 * l})`; q.stroke();
   });
+  q.globalCompositeOperation = 'source-in'; spread(q, picture(hue));
+  c.drawImage(sheet, 0, 0, b.w, b.h);
 }
